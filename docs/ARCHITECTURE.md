@@ -522,7 +522,7 @@ Usuario            Frontend                Backend
     ┌───────────────────────────┐
     │   Policy Evaluation       │
     │                           │
-    │   User: fjunqueira-orizon │
+    │   User: your-iam-user     │
     │                           │
     │   Policies:               │
     │   ✓ bedrock:InvokeModel   │

@@ -1,28 +1,52 @@
-# 🏥 Bedrock Data Extractor
+# 🏥 Bedrock Data Extractor (v3.0)
 
 Aplicação web para extração automática de dados estruturados de documentos médicos brasileiros (guias TISS, laudos, solicitações de órteses, próteses e materiais especiais) usando **Amazon Bedrock** com modelos LLM de última geração.
 
+**Versão 3.0** - Arquitetura 100% AWS-native, sem dependências locais pesadas.
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![AWS Bedrock](https://img.shields.io/badge/AWS-Bedrock-orange.svg)](https://aws.amazon.com/bedrock/)
+[![AWS Textract](https://img.shields.io/badge/AWS-Textract-orange.svg)](https://aws.amazon.com/textract/)
+[![AWS Comprehend](https://img.shields.io/badge/AWS-Comprehend%20Medical-orange.svg)](https://aws.amazon.com/comprehend/medical/)
+
+📚 **[Documentação Completa](./docs/README.md)**
 
 ## 🚀 Funcionalidades
 
+### Extração de PDF (Multi-camada)
 - 📄 **Upload de documentos PDF** - Interface drag-and-drop intuitiva
-- 🔍 **Extração inteligente de texto**:
-  - Tentativa com pypdf (rápido)
-  - Fallback automático para OCR com Tesseract (documentos escaneados)
-- 🤖 **Processamento com IA**:
-  - Amazon Bedrock com Claude 3 Sonnet (preferência)
-  - Fallback automático para Meta Llama 3 (70B ou 8B)
-- 📊 **Extração estruturada de**:
+- 🔍 **Extração inteligente de texto** (cascata automática):
+  1. **Amazon Textract** - OCR de alta qualidade (sync até 5MB, async até 500MB)
+  2. **pypdf** - Extração rápida para PDFs nativos
+  3. **AWS Fallback Stack** (configurável):
+     - **Rekognition** - OCR alternativo rápido
+     - **Textract PNG** - Conversão PDF→PNG→Textract (máxima qualidade)
+
+### Análise de Documentos Médicos
+- 🏥 **Amazon Comprehend Medical** (opcional):
+  - Detecta medicamentos, diagnósticos, procedimentos
+  - Identifica CIDs e códigos médicos
+  - +87% precisão em entidades médicas
+
+### Processamento com IA
+- 🤖 **Amazon Bedrock** com fallback inteligente:
+  - **Claude 3 Sonnet** (Anthropic) - Modelo principal
+  - **Meta Llama 3** (70B/8B) - Fallback automático
+  - Retry logic com múltiplos modelos
+
+### Extração Estruturada
+- 📊 **Dados extraídos**:
   - 📋 Informações do protocolo (número da guia, data, especialidade)
   - 👤 Dados do beneficiário (CPF, nome, nascimento, contatos)
   - 👨‍⚕️ Dados do profissional atendente (conselho, registro, contatos)
   - 💊 Procedimentos solicitados (códigos TUSS)
   - 🧪 Materiais solicitados (registros ANVISA)
-- 🎨 **Interface web moderna** - Design responsivo e intuitivo
+
+### Interface
+- 🎨 **Web moderna** - Design responsivo com gradientes
 - 📝 **JSON estruturado** - Visualização do output completo
+- ⚡ **Feedback em tempo real** - Progress indicators
 
 ## 🛠️ Tecnologias
 

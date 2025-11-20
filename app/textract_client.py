@@ -1,10 +1,7 @@
 import boto3
 import os
 import time
-import io
 from typing import Dict, List
-from pdf2image import convert_from_bytes
-from PIL import Image
 
 # Configuração do cliente Textract
 region = os.getenv("AWS_REGION", "us-east-1")
@@ -47,11 +44,11 @@ def extract_text_with_textract(pdf_bytes: bytes) -> str:
                 
             except Exception as pdf_error:
                 if "UnsupportedDocumentException" in str(pdf_error):
-                    print("⚠ PDF não suportado, convertendo para imagens...")
-                    # Converte PDF para imagens e processa cada página
-                    return _extract_text_from_pdf_as_images(pdf_bytes)
-                else:
-                    raise
+                    print("⚠ PDF não suportado pelo Textract direto")
+                    print("💡 Dica: Adicione permissão rekognition:DetectText para fallback automático")
+                    print("   Ou use Textract via conversão PNG (veja aws_fallback.py)")
+                # Propaga erro para fallback AWS em main.py
+                raise
         
         else:
             # Para documentos maiores, usar API assíncrona
@@ -192,49 +189,6 @@ def _get_text_from_relationships(block: Dict, block_map: Dict) -> str:
     return text.strip()
 
 
-def _extract_text_from_pdf_as_images(pdf_bytes: bytes) -> str:
-    """
-    Converte PDF para imagens e processa com Textract.
-    
-    Esta é a mesma abordagem que o console web do Textract usa.
-    Necessário para PDFs escaneados ou gerados por ferramentas como NAPS2.
-    
-    Args:
-        pdf_bytes: Conteúdo binário do PDF
-        
-    Returns:
-        str: Texto extraído de todas as páginas
-    """
-    try:
-        # Converte PDF para imagens (DPI 300 para boa qualidade)
-        images = convert_from_bytes(pdf_bytes, dpi=300)
-        print(f"  📊 {len(images)} páginas convertidas para imagens")
-        
-        all_text = []
-        
-        for i, image in enumerate(images):
-            print(f"  ⏳ Processando página {i+1}/{len(images)} com Textract...")
-            
-            # Converte imagem PIL para bytes PNG
-            img_byte_arr = io.BytesIO()
-            image.save(img_byte_arr, format='PNG')
-            img_bytes = img_byte_arr.getvalue()
-            
-            # Processa imagem com Textract
-            response = textract.analyze_document(
-                Document={'Bytes': img_bytes},
-                FeatureTypes=['TABLES']
-            )
-            
-            # Extrai texto desta página
-            page_text = _extract_text_from_blocks(response['Blocks'])
-            all_text.append(page_text)
-        
-        # Concatena texto de todas as páginas
-        full_text = '\n'.join(all_text)
-        print(f"✓ Textract extraiu {len(full_text)} caracteres (via imagens PNG)")
-        
-        return full_text
-        
-    except Exception as e:
-        raise Exception(f"Erro ao processar PDF como imagens: {str(e)}")
+# Função _extract_text_from_pdf_as_images() removida.
+# Fallback para conversão PDF->imagem agora é feito via AWS Fallback Stack
+# usando Rekognition + PyMuPDF (ver aws_fallback.py)
