@@ -1,7 +1,10 @@
 import boto3
 import os
 import time
+import io
 from typing import Dict, List
+from pdf2image import convert_from_bytes
+from PIL import Image
 
 # Configuração do cliente Textract
 region = os.getenv("AWS_REGION", "us-east-1")
@@ -17,6 +20,8 @@ def extract_text_with_textract(pdf_bytes: bytes) -> str:
     - Mantém relacionamento entre campos (key-value pairs)
     - Detecta tabelas automaticamente
     - Funciona melhor com documentos complexos e escaneados
+    - IMPORTANTE: Usa analyze_document ao invés de detect_document_text
+      porque analyze_document tem OCR embutido e funciona com PDFs escaneados
     
     Args:
         pdf_bytes: Conteúdo binário do arquivo PDF
@@ -29,14 +34,24 @@ def extract_text_with_textract(pdf_bytes: bytes) -> str:
         
         # Para documentos pequenos (< 5MB), usar API síncrona
         if len(pdf_bytes) < 5 * 1024 * 1024:  # 5MB
-            response = textract.detect_document_text(
-                Document={'Bytes': pdf_bytes}
-            )
-            
-            # Extrai texto dos blocos
-            text = _extract_text_from_blocks(response['Blocks'])
-            print(f"✓ Textract extraiu {len(text)} caracteres")
-            return text
+            # IMPORTANTE: Tenta primeiro como PDF direto
+            # Se falhar (PDF escaneado/NAPS2), converte para imagens
+            try:
+                response = textract.analyze_document(
+                    Document={'Bytes': pdf_bytes},
+                    FeatureTypes=['TABLES']
+                )
+                text = _extract_text_from_blocks(response['Blocks'])
+                print(f"✓ Textract extraiu {len(text)} caracteres (PDF direto)")
+                return text
+                
+            except Exception as pdf_error:
+                if "UnsupportedDocumentException" in str(pdf_error):
+                    print("⚠ PDF não suportado, convertendo para imagens...")
+                    # Converte PDF para imagens e processa cada página
+                    return _extract_text_from_pdf_as_images(pdf_bytes)
+                else:
+                    raise
         
         else:
             # Para documentos maiores, usar API assíncrona
@@ -175,3 +190,51 @@ def _get_text_from_relationships(block: Dict, block_map: Dict) -> str:
                     if child_block.get('BlockType') == 'WORD':
                         text += child_block.get('Text', '') + ' '
     return text.strip()
+
+
+def _extract_text_from_pdf_as_images(pdf_bytes: bytes) -> str:
+    """
+    Converte PDF para imagens e processa com Textract.
+    
+    Esta é a mesma abordagem que o console web do Textract usa.
+    Necessário para PDFs escaneados ou gerados por ferramentas como NAPS2.
+    
+    Args:
+        pdf_bytes: Conteúdo binário do PDF
+        
+    Returns:
+        str: Texto extraído de todas as páginas
+    """
+    try:
+        # Converte PDF para imagens (DPI 300 para boa qualidade)
+        images = convert_from_bytes(pdf_bytes, dpi=300)
+        print(f"  📊 {len(images)} páginas convertidas para imagens")
+        
+        all_text = []
+        
+        for i, image in enumerate(images):
+            print(f"  ⏳ Processando página {i+1}/{len(images)} com Textract...")
+            
+            # Converte imagem PIL para bytes PNG
+            img_byte_arr = io.BytesIO()
+            image.save(img_byte_arr, format='PNG')
+            img_bytes = img_byte_arr.getvalue()
+            
+            # Processa imagem com Textract
+            response = textract.analyze_document(
+                Document={'Bytes': img_bytes},
+                FeatureTypes=['TABLES']
+            )
+            
+            # Extrai texto desta página
+            page_text = _extract_text_from_blocks(response['Blocks'])
+            all_text.append(page_text)
+        
+        # Concatena texto de todas as páginas
+        full_text = '\n'.join(all_text)
+        print(f"✓ Textract extraiu {len(full_text)} caracteres (via imagens PNG)")
+        
+        return full_text
+        
+    except Exception as e:
+        raise Exception(f"Erro ao processar PDF como imagens: {str(e)}")
