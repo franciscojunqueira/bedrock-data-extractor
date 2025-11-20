@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Extração de Documentos Médicos - Amazon Bedrock</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: #666;
+        }
+
+        .upload-section {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .upload-section h2 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .file-input-wrapper {
+            margin-bottom: 20px;
+        }
+
+        input[type="file"] {
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            width: 100%;
+            font-size: 14px;
+        }
+
+        button {
+            background: #667eea;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #5568d3;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: none;
+            margin-left: 10px;
+            color: #667eea;
+        }
+
+        .results-section {
+            display: none;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .results-section h2 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: 600;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            background: #f9f9f9;
+        }
+
+        .section-title {
+            background: #667eea;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 5px;
+            margin: 30px 0 15px 0;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        table th {
+            background: #667eea;
+            color: white;
+            padding: 12px;
+            text-align: left;
+        }
+
+        table td {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        table tr:hover {
+            background: #f5f5f5;
+        }
+
+        .json-section {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .json-section h2 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 300px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            background: #f9f9f9;
+        }
+
+        .error-message {
+            background: #fee;
+            color: #c33;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .list-item {
+            background: #f0f0f0;
+            padding: 5px 10px;
+            border-radius: 3px;
+            display: inline-block;
+            margin: 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📄 Extração de Documentos Médicos</h1>
+            <p>Sistema de extração automática de dados de documentos médicos brasileiros usando Amazon Bedrock</p>
+        </div>
+
+        <div class="upload-section">
+            <h2>Upload de Documento</h2>
+            <form id="uploadForm">
+                <div class="file-input-wrapper">
+                    <input type="file" id="pdfFile" name="file" accept=".pdf" required>
+                </div>
+                <button type="submit" id="submitBtn">Extrair Dados</button>
+                <span class="loading" id="loading">⏳ Processando...</span>
+            </form>
+            <div class="error-message" id="errorMessage"></div>
+        </div>
+
+        <div class="results-section" id="resultsSection">
+            <h2>Dados Extraídos</h2>
+
+            <div class="section-title">📋 Informações do Protocolo</div>
+            <div class="grid">
+                <div class="form-group">
+                    <label>Número da Guia</label>
+                    <input type="text" id="numeroGuia" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Data do Atendimento</label>
+                    <input type="text" id="dataAtendimento" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Especialidade</label>
+                    <input type="text" id="especialidade" readonly>
+                </div>
+            </div>
+
+            <div class="section-title">👤 Informações do Beneficiário</div>
+            <div class="grid">
+                <div class="form-group">
+                    <label>CPF</label>
+                    <input type="text" id="beneficiarioCpf" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Nome Completo</label>
+                    <input type="text" id="beneficiarioNome" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Data de Nascimento</label>
+                    <input type="text" id="beneficiarioNascimento" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Sexo</label>
+                    <input type="text" id="beneficiarioSexo" readonly>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Emails</label>
+                <div id="beneficiarioEmails"></div>
+            </div>
+            <div class="form-group">
+                <label>Telefones</label>
+                <div id="beneficiarioTelefones"></div>
+            </div>
+
+            <div class="section-title">👨‍⚕️ Profissional Atendente</div>
+            <div class="grid">
+                <div class="form-group">
+                    <label>Conselho</label>
+                    <input type="text" id="profissionalConselho" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Estado do Conselho</label>
+                    <input type="text" id="profissionalEstado" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Número de Registro</label>
+                    <input type="text" id="profissionalRegistro" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Nome Completo</label>
+                    <input type="text" id="profissionalNome" readonly>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Emails</label>
+                <div id="profissionalEmails"></div>
+            </div>
+            <div class="form-group">
+                <label>Telefones</label>
+                <div id="profissionalTelefones"></div>
+            </div>
+
+            <div class="section-title">💊 Procedimentos Solicitados</div>
+            <table id="procedimentosTable">
+                <thead>
+                    <tr>
+                        <th>Código TUSS</th>
+                        <th>Nome</th>
+                        <th>Quantidade</th>
+                    </tr>
+                </thead>
+                <tbody id="procedimentosBody">
+                </tbody>
+            </table>
+
+            <div class="section-title">🔬 Materiais Solicitados</div>
+            <table id="materiaisTable">
+                <thead>
+                    <tr>
+                        <th>Registro ANVISA</th>
+                        <th>Nome</th>
+                        <th>Quantidade</th>
+                    </tr>
+                </thead>
+                <tbody id="materiaisBody">
+                </tbody>
+            </table>
+        </div>
+
+        <div class="json-section" id="jsonSection" style="display: none;">
+            <h2>JSON Bruto</h2>
+            <textarea id="jsonOutput" readonly></textarea>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('uploadForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const loading = document.getElementById('loading');
+        const errorMessage = document.getElementById('errorMessage');
+        const resultsSection = document.getElementById('resultsSection');
+        const jsonSection = document.getElementById('jsonSection');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const fileInput = document.getElementById('pdfFile');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                showError('Por favor, selecione um arquivo PDF.');
+                return;
+            }
+
+            // Prepara o formulário
+            const formData = new FormData();
+            formData.append('file', file);
+
+            // UI feedback
+            submitBtn.disabled = true;
+            loading.style.display = 'inline';
+            errorMessage.style.display = 'none';
+            resultsSection.style.display = 'none';
+            jsonSection.style.display = 'none';
+
+            try {
+                const response = await fetch('/api/extract', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error(result.error || 'Erro ao processar documento');
+                }
+
+                // Preenche os campos com os dados extraídos
+                populateFields(result.data);
+
+                // Exibe o JSON bruto
+                document.getElementById('jsonOutput').value = JSON.stringify(result.data, null, 2);
+
+                // Exibe as seções de resultado
+                resultsSection.style.display = 'block';
+                jsonSection.style.display = 'block';
+
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                submitBtn.disabled = false;
+                loading.style.display = 'none';
+            }
+        });
+
+        function populateFields(data) {
+            // Protocolo
+            document.getElementById('numeroGuia').value = data.protocolo?.numeroGuia || '';
+            document.getElementById('dataAtendimento').value = data.protocolo?.dataAtendimento || '';
+            document.getElementById('especialidade').value = data.protocolo?.especialidade || '';
+
+            // Beneficiário
+            document.getElementById('beneficiarioCpf').value = data.beneficiario?.cpf || '';
+            document.getElementById('beneficiarioNome').value = data.beneficiario?.nomeCompleto || '';
+            document.getElementById('beneficiarioNascimento').value = data.beneficiario?.dataNascimento || '';
+            document.getElementById('beneficiarioSexo').value = data.beneficiario?.sexo || '';
+            
+            populateList('beneficiarioEmails', data.beneficiario?.emails || []);
+            populateList('beneficiarioTelefones', data.beneficiario?.telefones || []);
+
+            // Profissional
+            document.getElementById('profissionalConselho').value = data.profissionalAtendente?.conselho || '';
+            document.getElementById('profissionalEstado').value = data.profissionalAtendente?.estadoConselho || '';
+            document.getElementById('profissionalRegistro').value = data.profissionalAtendente?.numeroRegistro || '';
+            document.getElementById('profissionalNome').value = data.profissionalAtendente?.nomeCompleto || '';
+            
+            populateList('profissionalEmails', data.profissionalAtendente?.emails || []);
+            populateList('profissionalTelefones', data.profissionalAtendente?.telefones || []);
+
+            // Procedimentos
+            populateTable('procedimentosBody', data.procedimentosSolicitados || [], [
+                'tuss', 'nome', 'quantidade'
+            ]);
+
+            // Materiais
+            populateTable('materiaisBody', data.materiaisSolicitados || [], [
+                'registroAnvisa', 'nome', 'quantidade'
+            ]);
+        }
+
+        function populateList(elementId, items) {
+            const element = document.getElementById(elementId);
+            if (items.length === 0) {
+                element.innerHTML = '<span class="list-item">-</span>';
+            } else {
+                element.innerHTML = items.map(item => 
+                    `<span class="list-item">${item}</span>`
+                ).join('');
+            }
+        }
+
+        function populateTable(bodyId, items, fields) {
+            const tbody = document.getElementById(bodyId);
+            tbody.innerHTML = '';
+
+            if (items.length === 0) {
+                const row = tbody.insertRow();
+                const cell = row.insertCell();
+                cell.colSpan = fields.length;
+                cell.textContent = 'Nenhum item encontrado';
+                cell.style.textAlign = 'center';
+                cell.style.color = '#999';
+            } else {
+                items.forEach(item => {
+                    const row = tbody.insertRow();
+                    fields.forEach(field => {
+                        const cell = row.insertCell();
+                        cell.textContent = item[field] || '-';
+                    });
+                });
+            }
+        }
+
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorMessage.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
