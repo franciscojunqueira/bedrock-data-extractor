@@ -8,6 +8,9 @@ pdf2image==1.17.0
 pytesseract==0.3.10
 Pillow==10.2.0
 
+# Amazon Textract integration (v2.0)
+# O boto3 já inclui suporte ao Textract
+
 # Para executar o projeto:
 # 1. Instale as dependências: pip install -r requirements.txt
 # 2. Configure as credenciais AWS (via ambiente ou ~/.aws/credentials)

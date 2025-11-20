@@ -8,8 +8,10 @@ import io
 import traceback
 from pdf2image import convert_from_bytes
 import pytesseract
+import os
 
 from app.bedrock_client import extract_data_from_document
+from app.textract_client import extract_text_with_textract
 
 app = FastAPI(title="Extração de Documentos Médicos")
 
@@ -19,13 +21,12 @@ templates = Jinja2Templates(directory="app/templates")
 
 def extract_text_from_pdf(file_content: bytes) -> str:
     """
-    Extrai texto de um arquivo PDF.
+    Extrai texto de um arquivo PDF com múltiplas estratégias.
     
-    Tenta primeiro com pypdf. Se falhar ou extrair pouco texto,
-    usa OCR (pytesseract) como fallback.
-    
-    TODO: Futuramente, considerar usar Amazon Textract para melhor
-    extração de documentos complexos ou escaneados.
+    Ordem de tentativa (cascade):
+    1. Amazon Textract - Melhor qualidade, entende estrutura (se habilitado)
+    2. pypdf - Rápido e gratuito para PDFs nativos
+    3. OCR (pytesseract) - Fallback para documentos escaneados
     
     Args:
         file_content: Conteúdo binário do arquivo PDF
@@ -33,8 +34,20 @@ def extract_text_from_pdf(file_content: bytes) -> str:
     Returns:
         str: Texto extraído do PDF
     """
+    # Verifica se Textract está habilitado via variável de ambiente
+    use_textract = os.getenv("USE_TEXTRACT", "true").lower() == "true"
+    
     try:
-        # Tentativa 1: pypdf (rápido, mas nem sempre funciona)
+        # Tentativa 1: Amazon Textract (se habilitado)
+        if use_textract:
+            try:
+                text = extract_text_with_textract(file_content)
+                if len(text.strip()) > 50:
+                    return text.strip()
+            except Exception as e:
+                print(f"⚠ Textract falhou: {str(e)[:100]}... tentando pypdf")
+        
+        # Tentativa 2: pypdf (rápido, mas nem sempre funciona)
         pdf_file = io.BytesIO(file_content)
         reader = PdfReader(pdf_file)
         
@@ -47,7 +60,7 @@ def extract_text_from_pdf(file_content: bytes) -> str:
             print(f"✓ Texto extraído com pypdf: {len(text)} caracteres")
             return text.strip()
         
-        # Tentativa 2: OCR com pytesseract
+        # Tentativa 3: OCR com pytesseract
         print("⚠ pypdf extraiu pouco texto, usando OCR...")
         
         # Converte PDF para imagens
