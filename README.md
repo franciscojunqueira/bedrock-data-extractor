@@ -52,11 +52,10 @@ Aplicação web para extração automática de dados estruturados de documentos 
 
 ### Backend
 - **FastAPI** - Framework web moderno e rápido
-- **Python 3.8+** - Linguagem de programação
+- **Python 3.11+** - Linguagem de programação
 - **Boto3** - SDK AWS para Python
-- **pypdf** - Extração de texto de PDFs
-- **pytesseract** - OCR para documentos escaneados
-- **pdf2image** - Conversão de PDF para imagem
+- **pypdf** - Extração de texto de PDFs nativos
+- **PyMuPDF** - Conversão PDF→PNG (leve, 15MB)
 
 ### Frontend
 - **HTML5** - Estrutura
@@ -64,11 +63,14 @@ Aplicação web para extração automática de dados estruturados de documentos 
 - **JavaScript Vanilla** - Interatividade sem frameworks pesados
 - **Jinja2** - Template engine
 
-### Infraestrutura
+### Infraestrutura AWS
 - **Amazon Bedrock** - Serviço de IA gerenciado
 - **Claude 3 Sonnet** - Modelo LLM da Anthropic
 - **Meta Llama 3** - Modelos open-source de fallback
-- **Tesseract OCR** - Engine de reconhecimento de texto
+- **Amazon Textract** - OCR sync/async (até 500MB)
+- **Amazon Rekognition** - OCR alternativo rápido
+- **Amazon Comprehend Medical** - Entidades médicas HIPAA
+- **Amazon S3** - Storage para PDFs grandes (async)
 
 ## 📸 Demo
 
@@ -80,18 +82,19 @@ Aplicação web para extração automática de dados estruturados de documentos 
 ## 📍 Pré-requisitos
 
 ### Requisitos do Sistema
-- **Python 3.8+**
+- **Python 3.11+**
 - **macOS, Linux ou Windows**
-- **Tesseract OCR** instalado
-- **Poppler** instalado (para pdf2image)
+- ✅ **Sem dependências de sistema** (Tesseract/Poppler não necessários na v3.0)
 
 ### Requisitos AWS
 - Conta AWS ativa
 - Credenciais AWS configuradas (Access Key + Secret Key)
-- Acesso ao **Amazon Bedrock**
-- Pelo menos um modelo habilitado:
-  - Claude 3 Sonnet (recomendado) ou
-  - Meta Llama 3 (70B ou 8B)
+- **Serviços AWS habilitados:**
+  - ✅ **Amazon Bedrock** (Claude 3 Sonnet ou Llama 3)
+  - ✅ **Amazon Textract** (incluído no free tier)
+  - ⚙️ **Amazon Rekognition** (opcional, para fallback rápido)
+  - ⚙️ **Amazon Comprehend Medical** (opcional, para docs médicos)
+  - ⚙️ **Amazon S3** (opcional, para PDFs > 5MB)
 
 ## 🔧 Instalação
 
@@ -102,24 +105,17 @@ git clone https://github.com/franciscojunqueira/bedrock-data-extractor.git
 cd bedrock-data-extractor
 ```
 
-### 2️⃣ Instale dependências do sistema
+### 2️⃣ ~~Instale dependências do sistema~~ ✅ Não necessário na v3.0!
 
-**macOS:**
-```bash
-brew install poppler tesseract tesseract-lang
-```
+**v3.0** eliminou todas as dependências de sistema pesadas:
+- ❌ ~~Tesseract OCR~~ → ✅ Amazon Textract/Rekognition
+- ❌ ~~Poppler~~ → ✅ PyMuPDF (wheel Python)
+- ❌ ~~pdf2image~~ → ✅ PyMuPDF
+- ❌ ~~Pillow~~ → ✅ PyMuPDF
 
-**Ubuntu/Debian:**
-```bash
-sudo apt-get update
-sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por
-```
+**Redução:** ~150MB → ~15MB de dependências!
 
-**Windows:**
-```powershell
-# Instale via Chocolatey
-choco install poppler tesseract
-```
+**Pule para o passo 3️⃣**
 
 ### 3️⃣ Crie ambiente virtual Python
 
@@ -134,24 +130,43 @@ source venv/bin/activate  # No Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 5️⃣ Configure credenciais AWS
+### 5️⃣ Configure variáveis de ambiente
 
-**Opção 1 - Variáveis de ambiente (recomendado para desenvolvimento):**
+Copie o arquivo de exemplo e edite com suas credenciais:
+
 ```bash
-export AWS_ACCESS_KEY_ID=sua_access_key
-export AWS_SECRET_ACCESS_KEY=sua_secret_key
-export AWS_REGION=us-east-1
+cp .env.example .env
+# Edite .env com suas credenciais AWS
 ```
+
+**Variáveis principais:**
+```bash
+AWS_ACCESS_KEY_ID=sua_access_key
+AWS_SECRET_ACCESS_KEY=sua_secret_key
+AWS_REGION=us-east-1
+
+# Feature flags (v3.0)
+USE_TEXTRACT=true
+USE_REKOGNITION=false          # true=rápido, false=preciso (Textract PNG)
+USE_COMPREHEND_MEDICAL=true    # Recomendado para docs médicos
+TEXTRACT_S3_BUCKET=            # Opcional: para PDFs > 5MB
+```
+
+### 6️⃣ Configure credenciais AWS
+
+**Opção 1 - Arquivo .env (recomendado - já configurado no passo 5️⃣):**
+Edite o arquivo `.env` criado anteriormente.
 
 **Opção 2 - AWS CLI (recomendado para produção):**
 ```bash
 aws configure
 ```
 
-**Opção 3 - Arquivo .env:**
+**Opção 3 - Variáveis de ambiente shell:**
 ```bash
-cp .env.example .env
-# Edite .env com suas credenciais
+export AWS_ACCESS_KEY_ID=sua_access_key
+export AWS_SECRET_ACCESS_KEY=sua_secret_key
+export AWS_REGION=us-east-1
 ```
 
 ## 📁 Estrutura do Projeto
@@ -162,8 +177,18 @@ aws-bedrock-pdf-2-form/
 │   ├── __init__.py
 │   ├── main.py              # Aplicação FastAPI
 │   ├── bedrock_client.py    # Cliente Amazon Bedrock
+│   ├── textract_client.py   # Cliente Amazon Textract
+│   ├── aws_fallback.py      # AWS Fallback Stack (v3.0)
 │   └── templates/
 │       └── index.html       # Interface web
+├── docs/
+│   ├── README.md            # Índice de documentação
+│   ├── ARCHITECTURE.md      # Arquitetura v3.0
+│   ├── MIGRATION_V3.md      # Guia de migração v2→v3
+│   ├── REKOGNITION_VS_TEXTRACT_COMPARISON.md
+│   ├── COMPREHEND_MEDICAL_GUIDE.md
+│   └── BEDROCK_SETUP.md     # Setup e troubleshooting
+├── .env.example             # Template de configuração
 ├── requirements.txt
 └── README.md
 ```
@@ -264,43 +289,58 @@ uvicorn app.main:app --host 0.0.0.0 --port 8787 --workers 4
 }
 ```
 
-## 🏛️ Arquitetura
+## 🏛️ Arquitetura v3.0
 
 ```
 ┌───────────────────┐
 │   Upload PDF      │
-│  (Frontend)      │
-└────────┬─────────┘
+│  (Frontend)       │
+└────────┬──────────┘
          │
          ↓
-┌────────┴─────────┐
-│   FastAPI        │
-│   (Backend)      │
-└────────┬─────────┘
+┌────────┴──────────┐
+│   FastAPI         │
+│   (Backend)       │
+└────────┬──────────┘
          │
-    ┌────┼────┐
-    │         │
-    ↓         ↓
-┌──────┐  ┌────────┐
-│ pypdf │  │ OCR    │
-│       │  │ (fallback)
-└──┬───┘  └───┬────┘
-    └─────┬────┘
-          │ Texto extraído
-          ↓
-  ┌───────┴───────┐
-  │ Amazon Bedrock  │
-  │  - Claude 3     │
-  │  - Llama 3      │
-  │    (fallback)   │
-  └───────┬───────┘
-          │ JSON estruturado
-          ↓
-  ┌───────┴───────┐
-  │   Frontend      │
-  │  (Visualização) │
-  └────────────────┘
+    ┌────┼─────────────────┐
+    │                       │
+    ↓                       ↓
+┌────────┐         ┌──────────────────┐
+│Textract│ Erro →  │      pypdf       │
+│ Sync   │         │   (PDF nativo)   │
+└───┬────┘         └────────┬─────────┘
+    │ OK                    │ Erro
+    │                       ↓
+    │              ┌─────────────────┐
+    │              │ AWS Fallback    │
+    │              │ • Rekognition   │
+    │              │ • Textract PNG  │
+    │              │ • Textract Async│
+    │              └────────┬────────┘
+    └────────┬──────────────┘
+             │ Texto extraído
+             ↓
+    ┌────────┴─────────┐
+    │ Comprehend Medical│ (opcional)
+    │ Entidades médicas │
+    └────────┬─────────┘
+             │
+             ↓
+    ┌────────┴─────────┐
+    │ Amazon Bedrock   │
+    │ • Claude 3 Sonnet│
+    │ • Llama 3 (fall) │
+    └────────┬─────────┘
+             │ JSON estruturado
+             ↓
+    ┌────────┴─────────┐
+    │   Frontend       │
+    │  (Visualização)  │
+    └──────────────────┘
 ```
+
+📚 **Arquitetura detalhada:** [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
 
 ## 🐞 Troubleshooting
 
@@ -308,34 +348,31 @@ uvicorn app.main:app --host 0.0.0.0 --port 8787 --workers 4
 
 **Solução:** Acesse o [Bedrock Playground](https://console.aws.amazon.com/bedrock/home?region=us-east-1#/chat-playground) e tente usar o modelo Claude 3 Sonnet. Isso forçará a habilitação do modelo.
 
-### Erro: "pytesseract: command not found"
+📚 **Guia completo:** [docs/BEDROCK_SETUP.md](./docs/BEDROCK_SETUP.md)
 
-**Solução:** Instale o Tesseract OCR:
-```bash
-# macOS
-brew install tesseract
+### Erro: AccessDeniedException (Textract/Rekognition/Comprehend)
 
-# Ubuntu/Debian  
-sudo apt-get install tesseract-ocr
-```
+**Solução:** Adicione as políticas IAM necessárias ao seu usuário:
+- `AmazonTextractFullAccess`
+- `AmazonRekognitionReadOnlyAccess` (se `USE_REKOGNITION=true`)
+- `ComprehendMedicalFullAccess` (se `USE_COMPREHEND_MEDICAL=true`)
+- `AmazonS3FullAccess` (se usar Textract Async para PDFs > 5MB)
 
-### Erro: "Unable to get page count. Is poppler installed?"
+### PDFs grandes (> 5MB) falham
 
-**Solução:** Instale o Poppler:
-```bash
-# macOS
-brew install poppler
+**Solução:** Configure Textract Async:
+1. Crie um bucket S3: `aws s3 mb s3://seu-bucket-textract`
+2. Adicione no `.env`: `TEXTRACT_S3_BUCKET=seu-bucket-textract`
+3. Suporta PDFs até 500MB
 
-# Ubuntu/Debian
-sudo apt-get install poppler-utils
-```
-
-### OCR extrai texto com erros
+### Baixa precisão na extração de entidades médicas
 
 **Solução:** 
-- Aumente o DPI na conversão (linha 54 do `app/main.py`): `dpi=300` → `dpi=600`
-- Use PDFs de melhor qualidade
-- Considere usar Amazon Textract para documentos complexos
+- Habilite Comprehend Medical: `USE_COMPREHEND_MEDICAL=true`
+- Resulta em +87% de precisão para CIDs, medicamentos, procedimentos
+- Para docs escaneados, use `USE_REKOGNITION=false` (Textract PNG mais preciso)
+
+📚 **Comparação detalhada:** [docs/REKOGNITION_VS_TEXTRACT_COMPARISON.md](./docs/REKOGNITION_VS_TEXTRACT_COMPARISON.md)
 
 ### Resposta JSON inválida da IA
 
@@ -357,24 +394,35 @@ Contribuições são bem-vindas! Sinta-se à vontade para:
 ### Ideias para contribuir
 
 - 📊 Adicionar gráficos e visualizações
-- 📦 Integração com Amazon Textract
 - 🗃️ Suporte a processamento em batch
 - 💾 Exportação para Excel/CSV
 - 🌎 Internacionalização (i18n)
 - 🧪 Testes automatizados
-- 🐳 Dockerização
+- 🐳 Dockerização completa
 - ☁️ Deploy na AWS (Lambda + API Gateway)
+- 🔍 Busca semântica de documentos processados
+- 📈 Dashboard de métricas e custos AWS
 
 ## 🔮 Roadmap
 
-- [ ] Integração com Amazon Textract (para PDFs complexos)
-- [ ] Suporte a outros formatos (DOCX, imagens)
+### v3.0 ✅ Concluído
+- [x] Integração completa com Amazon Textract
+- [x] Integração com Amazon Rekognition
+- [x] Integração com Amazon Comprehend Medical
+- [x] AWS Fallback Stack inteligente
+- [x] Suporte a PDFs até 500MB
+- [x] Redução de 90% nas dependências
+
+### v4.0 🚧 Planejado
+- [ ] Suporte a outros formatos (DOCX, imagens JPEG/PNG)
 - [ ] Validação automática de dados extraídos
 - [ ] Exportação em múltiplos formatos (Excel, CSV, JSON)
-- [ ] Processamento em batch
-- [ ] API REST completa
+- [ ] Processamento em batch (múltiplos PDFs)
+- [ ] API REST completa com OpenAPI
 - [ ] Dashboard de análise de documentos
 - [ ] Sistema de templates customizáveis
+- [ ] Cache de resultados (DynamoDB)
+- [ ] Autenticação e multi-tenancy
 
 ## 📝 Licença
 

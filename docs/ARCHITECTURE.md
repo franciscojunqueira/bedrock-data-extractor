@@ -1,6 +1,6 @@
-# 🏗️ Arquitetura e Fluxo de Processamento
+# 🏗️ Arquitetura e Fluxo de Processamento (v3.0)
 
-**Bedrock Data Extractor** - Documentação técnica completa da arquitetura, fluxos de dados e componentes do sistema.
+**Bedrock Data Extractor** - Documentação técnica completa da arquitetura v3.0 (AWS-native), fluxos de dados e componentes do sistema.
 
 ---
 
@@ -12,14 +12,16 @@
 │                     Extração Inteligente de Dados                    │
 └─────────────────────────────────────────────────────────────────────┘
 
-┌─────────────┐      ┌──────────────┐      ┌──────────────┐
-│   Browser   │──────│   FastAPI    │──────│  AWS Cloud   │
-│  (Frontend) │ HTTP │  (Backend)   │ API  │   Services   │
-└─────────────┘      └──────────────┘      └──────────────┘
+┌─────────────┐      ┌──────────────┐      ┌──────────────────────────┐
+│   Browser   │──────│   FastAPI    │──────│     AWS Cloud            │
+│  (Frontend) │ HTTP │  (Backend)   │ API  │     Services             │
+└─────────────┘      └──────────────┘      └──────────────────────────┘
       │                      │                      │
       │                      │                      ├─ Bedrock
-      │                      │                      ├─ Textract
-      │                      │                      └─ IAM
+      │                      │                      ├─ Textract (Sync/Async)
+      │                      │                      ├─ Rekognition
+      │                      │                      ├─ Comprehend Medical
+      │                      │                      └─ IAM + S3
       │                      │
       └──── Upload PDF ──────┘
 ```
@@ -56,48 +58,56 @@ Usuario            Frontend                Backend
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│  2. EXTRAÇÃO DE TEXTO (3 CAMADAS COM FALLBACK)                       │
+│  2. EXTRAÇÃO DE TEXTO (AWS-NATIVE FALLBACK STACK v3.0)               │
 └──────────────────────────────────────────────────────────────────────┘
 
                       PDF Bytes
                           │
                           ▼
         ┌─────────────────────────────────┐
-        │ USE_TEXTRACT=true?              │
-        └─────────┬───────────────┬───────┘
-                 YES             NO
-                  │               │
-                  ▼               │
-        ┌──────────────────┐     │
-        │ Amazon Textract  │     │
-        │ - Alta precisão  │     │
-        │ - Detecta tabelas│     │
-        │ - Key-value pairs│     │
-        └────┬────────┬────┘     │
-             │        │           │
-          ✓ OK    ✗ Erro        │
-             │        │           │
-             │        └───────────┤
-             │                    │
-             └────────────────────┼──────────┐
-                                  │          │
-                                  ▼          ▼
-                        ┌──────────────┐  ┌─────────────┐
-                        │    pypdf     │  │     OCR     │
-                        │  (nativo)    │  │ (Tesseract) │
-                        └──────┬───────┘  └──────┬──────┘
-                               │                 │
-                           >50 chars?        >10 chars?
-                               │                 │
-                            ✓ SIM             ✓ SIM
-                               │                 │
-                               └────────┬────────┘
-                                        │
-                                        ▼
-                                  Texto Extraído
-                                        │
-                                        ▼
-                              [ Próxima Etapa ]
+        │ Textract Sync (< 5MB)           │
+        └────┬────────────────┬───────────┘
+             │                │
+          ✓ OK            ✗ Erro
+             │                │
+             │                ▼
+             │      ┌──────────────────┐
+             │      │    pypdf         │
+             │      │  (PDF nativo)    │
+             │      └────┬────────┬────┘
+             │           │        │
+             │        ✓ OK    ✗ Erro
+             │           │        │
+             │           │        ▼
+             │           │  ┌──────────────────────────┐
+             │           │  │ AWS Fallback Stack       │
+             │           │  │ USE_REKOGNITION?         │
+             │           │  └──────┬──────────┬────────┘
+             │           │        YES       NO
+             │           │         │         │
+             │           │         ▼         ▼
+             │           │  ┌─────────┐  ┌──────────┐
+             │           │  │Rekognit.│  │Textract  │
+             │           │  │(rápido) │  │PNG       │
+             │           │  │         │  │(preciso) │
+             │           │  └────┬────┘  └────┬─────┘
+             │           │       │            │
+             └───────────┴───────┴────────────┘
+                                │
+                                ▼
+                          Texto Extraído
+                                │
+                                ▼
+                   ┌────────────────────────┐
+                   │ Comprehend Medical?    │
+                   │ (USE_COMPREHEND=true)  │
+                   └────────┬───────────────┘
+                            │
+                            ▼
+                   Texto + Entidades Médicas
+                            │
+                            ▼
+                      [ Bedrock LLM ]
 ```
 
 ### 3. Processamento com IA (Bedrock)
@@ -221,23 +231,25 @@ Usuario            Frontend                Backend
 │                         CAMADA DE SERVIÇOS                              │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
-│  ┌─────────────────────────┐    ┌─────────────────────────┐           │
-│  │  textract_client.py     │    │  bedrock_client.py      │           │
-│  │  ┌────────────────────┐ │    │  ┌────────────────────┐ │           │
-│  │  │ extract_text_with  │ │    │  │ call_bedrock_llm() │ │           │
-│  │  │ _textract()        │ │    │  │                    │ │           │
-│  │  └────────────────────┘ │    │  │ - Claude 3 Sonnet  │ │           │
-│  │  ┌────────────────────┐ │    │  │ - Llama 3 70B      │ │           │
-│  │  │ extract_structured │ │    │  │ - Llama 3 8B       │ │           │
-│  │  │ _data_with_textract│ │    │  │   (fallback)       │ │           │
-│  │  └────────────────────┘ │    │  └────────────────────┘ │           │
-│  │  ┌────────────────────┐ │    │  ┌────────────────────┐ │           │
-│  │  │ Helper functions:  │ │    │  │ extract_data_from  │ │           │
-│  │  │ - Tabelas          │ │    │  │ _document()        │ │           │
-│  │  │ - Key-value pairs  │ │    │  │                    │ │           │
-│  │  │ - Blocos de texto  │ │    │  │ Prompt Template    │ │           │
-│  │  └────────────────────┘ │    │  └────────────────────┘ │           │
-│  └─────────────────────────┘    └─────────────────────────┘           │
+│  ┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────┐ │
+│  │ textract_client.py   │  │ aws_fallback.py      │  │bedrock_client│ │
+│  │ ┌──────────────────┐ │  │ ┌──────────────────┐ │  │┌────────────┐│ │
+│  │ │extract_text_with │ │  │ │Textract Async    │ │  ││call_bedrock││ │
+│  │ │_textract()       │ │  │ │(S3, >5MB)        │ │  ││_llm()      ││ │
+│  │ └──────────────────┘ │  │ └──────────────────┘ │  │└────────────┘│ │
+│  │ ┌──────────────────┐ │  │ ┌──────────────────┐ │  │┌────────────┐│ │
+│  │ │extract_structured│ │  │ │Rekognition OCR   │ │  ││Claude 3    ││ │
+│  │ │_data_with_       │ │  │ │(rápido)          │ │  ││Sonnet      ││ │
+│  │ │textract()        │ │  │ └──────────────────┘ │  │└────────────┘│ │
+│  │ └──────────────────┘ │  │ ┌──────────────────┐ │  │┌────────────┐│ │
+│  │ ┌──────────────────┐ │  │ │Textract PNG      │ │  ││Llama 3     ││ │
+│  │ │Helper functions: │ │  │ │(máx precisão)    │ │  ││70B/8B      ││ │
+│  │ │- Tabelas         │ │  │ └──────────────────┘ │  │└────────────┘│ │
+│  │ │- Key-value pairs │ │  │ ┌──────────────────┐ │  │┌────────────┐│ │
+│  │ │- Blocos texto    │ │  │ │Comprehend Medical│ │  ││Prompt      ││ │
+│  │ └──────────────────┘ │  │ │(entidades médicas│ │  ││Template    ││ │
+│  └──────────────────────┘  │ └──────────────────┘ │  │└────────────┘│ │
+│                            └──────────────────────┘  └──────────────┘ │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
                                     ↕ AWS SDK (boto3)
@@ -245,20 +257,20 @@ Usuario            Frontend                Backend
 │                         CAMADA DE INFRAESTRUTURA (AWS)                  │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
-│  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐     │
-│  │  Amazon Bedrock  │  │ Amazon Textract  │  │      AWS IAM     │     │
-│  │  ┌────────────┐  │  │  ┌────────────┐  │  │  ┌────────────┐  │     │
-│  │  │ Claude 3   │  │  │  │ Detect     │  │  │  │ User:      │  │     │
-│  │  │ Sonnet     │  │  │  │ Document   │  │  │  │ fjunqueira │  │     │
-│  │  └────────────┘  │  │  │ Text       │  │  │  │ -orizon    │  │     │
-│  │  ┌────────────┐  │  │  └────────────┘  │  │  └────────────┘  │     │
-│  │  │ Meta Llama │  │  │  ┌────────────┐  │  │  ┌────────────┐  │     │
-│  │  │ 3 (70B/8B) │  │  │  │ Analyze    │  │  │  │ Policies:  │  │     │
-│  │  └────────────┘  │  │  │ Document   │  │  │  │ - Bedrock  │  │     │
-│  │                  │  │  │ (Forms,    │  │  │  │ - Textract │  │     │
-│  │  Serverless      │  │  │  Tables)   │  │  │  └────────────┘  │     │
-│  │  Pay-per-use     │  │  └────────────┘  │  │                  │     │
-│  └──────────────────┘  └──────────────────┘  └──────────────────┘     │
+│  ┌─────────────┐ ┌─────────────┐ ┌──────────────┐ ┌─────────────┐    │
+│  │   Bedrock   │ │  Textract   │ │ Rekognition  │ │ Comprehend  │    │
+│  │ ┌─────────┐ │ │ ┌─────────┐ │ │ ┌──────────┐ │ │  Medical    │    │
+│  │ │Claude 3 │ │ │ │Sync API │ │ │ │DetectText│ │ │ ┌─────────┐ │    │
+│  │ │Sonnet   │ │ │ │<5MB     │ │ │ │(OCR alt.)│ │ │ │Entities │ │    │
+│  │ └─────────┘ │ │ └─────────┘ │ │ └──────────┘ │ │ │Medical  │ │    │
+│  │ ┌─────────┐ │ │ ┌─────────┐ │ │              │ │ │Terms    │ │    │
+│  │ │Llama 3  │ │ │ │Async API│ │ │ PyMuPDF      │ │ └─────────┘ │    │
+│  │ │70B/8B   │ │ │ │S3+Async │ │ │ PDF→PNG      │ │             │    │
+│  │ └─────────┘ │ │ │<500MB   │ │ │ converter    │ │ HIPAA       │    │
+│  │             │ │ └─────────┘ │ │              │ │ Eligible    │    │
+│  │ Serverless  │ │ Tabelas     │ │ Rápido       │ │             │    │
+│  │ Pay-per-use │ │ Formulários │ │ $0.001/img   │ │ $0.01/100ch │    │
+│  └─────────────┘ └─────────────┘ └──────────────┘ └─────────────┘    │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -338,16 +350,30 @@ Usuario            Frontend                Backend
                   [ Send to Bedrock ]
 ```
 
-### Fluxo OCR (fallback)
+### Fluxo AWS Fallback Stack (v3.0)
 
 ```
 ┌───────────────────────────────────────────────────────────────────────┐
-│                    OCR - FLUXO DE PROCESSAMENTO                       │
+│              AWS FALLBACK STACK - FLUXO v3.0                          │
 └───────────────────────────────────────────────────────────────────────┘
 
-                      PDF Document
+              PDF Document (Textract/pypdf falhou)
                            │
                            ▼
+              ┌────────────────────────┐
+              │  USE_REKOGNITION?      │
+              └──────┬─────────────────┘
+                     │
+        ┌────────────┴────────────┐
+       YES                       NO
+        │                         │
+        ▼                         ▼
+┌──────────────────┐   ┌──────────────────────┐
+│  Rekognition     │   │  Textract PNG        │
+│  Text Detection  │   │  Conversion          │
+└────────┬─────────┘   └────────┬─────────────┘
+         │                       │
+         ▼                       ▼
               ┌────────────────────────┐
               │   pdf2image            │
               │   (Poppler backend)    │
@@ -699,7 +725,7 @@ Usuario            Frontend                Backend
 │  │  Docker Image                                                │  │
 │  │  ┌────────────────────────────────────────────────────────┐  │  │
 │  │  │ FROM python:3.11-slim                                  │  │  │
-│  │  │ RUN apt-get install tesseract-ocr poppler-utils       │  │  │
+│  │  │ # v3.0: Sem dependências de sistema (Tesseract/Poppler)│  │  │
 │  │  │ COPY requirements.txt .                                │  │  │
 │  │  │ RUN pip install -r requirements.txt                    │  │  │
 │  │  │ COPY app/ ./app/                                       │  │  │
@@ -736,10 +762,13 @@ Usuario            Frontend                Backend
 │  Feature Flags (Optional)                                            │
 ├─────────────────────────────────────────────────────────────────────┤
 │  USE_TEXTRACT                = "true"  | "false"                   │
-│  (default: true)                                                    │
+│  USE_REKOGNITION             = "true"  | "false"                   │
+│  USE_COMPREHEND_MEDICAL      = "true"  | "false"                   │
+│  TEXTRACT_S3_BUCKET          = bucket name (for PDFs > 5MB)        │
 │                                                                     │
-│  When true:  Textract → pypdf → OCR                                │
-│  When false: pypdf → OCR                                            │
+│  Fluxo v3.0:                                                        │
+│  Textract Sync → pypdf → AWS Fallback (Rekognition/Textract PNG)  │
+│  + Comprehend Medical (opcional)                                    │
 └─────────────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -759,13 +788,17 @@ Usuario            Frontend                Backend
 ### AWS Services
 - **Amazon Bedrock**: https://aws.amazon.com/bedrock/
 - **Amazon Textract**: https://aws.amazon.com/textract/
+- **Amazon Rekognition**: https://aws.amazon.com/rekognition/
+- **Amazon Comprehend Medical**: https://aws.amazon.com/comprehend/medical/
 - **AWS IAM**: https://aws.amazon.com/iam/
+- **AWS S3**: https://aws.amazon.com/s3/
 
 ### Python Libraries
 - **FastAPI**: https://fastapi.tiangolo.com/
 - **Boto3**: https://boto3.amazonaws.com/v1/documentation/api/latest/index.html
-- **Tesseract**: https://github.com/tesseract-ocr/tesseract
+- **PyMuPDF**: https://pymupdf.readthedocs.io/
 - **pypdf**: https://pypdf.readthedocs.io/
+- **python-dotenv**: https://pypi.org/project/python-dotenv/
 
 ### Standards
 - **TISS (Brasil)**: http://www.ans.gov.br/prestadores/tiss-troca-de-informacao-de-saude-suplementar
@@ -773,7 +806,15 @@ Usuario            Frontend                Backend
 
 ---
 
-**Versão:** 2.0  
+**Versão:** 3.0  
 **Última atualização:** 2025-11-20  
 **Autor:** Francisco Junqueira  
 **Licença:** MIT
+
+## 🆕 Novidades v3.0
+- ✅ Arquitetura 100% AWS-native
+- ✅ AWS Fallback Stack (Rekognition, Textract PNG, Textract Async)
+- ✅ Amazon Comprehend Medical para documentos médicos
+- ✅ Suporte a PDFs até 500MB
+- ✅ Redução de 90% nas dependências
+- ❌ Removido: Tesseract, Poppler, pdf2image, Pillow
