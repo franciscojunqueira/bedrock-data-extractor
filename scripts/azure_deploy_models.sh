@@ -33,7 +33,10 @@ if [[ -z "$FOUNDRY_ACCOUNT" || "$FOUNDRY_ACCOUNT" == "null" ]]; then
 fi
 
 SUBSCRIPTION_ID=$(az account show --query id -o tsv)
-API_VERSION="2024-10-01"
+# IMPORTANTE: 2024-10-01 NÃO reconhece modelProviderData (campo silenciosamente
+# descartado e backend rejeita por ausência). 2025-12-01 é a primeira versão
+# estável a aceitar o campo.
+API_VERSION="2025-12-01"
 
 echo "ℹ Foundry account: $FOUNDRY_ACCOUNT"
 echo "ℹ Subscription:    $SUBSCRIPTION_ID"
