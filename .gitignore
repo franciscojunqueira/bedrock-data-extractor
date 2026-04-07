@@ -26,6 +26,19 @@ wheels/
 # Environment variables
 .env
 .env.local
+.env.azure.dev
+.env.azure.staging
+.env.azure.prod
+
+# Azure artifacts
+infra/azure/parameters.json
+infra/azure/parameters.dev.json
+infra/azure/parameters.staging.json
+infra/azure/parameters.prod.json
+
+# Regression baseline (contém dados)
+tests/regression/inputs/
+tests/regression/golden/
 
 # IDE
 .vscode/

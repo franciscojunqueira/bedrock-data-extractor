@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "appName": { "value": "bedrock" },
+    "environment": { "value": "dev" },
+    "primaryRegion": { "value": "brazilsouth" },
+    "foundryRegion": { "value": "eastus2" },
+    "ownerEmail": { "value": "CHANGE_ME@example.com" },
+    "deployFoundry": { "value": true },
+    "enableHealthAnalytics": { "value": true },
+    "logRetentionDays": { "value": 30 },
+    "containerAppMinReplicas": { "value": 1 },
+    "containerAppMaxReplicas": { "value": 5 }
+  }
+}
