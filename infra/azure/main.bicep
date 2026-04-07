@@ -22,6 +22,9 @@ param primaryRegion string = resourceGroup().location
 @description('Email do dono para tagging.')
 param ownerEmail string
 
+@description('Departamento responsável (tag).')
+param department string = 'Arquitetura de TI'
+
 @description('Dias de retenção do Log Analytics.')
 param logRetentionDays int = 30
 
@@ -40,6 +43,7 @@ var commonTags = {
   app: appName
   environment: environment
   owner: ownerEmail
+  department: department
   managedBy: 'bicep'
   project: 'bedrock-data-extractor'
 }

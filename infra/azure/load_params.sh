@@ -29,6 +29,7 @@ export ENVIRONMENT="$ENV"
 export PRIMARY_REGION=$(jq -r '.parameters.primaryRegion.value' "$PARAMS_FILE")
 export FOUNDRY_REGION=$(jq -r '.parameters.foundryRegion.value' "$PARAMS_FILE")
 export OWNER_EMAIL=$(jq -r '.parameters.ownerEmail.value' "$PARAMS_FILE")
+export DEPARTMENT=$(jq -r '.parameters.department.value // "Arquitetura de TI"' "$PARAMS_FILE")
 export DEPLOY_FOUNDRY=$(jq -r '.parameters.deployFoundry.value // true' "$PARAMS_FILE")
 
 export RG_NAME="rg-${APP_NAME}-extractor-${ENVIRONMENT}"

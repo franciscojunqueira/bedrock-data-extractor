@@ -59,7 +59,7 @@ log_info "Criando resource group principal: $RG_NAME ($PRIMARY_REGION)"
 az group create \
   --name "$RG_NAME" \
   --location "$PRIMARY_REGION" \
-  --tags app="$APP_NAME" env="$ENVIRONMENT" managedBy=bicep \
+  --tags app="$APP_NAME" env="$ENVIRONMENT" owner="$OWNER_EMAIL" department="$DEPARTMENT" managedBy=bicep \
   --output none
 log_ok "Resource group criado: $RG_NAME"
 
@@ -68,7 +68,7 @@ if [[ "$DEPLOY_FOUNDRY" == "true" ]]; then
   az group create \
     --name "$FOUNDRY_RG_NAME" \
     --location "$FOUNDRY_REGION" \
-    --tags app="$APP_NAME" env="$ENVIRONMENT" managedBy=bicep \
+    --tags app="$APP_NAME" env="$ENVIRONMENT" owner="$OWNER_EMAIL" department="$DEPARTMENT" managedBy=bicep \
     --output none
   log_ok "Resource group Foundry criado"
 fi

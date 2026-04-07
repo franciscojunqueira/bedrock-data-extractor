@@ -21,6 +21,9 @@ param foundryRegion string = 'eastus2'
 @description('Email owner para tagging.')
 param ownerEmail string
 
+@description('Departamento responsável (tag).')
+param department string = 'Arquitetura de TI'
+
 @description('Principal ID da Managed Identity que pode invocar os modelos.')
 param managedIdentityPrincipalId string
 
@@ -35,6 +38,7 @@ var commonTags = {
   app: appName
   environment: environment
   owner: ownerEmail
+  department: department
   managedBy: 'bicep'
   project: 'bedrock-data-extractor'
   purpose: 'foundry-claude'
