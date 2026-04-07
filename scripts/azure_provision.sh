@@ -51,8 +51,45 @@ log_ok "Logado em: $SUBSCRIPTION"
 log_info "Carregando parâmetros para ambiente: $ENV"
 source infra/azure/load_params.sh "$ENV"
 
-PARAMS_FILE="infra/azure/parameters.${ENV}.json"
-[[ -f "$PARAMS_FILE" ]] || PARAMS_FILE="infra/azure/parameters.json"
+if [[ ! -f "$MAIN_PARAMS_FILE" ]]; then
+  log_error "main.parameters.json não encontrado. Copie de infra/azure/main.parameters.example.json"
+  exit 1
+fi
+log_info "main params: $MAIN_PARAMS_FILE"
+[[ -n "$FOUNDRY_PARAMS_FILE" ]] && log_info "foundry params: $FOUNDRY_PARAMS_FILE"
+
+# Helper: roda 'az deployment group create' com captura limpa de erro
+# (contorna bug do az CLI 2.76.0 'content already consumed')
+deploy_bicep() {
+  local rg="$1" template="$2" params="$3" name="$4"
+  shift 4
+  local extra_args=("$@")
+
+  local stderr_file
+  stderr_file=$(mktemp)
+  local out
+  set +e
+  out=$(az deployment group create \
+    --resource-group "$rg" \
+    --template-file "$template" \
+    --parameters "@$params" \
+    --name "$name" \
+    --query properties.outputs \
+    -o json \
+    "${extra_args[@]}" 2>"$stderr_file")
+  local rc=$?
+  set -e
+
+  if [[ $rc -ne 0 ]]; then
+    log_error "Deploy falhou (rc=$rc). Erro do az CLI:"
+    sed 's/^/    /' "$stderr_file" >&2
+    rm -f "$stderr_file"
+    return $rc
+  fi
+  rm -f "$stderr_file"
+  printf '%s' "$out"
+  return 0
+}
 
 # ------------------------------------------------------------ 3. Resource Groups
 log_info "Criando resource group principal: $RG_NAME ($PRIMARY_REGION)"
@@ -75,14 +112,11 @@ fi
 
 # ------------------------------------------------------------ 4. Deploy main
 log_info "Deploy de infra primária (Bicep)..."
-MAIN_OUTPUT=$(az deployment group create \
-  --resource-group "$RG_NAME" \
-  --template-file infra/azure/main.bicep \
-  --parameters "@$PARAMS_FILE" \
-  --parameters environment="$ENVIRONMENT" \
-  --name "$DEPLOYMENT_NAME" \
-  --query properties.outputs \
-  -o json)
+MAIN_OUTPUT=$(deploy_bicep \
+  "$RG_NAME" \
+  "infra/azure/main.bicep" \
+  "$MAIN_PARAMS_FILE" \
+  "$DEPLOYMENT_NAME") || exit 1
 
 log_ok "Infra primária deployada"
 
@@ -107,15 +141,12 @@ if [[ "$DEPLOY_FOUNDRY" == "true" ]]; then
   log_warn "  ./scripts/azure_deploy_models.sh $ENV"
 
   set +e
-  FOUNDRY_OUTPUT=$(az deployment group create \
-    --resource-group "$FOUNDRY_RG_NAME" \
-    --template-file infra/azure/foundry.bicep \
-    --parameters "@$PARAMS_FILE" \
-    --parameters environment="$ENVIRONMENT" \
-    --parameters managedIdentityPrincipalId="$MI_PRINCIPAL_ID" \
-    --name "${DEPLOYMENT_NAME}-foundry" \
-    --query properties.outputs \
-    -o json 2>&1)
+  FOUNDRY_OUTPUT=$(deploy_bicep \
+    "$FOUNDRY_RG_NAME" \
+    "infra/azure/foundry.bicep" \
+    "$FOUNDRY_PARAMS_FILE" \
+    "${DEPLOYMENT_NAME}-foundry" \
+    --parameters managedIdentityPrincipalId="$MI_PRINCIPAL_ID")
   FOUNDRY_RC=$?
   set -e
 

@@ -64,47 +64,17 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
 // ============================================================================
 // Model deployments
 // ============================================================================
-// NOTE: Anthropic models via Foundry exigem Marketplace subscription.
-// Este deployment pode falhar na primeira execução se o marketplace offer
-// ainda não foi subscrito. Nesse caso, use o portal ou o script
-// scripts/azure_deploy_models.sh.
-
-resource claudeSonnetDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
-  parent: foundry
-  name: 'claude-sonnet'
-  sku: {
-    name: 'GlobalStandard'
-    capacity: 1
-  }
-  properties: {
-    model: {
-      format: 'Anthropic'
-      name: 'claude-sonnet-4-6'
-      version: '1'
-    }
-    versionUpgradeOption: 'OnceNewDefaultVersionAvailable'
-    raiPolicyName: 'Microsoft.DefaultV2'
-  }
-}
-
-resource claudeHaikuDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
-  parent: foundry
-  name: 'claude-haiku'
-  sku: {
-    name: 'GlobalStandard'
-    capacity: 1
-  }
-  properties: {
-    model: {
-      format: 'Anthropic'
-      name: 'claude-haiku-4-5'
-      version: '1'
-    }
-    versionUpgradeOption: 'OnceNewDefaultVersionAvailable'
-    raiPolicyName: 'Microsoft.DefaultV2'
-  }
-  dependsOn: [ claudeSonnetDeployment ]
-}
+// NOTA IMPORTANTE: deployments de modelos Anthropic (Claude) NÃO são feitos
+// via Bicep porque exigem campos extras de Marketplace ('industry',
+// 'organizationName', 'countryCode' em ModelProviderData) que não são
+// suportados pela API ARM Microsoft.CognitiveServices/accounts/deployments
+// até a versão 2025-12-01. Use o script scripts/azure_deploy_models.sh
+// (ou o portal Azure AI Foundry) para criar os deployments Claude após
+// este Bicep ser aplicado.
+//
+// O deployment OpenAI (gpt-4.1) é provisionado via Bicep porque OpenAI
+// está integrado nativamente ao recurso AIServices e não exige
+// ModelProviderData.
 
 resource gpt41Deployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: foundry
@@ -122,7 +92,6 @@ resource gpt41Deployment 'Microsoft.CognitiveServices/accounts/deployments@2024-
     versionUpgradeOption: 'OnceNewDefaultVersionAvailable'
     raiPolicyName: 'Microsoft.DefaultV2'
   }
-  dependsOn: [ claudeHaikuDeployment ]
 }
 
 // ============================================================================
@@ -146,6 +115,4 @@ resource miFoundryRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 output foundryAccountName string = foundry.name
 output foundryEndpoint string = foundry.properties.endpoint
 output foundryRegion string = foundryRegion
-output claudeSonnetDeploymentName string = claudeSonnetDeployment.name
-output claudeHaikuDeploymentName string = claudeHaikuDeployment.name
 output gpt41DeploymentName string = gpt41Deployment.name

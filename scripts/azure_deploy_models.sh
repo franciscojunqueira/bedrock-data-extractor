@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # ============================================================================
-# azure_deploy_models.sh — Deploy de modelos Claude + GPT-4.1 no Foundry
+# azure_deploy_models.sh — Deploy de modelos Anthropic Claude no Foundry
 # ============================================================================
 # Uso: ./scripts/azure_deploy_models.sh [dev|staging|prod]
 #
-# Usado quando o deploy Bicep de foundry.bicep falha por falta de Marketplace
-# subscription. Esse script assina o Marketplace e cria os deployments via az.
+# Modelos Claude (Anthropic) exigem campos extras de Marketplace
+# (modelProviderData: industry, organizationName, countryCode) que NÃO
+# são suportados por `az cognitiveservices account deployment create`.
+# Por isso usamos `az rest` com o body PUT direto na API ARM.
+#
+# OpenAI (gpt-4.1) é provisionado via Bicep (foundry.bicep). Este script
+# trata APENAS Claude Sonnet 4.6 e Claude Haiku 4.5.
 # ============================================================================
 
 set -euo pipefail
@@ -16,64 +21,100 @@ cd "$REPO_ROOT"
 ENV="${1:-dev}"
 source infra/azure/load_params.sh "$ENV"
 
-SUFFIX=$(az group show -n "$RG_NAME" --query "tags.deploymentSuffix" -o tsv 2>/dev/null || true)
-if [[ -z "$SUFFIX" ]]; then
-  # Fallback: encontra pela convenção de nome
-  FOUNDRY_ACCOUNT=$(az cognitiveservices account list \
-    -g "$FOUNDRY_RG_NAME" \
-    --query "[?kind=='AIServices']|[0].name" -o tsv)
-else
-  FOUNDRY_ACCOUNT="fh-${APP_NAME}-${ENVIRONMENT}-${SUFFIX}"
-fi
+# Encontra o Foundry account
+FOUNDRY_ACCOUNT=$(az cognitiveservices account list \
+  -g "$FOUNDRY_RG_NAME" \
+  --query "[?kind=='AIServices']|[0].name" -o tsv 2>/dev/null || true)
 
 if [[ -z "$FOUNDRY_ACCOUNT" || "$FOUNDRY_ACCOUNT" == "null" ]]; then
-  echo "✗ Foundry account não encontrado em $FOUNDRY_RG_NAME" >&2
+  echo "✗ Foundry account não encontrado em $FOUNDRY_RG_NAME"
+  echo "  Rode primeiro: ./scripts/azure_provision.sh $ENV" >&2
   exit 1
 fi
 
+SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+API_VERSION="2024-10-01"
+
 echo "ℹ Foundry account: $FOUNDRY_ACCOUNT"
+echo "ℹ Subscription:    $SUBSCRIPTION_ID"
+echo
 
-deploy_model() {
-  local name="$1" format="$2" model="$3" version="$4" sku="$5" capacity="$6"
+# Metadados Marketplace para Anthropic — exigidos desde out/2024
+INDUSTRY="${ANTHROPIC_INDUSTRY:-Healthcare}"
+ORGANIZATION="${ANTHROPIC_ORG_NAME:-Orizon}"
+COUNTRY_CODE="${ANTHROPIC_COUNTRY_CODE:-BR}"
 
-  echo "⏳ Deploying $name ($format/$model v$version) SKU=$sku cap=$capacity"
+deploy_anthropic_model() {
+  local deployment_name="$1" model_name="$2" model_version="$3" capacity="$4"
 
+  echo "⏳ Deploying $deployment_name ($model_name v$model_version)"
+
+  # Verifica se já existe
   if az cognitiveservices account deployment show \
       -g "$FOUNDRY_RG_NAME" -n "$FOUNDRY_ACCOUNT" \
-      --deployment-name "$name" >/dev/null 2>&1; then
+      --deployment-name "$deployment_name" >/dev/null 2>&1; then
     echo "  ✓ já existe"
     return 0
   fi
 
+  local url="https://management.azure.com/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${FOUNDRY_RG_NAME}/providers/Microsoft.CognitiveServices/accounts/${FOUNDRY_ACCOUNT}/deployments/${deployment_name}?api-version=${API_VERSION}"
+
+  local body
+  body=$(cat <<JSON
+{
+  "sku": {
+    "name": "GlobalStandard",
+    "capacity": ${capacity}
+  },
+  "properties": {
+    "model": {
+      "format": "Anthropic",
+      "name": "${model_name}",
+      "version": "${model_version}"
+    },
+    "modelProviderData": {
+      "industry": "${INDUSTRY}",
+      "organizationName": "${ORGANIZATION}",
+      "countryCode": "${COUNTRY_CODE}"
+    },
+    "versionUpgradeOption": "OnceNewDefaultVersionAvailable",
+    "raiPolicyName": "Microsoft.DefaultV2"
+  }
+}
+JSON
+)
+
+  local stderr_file
+  stderr_file=$(mktemp)
   set +e
-  az cognitiveservices account deployment create \
-    --resource-group "$FOUNDRY_RG_NAME" \
-    --name "$FOUNDRY_ACCOUNT" \
-    --deployment-name "$name" \
-    --model-name "$model" \
-    --model-version "$version" \
-    --model-format "$format" \
-    --sku-name "$sku" \
-    --sku-capacity "$capacity" \
-    --output none
+  az rest \
+    --method put \
+    --url "$url" \
+    --body "$body" \
+    --headers "Content-Type=application/json" \
+    --output none 2>"$stderr_file"
   local rc=$?
   set -e
 
   if [[ $rc -eq 0 ]]; then
     echo "  ✓ deployed"
+    rm -f "$stderr_file"
+    return 0
   else
-    echo "  ✗ falhou — verifique Marketplace subscription em https://ai.azure.com"
+    echo "  ✗ falhou:"
+    sed 's/^/    /' "$stderr_file"
+    rm -f "$stderr_file"
     return $rc
   fi
 }
 
-deploy_model "claude-sonnet" "Anthropic" "claude-sonnet-4-6" "1" "GlobalStandard" 1 || true
-deploy_model "claude-haiku"  "Anthropic" "claude-haiku-4-5"  "1" "GlobalStandard" 1 || true
-deploy_model "gpt-4-1"       "OpenAI"    "gpt-4.1"           "2025-04-14" "GlobalStandard" 10 || true
+# Deploy dos dois modelos Claude usados pelo projeto
+deploy_anthropic_model "claude-sonnet" "claude-sonnet-4-6"  "1" 1 || true
+deploy_anthropic_model "claude-haiku"  "claude-haiku-4-5"   "1" 1 || true
 
 echo
-echo "Deployments atuais:"
+echo "Deployments atuais no $FOUNDRY_ACCOUNT:"
 az cognitiveservices account deployment list \
   -g "$FOUNDRY_RG_NAME" -n "$FOUNDRY_ACCOUNT" \
   --query "[].{name:name,model:properties.model.name,sku:sku.name,status:properties.provisioningState}" \
-  -o table
+  -o table 2>/dev/null || echo "  (nenhum)"

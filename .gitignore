@@ -30,11 +30,13 @@ wheels/
 .env.azure.staging
 .env.azure.prod
 
-# Azure artifacts
-infra/azure/parameters.json
-infra/azure/parameters.dev.json
-infra/azure/parameters.staging.json
-infra/azure/parameters.prod.json
+# Azure artifacts (parameters podem conter emails/identificadores internos)
+infra/azure/main.parameters.json
+infra/azure/foundry.parameters.json
+infra/azure/main.parameters.*.json
+infra/azure/foundry.parameters.*.json
+!infra/azure/main.parameters.example.json
+!infra/azure/foundry.parameters.example.json
 
 # Regression baseline (contém dados)
 tests/regression/inputs/
