@@ -12,6 +12,13 @@ from dotenv import load_dotenv
 # Carrega variáveis de ambiente do .env
 load_dotenv()
 
+# Fase 8 — Observabilidade: precisa rodar antes de instanciar FastAPI() para
+# que a auto-instrumentação do azure-monitor-opentelemetry consiga interceptar
+# o ciclo de vida da aplicação. É opt-in: sem APPLICATIONINSIGHTS_CONNECTION_STRING
+# vira no-op e o app roda normalmente.
+from app.telemetry import configure_telemetry  # noqa: E402
+configure_telemetry(service_name="bedrock-data-extractor")
+
 # Imports legados mantidos para compatibilidade retroativa. A Fase 2 adicionou
 # a camada `app.providers`; estes módulos continuam existindo e são invocados
 # por `AwsProvider`. Eles serão removidos apenas na Fase 11 (cutover).

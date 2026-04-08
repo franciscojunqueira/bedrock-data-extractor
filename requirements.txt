@@ -34,6 +34,14 @@ azure-ai-vision-imageanalysis>=1.0
 # guias e prontuários em PT-BR. Endpoint em AZURE_LANGUAGE_ENDPOINT.
 azure-ai-textanalytics>=5.3
 
+# Azure Monitor OpenTelemetry (Fase 8 — observabilidade)
+# Auto-instrumenta FastAPI e outgoing requests, e exporta traces/métricas/logs
+# para Application Insights. Puxa automaticamente opentelemetry-api,
+# opentelemetry-sdk, opentelemetry-instrumentation-fastapi etc. A ativação é
+# controlada por APPLICATIONINSIGHTS_CONNECTION_STRING (opt-in) — ver
+# app/telemetry.py.
+azure-monitor-opentelemetry>=1.6
+
 # PDF processing (fallback leve)
 pypdf==4.0.1
 PyMuPDF>=1.24.0  # Para Rekognition fallback (mais leve que pdf2image)

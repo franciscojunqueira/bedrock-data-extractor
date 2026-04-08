@@ -35,6 +35,13 @@ import time
 from typing import Any, Optional
 
 from app.providers.base import ExtractionResult, ExtractorProvider
+from app.telemetry import (
+    extraction_duration,
+    llm_tokens_in,
+    llm_tokens_out,
+    ocr_fallback_used,
+    tracer,
+)
 
 
 # Modelos padrão alinhados com a Fase 1.5 (cascata validada no benchmark).
@@ -145,6 +152,7 @@ class AzureProvider(ExtractorProvider):
         """
         import io
 
+        from opentelemetry.trace import Status, StatusCode
         from pypdf import PdfReader
 
         use_di = os.getenv("USE_DOC_INTELLIGENCE", "true").lower() == "true"
@@ -153,87 +161,125 @@ class AzureProvider(ExtractorProvider):
         extracted_text: Optional[str] = None
         method: Optional[str] = None
 
-        # Tentativa 1 — Document Intelligence (prebuilt-layout, markdown)
-        if use_di:
-            try:
-                from app.azure.doc_intelligence import extract_with_doc_intelligence
+        # Span raiz da extração de texto — envolve toda a cascata OCR.
+        # Em caso de erro final propagamos depois de marcar o span.
+        span_cm = tracer.start_as_current_span("azure.extract_text")
+        span = span_cm.__enter__()
+        start_ts = time.perf_counter()
+        try:
+            pdf_size_mb = round(len(pdf_bytes) / (1024 * 1024), 2)
+            span.set_attribute("provider", "azure")
+            span.set_attribute("pdf.size_mb", pdf_size_mb)
+            span.set_attribute("pdf.size_bytes", len(pdf_bytes))
 
-                text = extract_with_doc_intelligence(pdf_bytes)
-                if text and len(text.strip()) > 50:
+            # Tentativa 1 — Document Intelligence (prebuilt-layout, markdown)
+            if use_di:
+                try:
+                    from app.azure.doc_intelligence import extract_with_doc_intelligence
+
+                    text = extract_with_doc_intelligence(pdf_bytes)
+                    if text and len(text.strip()) > 50:
+                        print(
+                            f"✓ Texto extraído com Document Intelligence: "
+                            f"{len(text)} caracteres"
+                        )
+                        extracted_text = text.strip()
+                        method = "doc_intelligence_layout"
+                    else:
+                        print("⚠ Document Intelligence retornou texto vazio/curto, tentando pypdf")
+                except Exception as e:
                     print(
-                        f"✓ Texto extraído com Document Intelligence: "
-                        f"{len(text)} caracteres"
+                        f"⚠ Document Intelligence falhou: {str(e)[:150]}... "
+                        "tentando pypdf"
                     )
-                    extracted_text = text.strip()
-                    method = "doc_intelligence_layout"
-                else:
-                    print("⚠ Document Intelligence retornou texto vazio/curto, tentando pypdf")
-            except Exception as e:
-                print(
-                    f"⚠ Document Intelligence falhou: {str(e)[:150]}... "
-                    "tentando pypdf"
+
+            # Tentativa 2 — pypdf (fallback leve)
+            if extracted_text is None:
+                try:
+                    reader = PdfReader(io.BytesIO(pdf_bytes))
+                    text = ""
+                    for page in reader.pages:
+                        text += page.extract_text() + "\n"
+                    if len(text.strip()) > 50:
+                        print(f"✓ Texto extraído com pypdf: {len(text)} caracteres")
+                        extracted_text = text.strip()
+                        method = "pypdf"
+                    else:
+                        print("⚠ pypdf extraiu pouco texto")
+                except Exception as e:
+                    print(f"⚠ pypdf falhou: {str(e)[:150]}")
+
+            # Tentativa 3 — Vision Read (Fase 5)
+            if extracted_text is None and use_vision:
+                try:
+                    from app.azure.vision_ocr import extract_with_vision_read
+
+                    text = extract_with_vision_read(pdf_bytes)
+                    if text and len(text.strip()) > 10:
+                        print(
+                            f"✓ Texto extraído com Vision Read: {len(text)} caracteres"
+                        )
+                        extracted_text = text.strip()
+                        method = "vision_read"
+                    else:
+                        print("⚠ Vision Read retornou texto vazio/curto")
+                except Exception as e:
+                    print(f"⚠ Vision Read falhou: {str(e)[:150]}")
+
+            if extracted_text is None or method is None:
+                raise Exception(
+                    "OCR falhou — Document Intelligence, pypdf e Vision Read esgotados"
                 )
 
-        # Tentativa 2 — pypdf (fallback leve)
-        if extracted_text is None:
-            try:
-                reader = PdfReader(io.BytesIO(pdf_bytes))
-                text = ""
-                for page in reader.pages:
-                    text += page.extract_text() + "\n"
-                if len(text.strip()) > 50:
-                    print(f"✓ Texto extraído com pypdf: {len(text)} caracteres")
-                    extracted_text = text.strip()
-                    method = "pypdf"
-                else:
-                    print("⚠ pypdf extraiu pouco texto")
-            except Exception as e:
-                print(f"⚠ pypdf falhou: {str(e)[:150]}")
+            # Anota o span com o resultado e emite métricas.
+            span.set_attribute("ocr.method", method)
+            span.set_attribute("text.length", len(extracted_text))
+            if method != "doc_intelligence_layout":
+                # OCR principal não foi suficiente — caiu em fallback.
+                ocr_fallback_used.add(1, {"method": method})
+                span.set_attribute("ocr.fallback", True)
+            else:
+                span.set_attribute("ocr.fallback", False)
 
-        # Tentativa 3 — Vision Read (Fase 5)
-        if extracted_text is None and use_vision:
-            try:
-                from app.azure.vision_ocr import extract_with_vision_read
+            # Fase 6 — Enriquecimento opcional com Text Analytics for Health.
+            # Flag default: false (paridade com USE_COMPREHEND_MEDICAL legado).
+            # Isolamos o try/except aqui para que falha do TA4H NUNCA mate o
+            # resultado do OCR — só zera as entidades médicas.
+            medical_entities: dict = {}
+            if os.getenv("USE_HEALTH_ANALYTICS", "false").lower() == "true":
+                print("📋 USE_HEALTH_ANALYTICS=true → chamando Text Analytics for Health...")
+                try:
+                    from app.azure.health_analytics import analyze_health_entities
 
-                text = extract_with_vision_read(pdf_bytes)
-                if text and len(text.strip()) > 10:
-                    print(
-                        f"✓ Texto extraído com Vision Read: {len(text)} caracteres"
+                    medical_entities = analyze_health_entities(
+                        extracted_text, language="pt"
                     )
-                    extracted_text = text.strip()
-                    method = "vision_read"
-                else:
-                    print("⚠ Vision Read retornou texto vazio/curto")
-            except Exception as e:
-                print(f"⚠ Vision Read falhou: {str(e)[:150]}")
+                except Exception as e:  # noqa: BLE001 — enhancer é opcional
+                    print(f"⚠ TA4H falhou (resultado OCR preservado): {str(e)[:150]}")
+                    medical_entities = {}
 
-        if extracted_text is None or method is None:
-            raise Exception(
-                "OCR falhou — Document Intelligence, pypdf e Vision Read esgotados"
+            elapsed_ms = (time.perf_counter() - start_ts) * 1000.0
+            extraction_duration.record(
+                elapsed_ms,
+                {
+                    "provider": "azure",
+                    "operation": "extract_text",
+                    "method": method,
+                },
             )
+            span.set_attribute("duration_ms", round(elapsed_ms, 2))
 
-        # Fase 6 — Enriquecimento opcional com Text Analytics for Health.
-        # Flag default: false (paridade com USE_COMPREHEND_MEDICAL legado).
-        # Isolamos o try/except aqui para que falha do TA4H NUNCA mate o
-        # resultado do OCR — só zera as entidades médicas.
-        medical_entities: dict = {}
-        if os.getenv("USE_HEALTH_ANALYTICS", "false").lower() == "true":
-            print("📋 USE_HEALTH_ANALYTICS=true → chamando Text Analytics for Health...")
-            try:
-                from app.azure.health_analytics import analyze_health_entities
-
-                medical_entities = analyze_health_entities(
-                    extracted_text, language="pt"
-                )
-            except Exception as e:  # noqa: BLE001 — enhancer é opcional
-                print(f"⚠ TA4H falhou (resultado OCR preservado): {str(e)[:150]}")
-                medical_entities = {}
-
-        return ExtractionResult(
-            text=extracted_text,
-            method=method,
-            medical_entities=medical_entities,
-        )
+            return ExtractionResult(
+                text=extracted_text,
+                method=method,
+                medical_entities=medical_entities,
+            )
+        except BaseException as exc:
+            span.set_status(Status(StatusCode.ERROR, str(exc)[:200]))
+            span.record_exception(exc)
+            raise
+        finally:
+            span_cm.__exit__(None, None, None)
 
     def extract_structured_data(self, text: str) -> dict:
         """Extrai JSON estruturado via cascata OpenAI no endpoint Foundry.
@@ -249,6 +295,7 @@ class AzureProvider(ExtractorProvider):
         # Imports locais para evitar custo em importação de módulo e manter
         # a classe de exceção consistente com a versão instalada do SDK.
         from openai import APIStatusError, RateLimitError
+        from opentelemetry.trace import Status, StatusCode
 
         prompt = self._prompt_template.replace("{DOCUMENT_TEXT}", text)
 
@@ -257,80 +304,138 @@ class AzureProvider(ExtractorProvider):
         last_error: Optional[BaseException] = None
         max_retries_per_model = 3
 
-        for model_id in self._models:
-            for attempt in range(max_retries_per_model):
-                try:
-                    print(
-                        f"⏳ Tentando modelo Foundry: {model_id} "
-                        f"(tentativa {attempt + 1}/{max_retries_per_model})..."
-                    )
+        # Span raiz da extração estruturada. Emitimos métricas só uma vez
+        # (no caminho de sucesso) pra evitar inflar o histograma com as
+        # tentativas que cascateiam.
+        with tracer.start_as_current_span("azure.extract_structured_data") as span:
+            span.set_attribute("provider", "azure")
+            span.set_attribute("text.length", len(text))
+            span.set_attribute("models.configured", ",".join(self._models))
+            start_ts = time.perf_counter()
 
-                    kwargs: dict[str, Any] = {
-                        "model": model_id,
-                        "messages": [
-                            {
-                                "role": "user",
-                                "content": prompt,
-                            }
-                        ],
-                    }
-                    # Quirks por família de modelo (descoberta do benchmark
-                    # Fase 1.5).
-                    if model_id.lower().startswith("gpt-5"):
-                        kwargs["max_completion_tokens"] = 4096
-                        # GPT-5 rejeita temperature custom em alguns endpoints;
-                        # aceita apenas o default (1.0). Omitimos.
-                    else:
-                        kwargs["max_tokens"] = 4096
-                        kwargs["temperature"] = 0.1
-
-                    response = self._client.chat.completions.create(**kwargs)
-
-                    text_content = response.choices[0].message.content or ""
-                    extracted_json = self._extract_json(text_content)
-                    print(f"✓ Sucesso com {model_id}")
-                    return extracted_json
-
-                except RateLimitError as e:
-                    last_error = e
-                    wait_time = 2 ** (attempt + 1)  # 2s, 4s, 8s
-                    print(
-                        f"✗ Rate limit em {model_id}: {str(e)[:150]}"
-                    )
-                    print(f"⏳ Aguardando {wait_time}s antes de retentar...")
-                    time.sleep(wait_time)
-                    continue
-
-                except APIStatusError as e:
-                    last_error = e
-                    status = getattr(e, "status_code", None)
-                    error_msg = str(e)
-                    print(
-                        f"✗ Falha HTTP {status} em {model_id}: {error_msg[:150]}"
-                    )
-
-                    # 429 com erro de status (caso o SDK não levante
-                    # RateLimitError): tratamos como throttling.
-                    if status == 429:
-                        wait_time = 2 ** (attempt + 1)
+            for model_id in self._models:
+                for attempt in range(max_retries_per_model):
+                    try:
                         print(
-                            f"⏳ Rate limited (status). Aguardando {wait_time}s..."
+                            f"⏳ Tentando modelo Foundry: {model_id} "
+                            f"(tentativa {attempt + 1}/{max_retries_per_model})..."
                         )
+
+                        kwargs: dict[str, Any] = {
+                            "model": model_id,
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": prompt,
+                                }
+                            ],
+                        }
+                        # Quirks por família de modelo (descoberta do benchmark
+                        # Fase 1.5).
+                        if model_id.lower().startswith("gpt-5"):
+                            kwargs["max_completion_tokens"] = 4096
+                            # GPT-5 rejeita temperature custom em alguns endpoints;
+                            # aceita apenas o default (1.0). Omitimos.
+                        else:
+                            kwargs["max_tokens"] = 4096
+                            kwargs["temperature"] = 0.1
+
+                        # Span filho por tentativa de invocação do LLM.
+                        with tracer.start_as_current_span(
+                            "azure.llm.invoke"
+                        ) as llm_span:
+                            llm_span.set_attribute("model", model_id)
+                            llm_span.set_attribute("attempt", attempt + 1)
+                            llm_span.set_attribute(
+                                "llm.max_tokens",
+                                kwargs.get(
+                                    "max_completion_tokens",
+                                    kwargs.get("max_tokens", 0),
+                                ),
+                            )
+
+                            response = self._client.chat.completions.create(**kwargs)
+
+                            text_content = response.choices[0].message.content or ""
+                            extracted_json = self._extract_json(text_content)
+
+                            # Registra tokens por chamada bem-sucedida.
+                            usage = getattr(response, "usage", None)
+                            if usage is not None:
+                                prompt_tok = getattr(usage, "prompt_tokens", 0) or 0
+                                comp_tok = (
+                                    getattr(usage, "completion_tokens", 0) or 0
+                                )
+                                llm_tokens_in.record(
+                                    prompt_tok, {"model": model_id}
+                                )
+                                llm_tokens_out.record(
+                                    comp_tok, {"model": model_id}
+                                )
+                                llm_span.set_attribute(
+                                    "llm.tokens_in", prompt_tok
+                                )
+                                llm_span.set_attribute(
+                                    "llm.tokens_out", comp_tok
+                                )
+
+                        print(f"✓ Sucesso com {model_id}")
+                        span.set_attribute("llm.model_used", model_id)
+                        elapsed_ms = (time.perf_counter() - start_ts) * 1000.0
+                        span.set_attribute("duration_ms", round(elapsed_ms, 2))
+                        extraction_duration.record(
+                            elapsed_ms,
+                            {
+                                "provider": "azure",
+                                "operation": "extract_structured_data",
+                                "model": model_id,
+                            },
+                        )
+                        return extracted_json
+
+                    except RateLimitError as e:
+                        last_error = e
+                        wait_time = 2 ** (attempt + 1)  # 2s, 4s, 8s
+                        print(
+                            f"✗ Rate limit em {model_id}: {str(e)[:150]}"
+                        )
+                        print(f"⏳ Aguardando {wait_time}s antes de retentar...")
                         time.sleep(wait_time)
                         continue
 
-                    # 4xx não-retryable (404 modelo inexistente, 403 sem
-                    # permissão, 400 payload inválido): pula para o próximo
-                    # modelo da cascata.
-                    break
+                    except APIStatusError as e:
+                        last_error = e
+                        status = getattr(e, "status_code", None)
+                        error_msg = str(e)
+                        print(
+                            f"✗ Falha HTTP {status} em {model_id}: {error_msg[:150]}"
+                        )
 
-                except Exception as e:  # noqa: BLE001 — logamos e seguimos
-                    last_error = e
-                    error_msg = str(e)
-                    print(f"✗ Falha com {model_id}: {error_msg[:150]}")
-                    # Outros erros (JSON parse, rede inesperada): pula modelo.
-                    break
+                        # 429 com erro de status (caso o SDK não levante
+                        # RateLimitError): tratamos como throttling.
+                        if status == 429:
+                            wait_time = 2 ** (attempt + 1)
+                            print(
+                                f"⏳ Rate limited (status). Aguardando {wait_time}s..."
+                            )
+                            time.sleep(wait_time)
+                            continue
 
-        raise Exception(
-            f"Todos os modelos falharam. Último erro: {str(last_error)}"
-        )
+                        # 4xx não-retryable (404 modelo inexistente, 403 sem
+                        # permissão, 400 payload inválido): pula para o próximo
+                        # modelo da cascata.
+                        break
+
+                    except Exception as e:  # noqa: BLE001 — logamos e seguimos
+                        last_error = e
+                        error_msg = str(e)
+                        print(f"✗ Falha com {model_id}: {error_msg[:150]}")
+                        # Outros erros (JSON parse, rede inesperada): pula modelo.
+                        break
+
+            # Todos os modelos falharam — marca span e propaga.
+            err_msg = f"Todos os modelos falharam. Último erro: {str(last_error)}"
+            span.set_status(Status(StatusCode.ERROR, err_msg[:200]))
+            if last_error is not None:
+                span.record_exception(last_error)
+            raise Exception(err_msg)
