@@ -241,11 +241,42 @@ uvicorn app.main:app --host 0.0.0.0 --port 8787 --workers 4
 - ✅ Orçamentos de materiais
 - ✅ PDFs nativos ou escaneados (com OCR automático)
 
-## 🔐 Segurança
+## 🔐 Autenticação
 
-- Nunca commite suas credenciais AWS no código
-- Use IAM roles quando executar em ambiente AWS
-- Configure políticas de acesso mínimo necessário para o Bedrock
+O projeto suporta dois providers durante a migração AWS → Azure. Escolha um
+configurando `PROVIDER` no `.env` e preencha apenas a seção correspondente.
+
+### `PROVIDER=aws` (legado)
+
+- Configure `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_REGION` no `.env`
+  (ou use `aws configure`, ou IAM role em produção).
+- Em produção na AWS, **sempre** prefira IAM role anexada à instância/task em
+  vez de access keys estáticas.
+
+### `PROVIDER=azure` (novo, recomendado)
+
+- **Não há access keys.** A autenticação usa `DefaultAzureCredential` (Entra ID):
+  - **Dev local:** rode `az login` antes de iniciar o app. O token do Azure CLI
+    é consumido automaticamente.
+  - **Produção:** atribua uma Managed Identity ao Container App / AKS com os
+    papéis RBAC adequados (ver [`scripts/azure_configure_rbac.sh`](scripts/azure_configure_rbac.sh)).
+- Os endpoints (`AZURE_DOC_INTEL_ENDPOINT`, `AZURE_FOUNDRY_ENDPOINT`, etc.) são
+  gerados automaticamente pelo [`scripts/azure_provision.sh`](scripts/azure_provision.sh)
+  em `.env.azure.dev`. Basta rodar `set -a && source .env.azure.dev && set +a`.
+
+Se você encontrar qualquer variável `AZURE_*_KEY` ou `AZURE_*_CONNECTION_STRING`
+no código ou no `.env.example`, é bug — por favor abra uma issue.
+
+Documentação relacionada:
+
+- [docs/AZURE_MIGRATION_PLAN.md](docs/AZURE_MIGRATION_PLAN.md) — fases da migração
+- [docs/azure/README.md](docs/azure/README.md) — guias operacionais Azure
+
+### Boas práticas gerais
+
+- Nunca commite credenciais (`.env`, `.env.azure.dev` estão no `.gitignore`).
+- Princípio do menor privilégio: conceda apenas os papéis RBAC / IAM estritamente
+  necessários para Bedrock, Textract, Foundry, Document Intelligence, etc.
 
 ## 📝 Formato de Dados Extraídos
 
