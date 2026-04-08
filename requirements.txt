@@ -21,6 +21,12 @@ openai>=1.54
 # Suporta PDFs até 500MB nativamente (sem necessidade de ramo async/S3).
 azure-ai-documentintelligence>=1.0
 
+# Azure AI Vision — Image Analysis v4.0 (Fase 5 — OCR fallback no AzureProvider)
+# Usado como 3º nível da cascata de OCR (DI → pypdf → Vision Read) para PDFs
+# onde Document Intelligence e pypdf falham. Renderizamos cada página como PNG
+# 300 DPI via PyMuPDF e chamamos `analyze(visual_features=[READ])`.
+azure-ai-vision-imageanalysis>=1.0
+
 # PDF processing (fallback leve)
 pypdf==4.0.1
 PyMuPDF>=1.24.0  # Para Rekognition fallback (mais leve que pdf2image)

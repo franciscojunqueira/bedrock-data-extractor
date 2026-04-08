@@ -12,8 +12,13 @@ usamos o SDK ``openai`` apontado para o endpoint Foundry em vez do SDK
 Fase 4: ``extract_text`` agora usa **Document Intelligence** (``prebuilt-layout``)
 como OCR principal, com ``pypdf`` como fallback leve para PDFs nativos bem
 formados. A delegação híbrida ao ``AwsProvider`` foi removida — com
-``PROVIDER=azure`` o pipeline não depende mais de credenciais AWS. O
-fallback Vision Read entra na Fase 5.
+``PROVIDER=azure`` o pipeline não depende mais de credenciais AWS.
+
+Fase 5: ``extract_text`` ganha um terceiro nível de fallback — **Azure AI
+Vision Read** — que renderiza cada página do PDF como PNG 300 DPI (via
+PyMuPDF) e chama o serviço de OCR. Só é acionado se DI e pypdf falharem ou
+produzirem texto insuficiente. Feature flag ``USE_VISION_OCR`` (default
+``true``) permite desativar.
 """
 
 from __future__ import annotations
@@ -103,7 +108,7 @@ class AzureProvider(ExtractorProvider):
     # ------------------------------------------------------------------
 
     def extract_text(self, pdf_bytes: bytes) -> ExtractionResult:
-        """Cascata OCR Azure-only: Document Intelligence → pypdf → (Vision Read — Fase 5).
+        """Cascata OCR Azure-only: Document Intelligence → pypdf → Vision Read.
 
         - **Tentativa 1 — Document Intelligence** (``prebuilt-layout`` com
           output markdown): é o OCR principal. Cobre PDFs nativos e
@@ -113,22 +118,30 @@ class AzureProvider(ExtractorProvider):
         - **Tentativa 2 — pypdf** (local, síncrono): fallback leve para PDFs
           nativos bem formados quando DI estiver desativado ou falhar. Rápido
           e sem chamada de rede.
-        - **Tentativa 3 — Vision Read**: será adicionada na Fase 5. Por
-          enquanto, se as duas anteriores falharem, propagamos uma exceção
-          explícita.
+        - **Tentativa 3 — Vision Read** (Fase 5): último recurso. Renderiza
+          cada página do PDF como PNG 300 DPI via PyMuPDF e envia para o
+          Azure AI Vision Read (``ImageAnalysisClient``). Cobre o caso raro
+          de PDFs escaneados onde DI falhou **e** o PDF não tem texto
+          embutido para o pypdf ler.
 
-        A heurística ``len(text) > 50`` que valida "tem texto suficiente para
-        o LLM trabalhar" é preservada do pipeline AWS original
-        (``app/main.py`` legado e ``AwsProvider.extract_text``).
+        Limiares:
+            - DI e pypdf: exigem ``len(text) > 50`` (paridade com o pipeline
+              AWS original — ``app/main.py`` legado e ``AwsProvider``).
+            - Vision Read: aceita ``len(text) > 10`` por ser o último recurso
+              — qualquer texto OCR é melhor que falhar completamente.
 
-        Feature flag ``USE_DOC_INTELLIGENCE=false`` pula direto para pypdf,
-        útil para dev offline ou debugging local sem consumir quota do DI.
+        Feature flags:
+            - ``USE_DOC_INTELLIGENCE=false``: pula direto para pypdf. Útil
+              para dev offline ou debugging local sem consumir quota do DI.
+            - ``USE_VISION_OCR=false``: desativa o fallback Vision Read —
+              nesse caso, se DI e pypdf falharem, propagamos a exceção.
         """
         import io
 
         from pypdf import PdfReader
 
         use_di = os.getenv("USE_DOC_INTELLIGENCE", "true").lower() == "true"
+        use_vision = os.getenv("USE_VISION_OCR", "true").lower() == "true"
 
         # Tentativa 1 — Document Intelligence (prebuilt-layout, markdown)
         if use_di:
@@ -171,8 +184,26 @@ class AzureProvider(ExtractorProvider):
             print(f"⚠ pypdf falhou: {str(e)[:150]}")
 
         # Tentativa 3 — Vision Read (Fase 5)
+        if use_vision:
+            try:
+                from app.azure.vision_ocr import extract_with_vision_read
+
+                text = extract_with_vision_read(pdf_bytes)
+                if text and len(text.strip()) > 10:
+                    print(
+                        f"✓ Texto extraído com Vision Read: {len(text)} caracteres"
+                    )
+                    return ExtractionResult(
+                        text=text.strip(),
+                        method="vision_read",
+                        medical_entities={},
+                    )
+                print("⚠ Vision Read retornou texto vazio/curto")
+            except Exception as e:
+                print(f"⚠ Vision Read falhou: {str(e)[:150]}")
+
         raise Exception(
-            "OCR falhou — Vision Read fallback será adicionado na Fase 5"
+            "OCR falhou — Document Intelligence, pypdf e Vision Read esgotados"
         )
 
     def extract_structured_data(self, text: str) -> dict:
