@@ -16,6 +16,11 @@ boto3==1.34.34
 azure-identity>=1.19
 openai>=1.54
 
+# Azure AI Document Intelligence (Fase 4 — OCR principal no AzureProvider)
+# prebuilt-layout com output markdown preserva tabelas/formulários de guias TISS.
+# Suporta PDFs até 500MB nativamente (sem necessidade de ramo async/S3).
+azure-ai-documentintelligence>=1.0
+
 # PDF processing (fallback leve)
 pypdf==4.0.1
 PyMuPDF>=1.24.0  # Para Rekognition fallback (mais leve que pdf2image)

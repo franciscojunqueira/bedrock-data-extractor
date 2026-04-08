@@ -9,9 +9,11 @@ Decisão D1 (Fase 1.5): Claude não está disponível em assinaturas MSDN/DevTes
 usamos o SDK ``openai`` apontado para o endpoint Foundry em vez do SDK
 ``anthropic``. Esse padrão foi validado ao vivo no benchmark da Fase 1.5.
 
-Provider híbrido transitório: ``extract_text`` ainda delega ao ``AwsProvider``
-(Textract/pypdf/fallback). A troca do OCR por Document Intelligence acontece
-na Fase 4.
+Fase 4: ``extract_text`` agora usa **Document Intelligence** (``prebuilt-layout``)
+como OCR principal, com ``pypdf`` como fallback leve para PDFs nativos bem
+formados. A delegação híbrida ao ``AwsProvider`` foi removida — com
+``PROVIDER=azure`` o pipeline não depende mais de credenciais AWS. O
+fallback Vision Read entra na Fase 5.
 """
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ def _get_foundry_endpoint() -> str:
 
 
 class AzureProvider(ExtractorProvider):
-    """Provider Azure — LLM via Foundry OpenAI; OCR ainda delegado ao AWS."""
+    """Provider Azure — OCR via Document Intelligence + LLM via Foundry OpenAI."""
 
     def __init__(self) -> None:
         # Imports locais: só custam quando o provider Azure é efetivamente
@@ -72,15 +74,14 @@ class AzureProvider(ExtractorProvider):
         from openai import AzureOpenAI
 
         from app.bedrock_client import EXTRACTION_PROMPT_TEMPLATE, _extract_json
-        from app.providers.aws import AwsProvider
 
         # Reutilização intencional: o prompt e o parser de JSON são
         # compartilhados com o provider AWS para garantir paridade de saída.
+        # IMPORTANTE: isso NÃO cria dependência de runtime AWS — bedrock_client
+        # expõe o template e o parser como objetos puros; boto3 só é tocado
+        # se alguém chamar call_bedrock_llm, o que AzureProvider jamais faz.
         self._prompt_template = EXTRACTION_PROMPT_TEMPLATE
         self._extract_json = _extract_json
-
-        # Provider híbrido transitório: OCR delega ao AWS até a Fase 4.
-        self._aws = AwsProvider()
 
         credential = DefaultAzureCredential()
         token_provider = get_bearer_token_provider(
@@ -102,8 +103,77 @@ class AzureProvider(ExtractorProvider):
     # ------------------------------------------------------------------
 
     def extract_text(self, pdf_bytes: bytes) -> ExtractionResult:
-        """Delega ao AwsProvider (provider híbrido transitório — Fase 4)."""
-        return self._aws.extract_text(pdf_bytes)
+        """Cascata OCR Azure-only: Document Intelligence → pypdf → (Vision Read — Fase 5).
+
+        - **Tentativa 1 — Document Intelligence** (``prebuilt-layout`` com
+          output markdown): é o OCR principal. Cobre PDFs nativos e
+          escaneados, imagens, formulários e tabelas. Suporta até 500 MB
+          nativamente — por isso não há mais heurística de ``pdf_size_mb > 5``
+          para desviar para um ramo async (como existia no Textract).
+        - **Tentativa 2 — pypdf** (local, síncrono): fallback leve para PDFs
+          nativos bem formados quando DI estiver desativado ou falhar. Rápido
+          e sem chamada de rede.
+        - **Tentativa 3 — Vision Read**: será adicionada na Fase 5. Por
+          enquanto, se as duas anteriores falharem, propagamos uma exceção
+          explícita.
+
+        A heurística ``len(text) > 50`` que valida "tem texto suficiente para
+        o LLM trabalhar" é preservada do pipeline AWS original
+        (``app/main.py`` legado e ``AwsProvider.extract_text``).
+
+        Feature flag ``USE_DOC_INTELLIGENCE=false`` pula direto para pypdf,
+        útil para dev offline ou debugging local sem consumir quota do DI.
+        """
+        import io
+
+        from pypdf import PdfReader
+
+        use_di = os.getenv("USE_DOC_INTELLIGENCE", "true").lower() == "true"
+
+        # Tentativa 1 — Document Intelligence (prebuilt-layout, markdown)
+        if use_di:
+            try:
+                from app.azure.doc_intelligence import extract_with_doc_intelligence
+
+                text = extract_with_doc_intelligence(pdf_bytes)
+                if text and len(text.strip()) > 50:
+                    print(
+                        f"✓ Texto extraído com Document Intelligence: "
+                        f"{len(text)} caracteres"
+                    )
+                    return ExtractionResult(
+                        text=text.strip(),
+                        method="doc_intelligence_layout",
+                        medical_entities={},
+                    )
+                print("⚠ Document Intelligence retornou texto vazio/curto, tentando pypdf")
+            except Exception as e:
+                print(
+                    f"⚠ Document Intelligence falhou: {str(e)[:150]}... "
+                    "tentando pypdf"
+                )
+
+        # Tentativa 2 — pypdf (fallback leve)
+        try:
+            reader = PdfReader(io.BytesIO(pdf_bytes))
+            text = ""
+            for page in reader.pages:
+                text += page.extract_text() + "\n"
+            if len(text.strip()) > 50:
+                print(f"✓ Texto extraído com pypdf: {len(text)} caracteres")
+                return ExtractionResult(
+                    text=text.strip(),
+                    method="pypdf",
+                    medical_entities={},
+                )
+            print("⚠ pypdf extraiu pouco texto")
+        except Exception as e:
+            print(f"⚠ pypdf falhou: {str(e)[:150]}")
+
+        # Tentativa 3 — Vision Read (Fase 5)
+        raise Exception(
+            "OCR falhou — Vision Read fallback será adicionado na Fase 5"
+        )
 
     def extract_structured_data(self, text: str) -> dict:
         """Extrai JSON estruturado via cascata OpenAI no endpoint Foundry.
