@@ -19,6 +19,13 @@ Vision Read** — que renderiza cada página do PDF como PNG 300 DPI (via
 PyMuPDF) e chama o serviço de OCR. Só é acionado se DI e pypdf falharem ou
 produzirem texto insuficiente. Feature flag ``USE_VISION_OCR`` (default
 ``true``) permite desativar.
+
+Fase 6: após obter o texto, se a flag ``USE_HEALTH_ANALYTICS=true`` (default
+``false``, paridade com o legado ``USE_COMPREHEND_MEDICAL``), o texto é
+enviado ao **Azure AI Language — Text Analytics for Health** para enriquecer
+o resultado com entidades médicas (medicamentos, diagnósticos, exames).
+A resposta usa as mesmas chaves do Comprehend Medical para manter
+compatibilidade com ``_build_medical_context()`` em ``app/main.py``.
 """
 
 from __future__ import annotations
@@ -143,6 +150,9 @@ class AzureProvider(ExtractorProvider):
         use_di = os.getenv("USE_DOC_INTELLIGENCE", "true").lower() == "true"
         use_vision = os.getenv("USE_VISION_OCR", "true").lower() == "true"
 
+        extracted_text: Optional[str] = None
+        method: Optional[str] = None
+
         # Tentativa 1 — Document Intelligence (prebuilt-layout, markdown)
         if use_di:
             try:
@@ -154,12 +164,10 @@ class AzureProvider(ExtractorProvider):
                         f"✓ Texto extraído com Document Intelligence: "
                         f"{len(text)} caracteres"
                     )
-                    return ExtractionResult(
-                        text=text.strip(),
-                        method="doc_intelligence_layout",
-                        medical_entities={},
-                    )
-                print("⚠ Document Intelligence retornou texto vazio/curto, tentando pypdf")
+                    extracted_text = text.strip()
+                    method = "doc_intelligence_layout"
+                else:
+                    print("⚠ Document Intelligence retornou texto vazio/curto, tentando pypdf")
             except Exception as e:
                 print(
                     f"⚠ Document Intelligence falhou: {str(e)[:150]}... "
@@ -167,24 +175,23 @@ class AzureProvider(ExtractorProvider):
                 )
 
         # Tentativa 2 — pypdf (fallback leve)
-        try:
-            reader = PdfReader(io.BytesIO(pdf_bytes))
-            text = ""
-            for page in reader.pages:
-                text += page.extract_text() + "\n"
-            if len(text.strip()) > 50:
-                print(f"✓ Texto extraído com pypdf: {len(text)} caracteres")
-                return ExtractionResult(
-                    text=text.strip(),
-                    method="pypdf",
-                    medical_entities={},
-                )
-            print("⚠ pypdf extraiu pouco texto")
-        except Exception as e:
-            print(f"⚠ pypdf falhou: {str(e)[:150]}")
+        if extracted_text is None:
+            try:
+                reader = PdfReader(io.BytesIO(pdf_bytes))
+                text = ""
+                for page in reader.pages:
+                    text += page.extract_text() + "\n"
+                if len(text.strip()) > 50:
+                    print(f"✓ Texto extraído com pypdf: {len(text)} caracteres")
+                    extracted_text = text.strip()
+                    method = "pypdf"
+                else:
+                    print("⚠ pypdf extraiu pouco texto")
+            except Exception as e:
+                print(f"⚠ pypdf falhou: {str(e)[:150]}")
 
         # Tentativa 3 — Vision Read (Fase 5)
-        if use_vision:
+        if extracted_text is None and use_vision:
             try:
                 from app.azure.vision_ocr import extract_with_vision_read
 
@@ -193,17 +200,39 @@ class AzureProvider(ExtractorProvider):
                     print(
                         f"✓ Texto extraído com Vision Read: {len(text)} caracteres"
                     )
-                    return ExtractionResult(
-                        text=text.strip(),
-                        method="vision_read",
-                        medical_entities={},
-                    )
-                print("⚠ Vision Read retornou texto vazio/curto")
+                    extracted_text = text.strip()
+                    method = "vision_read"
+                else:
+                    print("⚠ Vision Read retornou texto vazio/curto")
             except Exception as e:
                 print(f"⚠ Vision Read falhou: {str(e)[:150]}")
 
-        raise Exception(
-            "OCR falhou — Document Intelligence, pypdf e Vision Read esgotados"
+        if extracted_text is None or method is None:
+            raise Exception(
+                "OCR falhou — Document Intelligence, pypdf e Vision Read esgotados"
+            )
+
+        # Fase 6 — Enriquecimento opcional com Text Analytics for Health.
+        # Flag default: false (paridade com USE_COMPREHEND_MEDICAL legado).
+        # Isolamos o try/except aqui para que falha do TA4H NUNCA mate o
+        # resultado do OCR — só zera as entidades médicas.
+        medical_entities: dict = {}
+        if os.getenv("USE_HEALTH_ANALYTICS", "false").lower() == "true":
+            print("📋 USE_HEALTH_ANALYTICS=true → chamando Text Analytics for Health...")
+            try:
+                from app.azure.health_analytics import analyze_health_entities
+
+                medical_entities = analyze_health_entities(
+                    extracted_text, language="pt"
+                )
+            except Exception as e:  # noqa: BLE001 — enhancer é opcional
+                print(f"⚠ TA4H falhou (resultado OCR preservado): {str(e)[:150]}")
+                medical_entities = {}
+
+        return ExtractionResult(
+            text=extracted_text,
+            method=method,
+            medical_entities=medical_entities,
         )
 
     def extract_structured_data(self, text: str) -> dict:

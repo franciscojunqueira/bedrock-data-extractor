@@ -27,6 +27,13 @@ azure-ai-documentintelligence>=1.0
 # 300 DPI via PyMuPDF e chamamos `analyze(visual_features=[READ])`.
 azure-ai-vision-imageanalysis>=1.0
 
+# Azure AI Language — Text Analytics for Health (Fase 6 — substitui Comprehend Medical)
+# TA4H entende português nativamente, enquanto Comprehend Medical só suporta
+# inglês. Usado como enhancer opcional (feature flag USE_HEALTH_ANALYTICS)
+# para detectar entidades médicas (medicamentos, diagnósticos, exames) em
+# guias e prontuários em PT-BR. Endpoint em AZURE_LANGUAGE_ENDPOINT.
+azure-ai-textanalytics>=5.3
+
 # PDF processing (fallback leve)
 pypdf==4.0.1
 PyMuPDF>=1.24.0  # Para Rekognition fallback (mais leve que pdf2image)
