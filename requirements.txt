@@ -8,6 +8,14 @@ python-dotenv>=1.0.0
 # AWS SDK
 boto3==1.34.34
 
+# Azure SDKs (Fase 3 — AzureProvider via Foundry OpenAI)
+# Managed Identity para autenticação e cliente OpenAI apontado ao endpoint Foundry.
+# NÃO adicionamos `anthropic`: Claude não está disponível em MSDN/DevTest
+# (D1 — ver docs/AZURE_MIGRATION_PLAN.md). Usamos o SDK openai contra o
+# endpoint Foundry, padrão validado no benchmark da Fase 1.5.
+azure-identity>=1.19
+openai>=1.54
+
 # PDF processing (fallback leve)
 pypdf==4.0.1
 PyMuPDF>=1.24.0  # Para Rekognition fallback (mais leve que pdf2image)

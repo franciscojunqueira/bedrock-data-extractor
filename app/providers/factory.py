@@ -43,10 +43,13 @@ def get_provider(name: Optional[str] = None) -> ExtractorProvider:
 
         provider: ExtractorProvider = AwsProvider()
     elif resolved == "azure":
-        raise NotImplementedError(
-            "Azure provider not yet implemented — Fase 3 (Foundry) ainda não foi "
-            "executada. Mantenha PROVIDER=aws até o provider Azure estar pronto."
-        )
+        # Fase 3: AzureProvider usa cascata OpenAI via Foundry
+        # (``gpt-4-1`` → ``gpt-5`` → ``gpt-5-mini``). OCR ainda delegado ao
+        # AwsProvider (provider híbrido transitório até a Fase 4 —
+        # Document Intelligence).
+        from app.providers.azure import AzureProvider
+
+        provider = AzureProvider()
     else:
         raise ValueError(
             f"PROVIDER desconhecido: '{resolved}'. Valores suportados: 'aws', 'azure'."
