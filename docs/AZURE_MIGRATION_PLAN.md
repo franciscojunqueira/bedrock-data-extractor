@@ -3,8 +3,48 @@
 **Projeto:** bedrock-data-extractor
 **Data:** 2026-04-07
 **Documento base:** [AZURE_PORTABILITY_ANALYSIS.md](AZURE_PORTABILITY_ANALYSIS.md)
-**Branch sugerido:** `feature/azure-migration`
+**Branch:** `feature/azure-migration`
 **Estratégia:** migração incremental com abstração de provider, feature flags e execução dual (AWS + Azure) durante transição.
+
+---
+
+## 0. Decisões registradas durante a execução
+
+Decisões tomadas após descobertas concretas durante o provisionamento. Este bloco deve ser lido **antes** do plano original, pois substitui parte dele.
+
+### D1 — LLM: OpenAI em vez de Claude (decidido 2026-04-07)
+
+**Contexto:** planejamos usar Claude Sonnet 4.6 / Haiku 4.5 no Foundry para manter paridade com o BEDROCK_MODELS original.
+
+**Descoberta:** a subscription `Orizon-Sandbox` tem `quotaId=MSDNDevTest_2014-09-01`. A documentação oficial Microsoft ([use-foundry-models-claude#api-quotas-and-limits](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/use-foundry-models-claude)) é explícita:
+
+> *"Currently, only Enterprise and MCA-E subscriptions are eligible for Claude model usage in Foundry."*
+
+Quotas Claude em subscriptions DevTest = **0 por design**, não via quota request comum. Das 10 subscriptions da Orizon, 5 são Enterprise (ex.: `Orizon-HUB`, `Orizon-Produtos-e-Serviços-PRD`) mas estão fora de escopo para dev.
+
+**Decisão:** usar OpenAI nativo do Foundry como substituto funcional. Testes reais com prompt de extração TISS sintético confirmaram qualidade equivalente em todos os 3 modelos testados.
+
+**Cascata escolhida (equivale ao `BEDROCK_MODELS`):**
+
+| Posição | Modelo Foundry | Substitui | Justificativa |
+|---|---|---|---|
+| 1 primário | `gpt-4-1` (GPT-4.1, GA) | claude-sonnet-4-6 | 3.65s, 264 tok out — extração idêntica com 7× menos latência |
+| 2 fallback | `gpt-5` (GA) | — | Reasoning profundo para casos ambíguos (26.6s, 1565 tok) |
+| 3 fallback | `gpt-5-mini` (GA) | claude-haiku-4-5 | Meio-termo custo/latência (16.2s, 838 tok) |
+
+**Reversibilidade:** se no futuro o projeto migrar para subscription Enterprise, rodar `DEPLOY_CLAUDE=true ./scripts/azure_deploy_models.sh dev` adiciona Claude à cascata sem mudar nenhum código de aplicação.
+
+**Impacto no plano:** Fase 3 (LLM swap) agora adapta `bedrock_client.py` para `AzureProvider` que usa o **openai SDK (`AzureOpenAI`)** ao invés do `anthropic SDK (AnthropicFoundry)`. A lógica de retry/backoff/fallback de modelos é portada 1:1, só muda a API do cliente.
+
+### D2 — Baseline AWS: adiado (decidido 2026-04-07)
+
+**Contexto:** Fase 0 previa gerar golden files rodando o pipeline AWS atual contra dataset de regressão para validação de paridade nas fases seguintes.
+
+**Descoberta:** a conta AWS `168949692203` tem quota Bedrock = 0 (mesma natureza do bloqueio Azure Claude: todas as cotas Claude Sonnet / Haiku / Llama estão zeradas conta-wide). Um caso de suporte está aberto desde 13/mar/2026 pedindo cotas — sem resolução.
+
+**Decisão:** prosseguir com as fases Azure sem baseline. Validação de paridade nas Fases 3-10 será **manual/visual** até que AWS libere cotas. Quando isso acontecer, retomaremos Fase 0 retroativamente.
+
+**Impacto no plano:** critério "paridade ≥ 98%" das Fases 3-10 fica como **goal futuro**, não gate imediato. Validação interina é confirmar que JSONs gerados são estruturalmente válidos e contêm os campos esperados.
 
 ---
 

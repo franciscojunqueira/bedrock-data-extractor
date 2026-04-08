@@ -64,17 +64,18 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
 // ============================================================================
 // Model deployments
 // ============================================================================
-// NOTA IMPORTANTE: deployments de modelos Anthropic (Claude) NÃO são feitos
-// via Bicep porque exigem campos extras de Marketplace ('industry',
-// 'organizationName', 'countryCode' em ModelProviderData) que não são
-// suportados pela API ARM Microsoft.CognitiveServices/accounts/deployments
-// até a versão 2025-12-01. Use o script scripts/azure_deploy_models.sh
-// (ou o portal Azure AI Foundry) para criar os deployments Claude após
-// este Bicep ser aplicado.
+// NOTA: Claude (Anthropic) NÃO é provisionado via Bicep por dois motivos:
+//   1. Exige 'modelProviderData' que a API ARM 2024-10-01 não suporta
+//   2. Subscriptions MSDN/DevTest têm quota=0 por design (apenas
+//      Enterprise/MCA-E são elegíveis segundo a doc Microsoft)
+// Se futuramente rodando em subscription Enterprise, use
+// scripts/azure_deploy_models.sh para criar Claude Sonnet 4.6 + Haiku 4.5.
 //
-// O deployment OpenAI (gpt-4.1) é provisionado via Bicep porque OpenAI
-// está integrado nativamente ao recurso AIServices e não exige
-// ModelProviderData.
+// Modelos OpenAI são provisionados via Bicep (não exigem ModelProviderData).
+// A cascata equivale ao BEDROCK_MODELS do código legado AWS:
+//   gpt-4-1    → primário (rápido, barato, qualidade excelente em JSON)
+//   gpt-5      → fallback para casos que exigem raciocínio profundo
+//   gpt-5-mini → fallback de velocidade/custo entre os dois
 
 resource gpt41Deployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: foundry
@@ -92,6 +93,44 @@ resource gpt41Deployment 'Microsoft.CognitiveServices/accounts/deployments@2024-
     versionUpgradeOption: 'OnceNewDefaultVersionAvailable'
     raiPolicyName: 'Microsoft.DefaultV2'
   }
+}
+
+resource gpt5Deployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
+  parent: foundry
+  name: 'gpt-5'
+  sku: {
+    name: 'GlobalStandard'
+    capacity: 10
+  }
+  properties: {
+    model: {
+      format: 'OpenAI'
+      name: 'gpt-5'
+      version: '2025-08-07'
+    }
+    versionUpgradeOption: 'OnceNewDefaultVersionAvailable'
+    raiPolicyName: 'Microsoft.DefaultV2'
+  }
+  dependsOn: [ gpt41Deployment ]
+}
+
+resource gpt5MiniDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
+  parent: foundry
+  name: 'gpt-5-mini'
+  sku: {
+    name: 'GlobalStandard'
+    capacity: 10
+  }
+  properties: {
+    model: {
+      format: 'OpenAI'
+      name: 'gpt-5-mini'
+      version: '2025-08-07'
+    }
+    versionUpgradeOption: 'OnceNewDefaultVersionAvailable'
+    raiPolicyName: 'Microsoft.DefaultV2'
+  }
+  dependsOn: [ gpt5Deployment ]
 }
 
 // ============================================================================
@@ -116,3 +155,5 @@ output foundryAccountName string = foundry.name
 output foundryEndpoint string = foundry.properties.endpoint
 output foundryRegion string = foundryRegion
 output gpt41DeploymentName string = gpt41Deployment.name
+output gpt5DeploymentName string = gpt5Deployment.name
+output gpt5MiniDeploymentName string = gpt5MiniDeployment.name

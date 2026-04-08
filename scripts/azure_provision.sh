@@ -196,11 +196,18 @@ AZURE_ACR_NAME=$ACR_NAME
 # Application Insights
 APPLICATIONINSIGHTS_CONNECTION_STRING=$APPINSIGHTS_CONN
 
-# Foundry / Claude
-ANTHROPIC_FOUNDRY_RESOURCE=$FOUNDRY_ACCOUNT
+# Foundry — cascata OpenAI (Claude bloqueado em subs MSDN/DevTest)
+# Equivale ao BEDROCK_MODELS legado:
+#   gpt-4-1    = primário  (rápido, barato, excelente em JSON)
+#   gpt-5      = fallback  (raciocínio profundo para casos ambíguos)
+#   gpt-5-mini = fallback  (meio-termo de custo/latência)
+AZURE_FOUNDRY_RESOURCE=$FOUNDRY_ACCOUNT
 AZURE_FOUNDRY_ENDPOINT=$FOUNDRY_ENDPOINT
-FOUNDRY_MODELS=claude-sonnet,claude-haiku,gpt-4-1
-FOUNDRY_PRIMARY_MODEL=claude-sonnet
+FOUNDRY_MODELS=gpt-4-1,gpt-5,gpt-5-mini
+FOUNDRY_PRIMARY_MODEL=gpt-4-1
+
+# Compat (legado)
+ANTHROPIC_FOUNDRY_RESOURCE=$FOUNDRY_ACCOUNT
 
 # Feature flags
 USE_DOC_INTELLIGENCE=true
