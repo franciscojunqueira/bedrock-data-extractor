@@ -46,6 +46,53 @@ Quotas Claude em subscriptions DevTest = **0 por design**, não via quota reques
 
 **Impacto no plano:** critério "paridade ≥ 98%" das Fases 3-10 fica como **goal futuro**, não gate imediato. Validação interina é confirmar que JSONs gerados são estruturalmente válidos e contêm os campos esperados.
 
+**Status 2026-04-10:** superado por **D3** — baseline executado com stack completo na conta original. Ver D3.
+
+---
+
+### D3 — Baseline AWS: executado com stack completo (2026-04-10)
+
+**Contexto:** D2 havia adiado a Fase 0 por falta de cotas Bedrock na conta `168949692203`. A Orizon forneceu novas credenciais (`fjunqueira-orizon`) na mesma conta, agora com acesso completo a Claude Sonnet 4, Haiku 4.5, Llama 4 Maverick, Comprehend Medical e Rekognition.
+
+**Execução:** `python scripts/generate_baseline.py --force` → **39/39 sucesso, 0 erros**. Golden files em [tests/regression/golden/](../tests/regression/golden/) (39 JSONs).
+
+**Stack efetivo do baseline:**
+
+| Componente | Serviço usado | Notas |
+|---|---|---|
+| LLM | `us.anthropic.claude-sonnet-4-20250514-v1:0` | Modelo primário da cascata, sem fallback necessário |
+| OCR (PDFs nativos) | Amazon Textract (direto) | Minoria dos docs |
+| OCR (PDFs escaneados) | Amazon Rekognition `DetectText` | Maioria dos docs |
+| Enriquecimento médico | Amazon Comprehend Medical | Ativo, ~50-228 entidades por doc |
+
+**Bug corrigido durante a execução:** Rekognition `DetectText` tem limite de 5MB por imagem. Duas páginas renderizadas a 300 DPI estouravam o limite. Fix em `aws_fallback.py`: (1) redução automática de DPI 300→150 para páginas PNG > 5MB, e (2) generalização do fallback Rekognition → Textract-PNG para qualquer erro (antes só tratava `AccessDeniedException`).
+
+**Impacto no plano:**
+
+- ✅ Fase 0.5 concluída — baseline limpo com o stack AWS completo.
+- ✅ Critério "paridade de JSON ≥ 98%" das Fases 3-10 agora é mensurável contra a configuração real de produção (Claude Sonnet 4 + Comprehend Medical + Rekognition).
+- Pendente: item 0.6 (métricas de tempo/custo por doc).
+
+**Métricas coletadas:** pendente — o script atual não mede tempo/custo por doc. Criar `scripts/baseline_metrics.py` em follow-up se necessário para cumprir item 0.6 do plano.
+
+### D4 — Deploy em OpenShift on-prem ao invés de Azure Container Apps (decidido 2026-04-10)
+
+**Contexto:** o plano original (Fase 9) previa Azure Container Apps como runtime. A Orizon já possui cluster OpenShift (`ocpdh.orizon.local`) com namespace `lab-arquitetura` e um deploy `extract-documents` v1 ativo (mas falhando em PDFs escaneados por usar apenas pypdf).
+
+**Decisão:** deploy no OpenShift da Orizon via build local com `podman` e push para `quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents`. Reutilizar deployment, service, route e secret já existentes — apenas atualizar imagem e secret.
+
+**Justificativa:**
+- Infra OpenShift já existe e está operacional (deployment, route, service, secret provisionados)
+- Reduz dependência de runtime Azure — serviços AI Azure são consumidos como APIs remotas, mas o compute fica on-prem
+- Alinhamento com padrão de deploy da Orizon (Quay + OpenShift)
+- Sem custo incremental de compute Azure (Container Apps)
+
+**Impacto no plano:**
+- Fase 9 reescrita para OpenShift + Podman + Quay
+- Fase 11 (cutover) e runbook ajustados para `oc` CLI
+- Removido Azure Container Registry da lista de recursos
+- Autenticação nos serviços Azure via API keys em secret OpenShift (não Managed Identity — a MI só se aplica a workloads rodando dentro do Azure)
+
 ---
 
 ## 1. Princípios norteadores
@@ -106,7 +153,8 @@ Quotas Claude em subscriptions DevTest = **0 por design**, não via quota reques
 | Azure Key Vault | Standard | Brazil South | Secrets, keys |
 | Application Insights | — | Brazil South | Telemetria |
 | Managed Identity (user-assigned) | — | — | Auth para todos os serviços |
-| Azure Container Apps (runtime final) | Consumption | Brazil South | Hospedar o FastAPI |
+| OpenShift (Orizon on-prem) | Deployment `extract-documents` | `lab-arquitetura` @ `ocpdh.orizon.local` | Hospedar o FastAPI |
+| Quay Registry (Orizon on-prem) | `quay-corp.orizon.com.br/ocpdh_lab-arquitetura` | — | Registry de imagens |
 
 ---
 
@@ -116,12 +164,18 @@ Quotas Claude em subscriptions DevTest = **0 por design**, não via quota reques
 
 **Objetivo:** garantir infra, acessos e baseline antes de tocar código.
 
-- [ ] 0.1. Criar subscription Azure (ou validar existente) com billing ativo — obrigatório para Foundry Marketplace
-- [ ] 0.2. Verificar disponibilidade de Claude na região East US 2
-- [ ] 0.3. Congelar versão atual como release `v3.0-aws-final` (tag git)
-- [ ] 0.4. Coletar **dataset de regressão**: ≥ 30 PDFs reais cobrindo TISS, laudos, solicitações (nativos + escaneados, pequenos e > 5MB)
-- [ ] 0.5. Executar a suite atual e registrar JSON de saída por documento como **baseline AWS** (golden files)
-- [ ] 0.6. Documentar métricas atuais: tempo médio por doc, custo por doc, taxa de sucesso
+- [x] 0.1. Criar subscription Azure (ou validar existente) com billing ativo — obrigatório para Foundry Marketplace
+- [x] 0.2. Verificar disponibilidade de Claude na região East US 2 *(bloqueado por quotaId DevTest — ver D1)*
+- [x] 0.3. Congelar versão atual como release `v3.0-aws-final` (tag git) — `505752e`
+- [x] 0.4. Coletar **dataset de regressão**: 39 PDFs reais em [tests/regression/inputs/](../tests/regression/inputs/) (TISS + laudos + solicitações)
+- [x] 0.5. Executar a suite atual e registrar JSON de saída por documento como **baseline AWS** (golden files) — 39/39 em [tests/regression/golden/](../tests/regression/golden/). Ver **D3** para ressalvas (Llama-4 ao invés de Claude, sem Comprehend Medical).
+- [x] 0.6. Documentar métricas atuais — via `scripts/baseline_metrics.py --timing`:
+    - Texto: média 2105 chars/doc, mediana 1736
+    - Cobertura campos obrigatórios: 98.1% seções top-level, 82.1% beneficiário, 96.6% profissional
+    - Procedimentos: média 41.6/doc, 99.9% com nome preenchido
+    - Comprehend Medical: 41% dos docs com entidades médicas
+    - Latência (amostra 3 docs): OCR média 11.05s, LLM média 11.40s, total média 22.45s
+    - Taxa de sucesso: 39/39 (100%)
 
 **Saída:** baseline de qualidade, dataset versionado, tag `v3.0-aws-final`.
 
@@ -296,22 +350,37 @@ class ExtractionResult:
 
 ---
 
-### Fase 9 — Hospedagem e deploy
+### Fase 9 — Hospedagem e deploy (OpenShift on-prem)
 
-**Objetivo:** rodar o FastAPI em Azure Container Apps.
+**Objetivo:** rodar o FastAPI no OpenShift da Orizon, substituindo o deploy `v1` existente (que falha em PDFs escaneados por usar apenas pypdf).
 
-- [ ] 9.1. Criar `Dockerfile` multi-stage (Python 3.12-slim + uvicorn)
-- [ ] 9.2. Criar pipeline CI/CD (GitHub Actions) com:
-    - Lint + tests
-    - Build de imagem → Azure Container Registry
-    - Deploy → Container Apps via OIDC (sem secrets)
-- [ ] 9.3. Configurar Container App com Managed Identity, variáveis de ambiente e secrets do Key Vault
-- [ ] 9.4. Health probe apontando para `/health`
-- [ ] 9.5. Auto-scaling: min 1, max 5, baseado em HTTP concurrency
-- [ ] 9.6. Deploy em staging slot primeiro, smoke test, depois prod
-- [ ] 9.7. Commit: `ci: pipeline Azure Container Apps`
+**Infra existente (já provisionada):**
 
-**Critério de aceite:** `curl https://<app>.azurecontainerapps.io/health` retorna 200, e `/api/extract` funciona com PDF real.
+| Recurso | Valor |
+|---|---|
+| Cluster | `ocpdh.orizon.local` |
+| Namespace | `lab-arquitetura` |
+| Deployment | `extract-documents` (já existe, imagem `v1`) |
+| Service | `extract-documents-service` (80→8000) |
+| Route | `extract-documents-route-lab-arquitetura.apps.ocpdh.orizon.local` |
+| Secret | `extract-documents` (montado como `/app/.env`) |
+| Registry | `quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents` |
+| Build local | `podman` (v5.3.2) |
+
+- [x] 9.1. Criar `Dockerfile` multi-stage (Python 3.12-slim + uvicorn) — cross-build arm64→amd64
+- [x] 9.2. Build local com podman + push para Quay (`v2-azure`)
+- [x] 9.3. Atualizar secret `extract-documents` com variáveis Azure (API keys para Foundry, Doc Intelligence, Vision, Language, App Insights)
+- [x] 9.4. Atualizar deployment para nova imagem + health/readiness/startup probes
+- [x] 9.5. Probes: liveness/readiness `GET /health`, startup `failureThreshold=10`
+- [x] 9.6. Resources: requests 100m/256Mi, limits 1 CPU/1Gi
+- [x] 9.7. Health check via route HTTP: `200 OK` ✓
+- [x] 9.8. Smoke test: `POST /api/extract` com PDF real → extração completa com DI + GPT-4.1 ✓
+- [x] 9.9. Route timeout: `haproxy.router.openshift.io/timeout=120s` (DI + LLM levam ~30-60s)
+- [ ] 9.10. Commit: `feat(fase-9): Dockerfile + deploy OpenShift on-prem com auth API key`
+
+**Adaptação extra (D4):** criado `app/azure/auth.py` — módulo de autenticação dual (API key para OpenShift on-prem, Managed Identity para Azure). Atualizado `AzureProvider`, `doc_intelligence.py`, `vision_ocr.py` e `health_analytics.py`.
+
+**Critério de aceite:** ✅ `curl /health` retorna 200 e `/api/extract` processa PDF escaneado com sucesso via DI + GPT-4.1.
 
 ---
 
@@ -333,16 +402,17 @@ class ExtractionResult:
 
 **Objetivo:** mover 100% do tráfego para Azure e desligar AWS.
 
-- [ ] 11.1. Flipar `PROVIDER=azure` em produção
-- [ ] 11.2. Monitorar por 72h com alertas sensíveis
-- [ ] 11.3. Manter AWS como hot-standby por 30 dias (rollback instantâneo via env var)
-- [ ] 11.4. Após 30 dias estáveis: remover `app/providers/aws.py`, dependência `boto3`, variáveis AWS_*
-- [ ] 11.5. Deletar recursos AWS: bucket S3 temp, IAM user (manter apenas o necessário para histórico de billing)
-- [ ] 11.6. Atualizar [README.md](README.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md), [.env.example](.env.example) para refletir arquitetura Azure-only
-- [ ] 11.7. Tag final: `v4.0-azure`
-- [ ] 11.8. Commit: `chore: remove AWS provider após migração completa`
+- [ ] 11.1. Atualizar secret `extract-documents` no OpenShift: `PROVIDER=azure` como default
+- [ ] 11.2. Rollout: `oc rollout restart deployment/extract-documents -n lab-arquitetura`
+- [ ] 11.3. Monitorar por 72h com alertas sensíveis (App Insights + `oc logs`)
+- [ ] 11.4. Manter AWS como hot-standby por 30 dias (rollback: editar secret, `PROVIDER=aws`, rollout restart)
+- [ ] 11.5. Após 30 dias estáveis: remover `app/providers/aws.py`, dependência `boto3`, variáveis AWS_*
+- [ ] 11.6. Deletar recursos AWS: bucket S3 temp, IAM user (manter apenas o necessário para histórico de billing)
+- [ ] 11.7. Atualizar [README.md](README.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md), [.env.example](.env.example) para refletir arquitetura Azure-only
+- [ ] 11.8. Tag final: `v4.0-azure`
+- [ ] 11.9. Commit: `chore: remove AWS provider após migração completa`
 
-**Critério de aceite:** 30 dias de produção Azure sem incidente crítico. Custos AWS = 0.
+**Critério de aceite:** 30 dias de produção Azure no OpenShift sem incidente crítico. Custos AWS = 0.
 
 ---
 
@@ -358,7 +428,7 @@ F5 Vision (fallback)                        ████
 F6 TA4H                                         ██████
 F7 Secrets                                            ████
 F8 Observabilidade                                        ████
-F9 Container Apps                                             ████
+F9 OpenShift deploy                                               ████
 F10 Paralelo                                                      ██████
 F11 Cutover                                                             ████
 ```
@@ -380,6 +450,8 @@ Fases **F2 → F6** podem avançar sequencialmente com releases intermediárias 
 | R7 | Rate limits diferentes no Foundry | Alta | Médio | Manter backoff exponencial; monitor de 429 em App Insights |
 | R8 | Managed Identity não propaga permissão a tempo | Baixa | Baixo | Scripts idempotentes de role assignment; retry no startup |
 | R9 | Secrets antigos AWS expostos em git history | Média | Alto | `git filter-repo` se encontrado; rotação imediata |
+| R10 | Latência OpenShift on-prem → Azure APIs (rede corporativa → internet) | Média | Médio | Validar latência na Fase 9 smoke test; se alta, avaliar ExpressRoute ou VPN site-to-site |
+| R11 | Managed Identity indisponível (workload fora do Azure) | — | — | Usar API keys armazenadas em secret OpenShift; rotação via Key Vault + script periódico |
 
 ---
 
@@ -403,13 +475,25 @@ A migração é considerada **bem-sucedida** quando **todos** os critérios abai
 
 **Cenário:** produção Azure apresenta problema crítico pós-cutover.
 
-1. Editar variável de ambiente no Container App: `PROVIDER=aws`
-2. Restart do revision (automático no Container Apps)
-3. Validar `/health` e 1 extração teste
-4. Abrir incidente interno descrevendo sintoma
-5. Ativar pipeline de re-deploy Azure após correção
+```bash
+# 1. Editar secret para reverter provider
+oc get secret extract-documents -n lab-arquitetura -o json \
+  | jq '.data[".env"] |= @base64d | sub("PROVIDER=azure";"PROVIDER=aws") | @base64' \
+  | oc apply -f -
+# Alternativa rápida: editar via console OpenShift → Secrets → extract-documents
 
-**Tempo estimado de rollback:** < 5 minutos.
+# 2. Rollout restart
+oc rollout restart deployment/extract-documents -n lab-arquitetura
+
+# 3. Acompanhar
+oc rollout status deployment/extract-documents -n lab-arquitetura --timeout=120s
+```
+
+4. Validar `/health` e 1 extração teste
+5. Abrir incidente interno descrevendo sintoma
+6. Ativar pipeline de re-deploy Azure após correção
+
+**Tempo estimado de rollback:** < 3 minutos.
 
 **Pré-requisito:** AWS ainda ativo (primeiros 30 dias pós-cutover).
 

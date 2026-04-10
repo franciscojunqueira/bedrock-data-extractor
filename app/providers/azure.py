@@ -89,9 +89,9 @@ class AzureProvider(ExtractorProvider):
     def __init__(self) -> None:
         # Imports locais: só custam quando o provider Azure é efetivamente
         # selecionado (PROVIDER=azure), e falham cedo se houver problema.
-        from azure.identity import DefaultAzureCredential, get_bearer_token_provider
         from openai import AzureOpenAI
 
+        from app.azure.auth import get_openai_auth
         from app.bedrock_client import EXTRACTION_PROMPT_TEMPLATE, _extract_json
 
         # Reutilização intencional: o prompt e o parser de JSON são
@@ -102,16 +102,11 @@ class AzureProvider(ExtractorProvider):
         self._prompt_template = EXTRACTION_PROMPT_TEMPLATE
         self._extract_json = _extract_json
 
-        credential = DefaultAzureCredential()
-        token_provider = get_bearer_token_provider(
-            credential, "https://cognitiveservices.azure.com/.default"
-        )
-
         endpoint = _get_foundry_endpoint()
         self._endpoint = endpoint
         self._client = AzureOpenAI(
             azure_endpoint=endpoint,
-            azure_ad_token_provider=token_provider,
+            **get_openai_auth(),
             api_version=FOUNDRY_API_VERSION,
         )
 

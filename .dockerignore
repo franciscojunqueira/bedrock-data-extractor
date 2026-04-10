@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+venv/
+__pycache__/
+*.pyc
+tests/
+scripts/
+docs/
+infra/
+.claude/
+.remember/
+*.md
+LICENSE

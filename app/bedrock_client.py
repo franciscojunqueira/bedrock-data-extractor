@@ -1,10 +1,30 @@
 import boto3
 import json
 import os
+import time
 
 # Configuração do cliente Bedrock
 region = os.getenv("AWS_REGION", "us-east-1")
 bedrock = boto3.client("bedrock-runtime", region_name=region)
+
+# Modelos padrão (em ordem de preferência)
+# Prefixo "us." indica cross-region inference profile (necessário para modelos recentes)
+DEFAULT_MODELS = [
+    "us.anthropic.claude-sonnet-4-20250514-v1:0",
+    "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "us.meta.llama4-maverick-17b-instruct-v1:0",
+]
+
+
+def _get_models() -> list[str]:
+    """
+    Retorna a lista de model IDs configurados via BEDROCK_MODELS (.env)
+    ou os modelos padrão.
+    """
+    env_models = os.getenv("BEDROCK_MODELS", "")
+    if env_models.strip():
+        return [m.strip() for m in env_models.split(",") if m.strip()]
+    return DEFAULT_MODELS
 
 # Template do prompt de extração
 EXTRACTION_PROMPT_TEMPLATE = """Você é um especialista em leitura, interpretação e extração de informações de documentos médicos brasileiros, como guias TISS, laudos, solicitações e relatórios clínicos.
@@ -108,108 +128,80 @@ Retorne apenas o JSON no formato abaixo:
 Não escreva nenhuma explicação adicional. Retorne apenas o JSON."""
 
 
+def _extract_json(text: str) -> dict:
+    """Extrai JSON do texto da resposta (pode vir com markdown)."""
+    if "```json" in text:
+        json_start = text.find("```json") + 7
+        json_end = text.find("```", json_start)
+        text = text[json_start:json_end].strip()
+    elif "```" in text:
+        json_start = text.find("```") + 3
+        json_end = text.find("```", json_start)
+        text = text[json_start:json_end].strip()
+    return json.loads(text)
+
+
 def call_bedrock_llm(prompt: str) -> dict:
     """
-    Chama modelos LLM no Amazon Bedrock com fallback automático.
-    Tenta Claude 3 Sonnet primeiro, se falhar tenta Meta Llama 3.
-    
+    Chama modelos LLM no Amazon Bedrock usando a API Converse (unificada).
+    Suporta qualquer provedor (Anthropic, Meta, Amazon) sem formatos específicos.
+    Tenta cada modelo configurado em BEDROCK_MODELS com retry e backoff.
+
     Args:
         prompt: Texto do prompt a ser enviado para a LLM
-        
+
     Returns:
         dict: Resposta da LLM em formato JSON
     """
-    # Lista de modelos para tentar (em ordem de preferência)
-    models = [
-        {
-            "id": "anthropic.claude-3-sonnet-20240229-v1:0",
-            "name": "Claude 3 Sonnet",
-            "type": "anthropic"
-        },
-        {
-            "id": "meta.llama3-70b-instruct-v1:0",
-            "name": "Meta Llama 3 70B",
-            "type": "meta"
-        },
-        {
-            "id": "meta.llama3-8b-instruct-v1:0",
-            "name": "Meta Llama 3 8B",
-            "type": "meta"
-        }
-    ]
-    
+    model_ids = _get_models()
+    print(f"📋 Modelos configurados: {model_ids}")
+
     last_error = None
-    
-    for model in models:
-        try:
-            print(f"⏳ Tentando modelo: {model['name']}...")
-            
-            if model['type'] == 'anthropic':
-                # Formato Claude
-                response = bedrock.invoke_model(
-                    modelId=model['id'],
-                    contentType="application/json",
-                    accept="application/json",
-                    body=json.dumps({
-                        "anthropic_version": "bedrock-2023-05-31",
-                        "max_tokens": 4000,
-                        "messages": [
-                            {"role": "user", "content": prompt}
-                        ]
-                    })
-                )
-                
-                body = response["body"].read().decode("utf-8")
-                result = json.loads(body)
-                
-                content = result.get("content", [])
-                if content and len(content) > 0:
-                    text_content = content[0].get("text", "")
-                else:
-                    continue
-                    
-            elif model['type'] == 'meta':
-                # Formato Llama
-                response = bedrock.invoke_model(
-                    modelId=model['id'],
-                    contentType="application/json",
-                    accept="application/json",
-                    body=json.dumps({
-                        "prompt": prompt,
-                        "max_gen_len": 4000,
+    max_retries_per_model = 3
+
+    for model_id in model_ids:
+        for attempt in range(max_retries_per_model):
+            try:
+                print(f"⏳ Tentando modelo: {model_id} (tentativa {attempt + 1}/{max_retries_per_model})...")
+
+                response = bedrock.converse(
+                    modelId=model_id,
+                    messages=[
+                        {
+                            "role": "user",
+                            "content": [{"text": prompt}]
+                        }
+                    ],
+                    inferenceConfig={
+                        "maxTokens": 4096,
                         "temperature": 0.1,
-                        "top_p": 0.9
-                    })
+                    }
                 )
-                
-                body = response["body"].read().decode("utf-8")
-                result = json.loads(body)
-                text_content = result.get("generation", "")
-            
-            # Tenta extrair JSON do texto (pode vir com markdown)
-            if "```json" in text_content:
-                json_start = text_content.find("```json") + 7
-                json_end = text_content.find("```", json_start)
-                text_content = text_content[json_start:json_end].strip()
-            elif "```" in text_content:
-                json_start = text_content.find("```") + 3
-                json_end = text_content.find("```", json_start)
-                text_content = text_content[json_start:json_end].strip()
-            
-            extracted_json = json.loads(text_content)
-            print(f"✓ Sucesso com {model['name']}")
-            return extracted_json
-            
-        except Exception as e:
-            last_error = e
-            error_msg = str(e)
-            print(f"✗ Falha com {model['name']}: {error_msg[:100]}...")
-            
-            # Se não for erro de acesso/recurso, não tenta próximo modelo
-            if "AccessDenied" not in error_msg and "ResourceNotFound" not in error_msg:
-                continue
-    
-    # Se todos os modelos falharam
+
+                text_content = response["output"]["message"]["content"][0]["text"]
+                extracted_json = _extract_json(text_content)
+                print(f"✓ Sucesso com {model_id}")
+                return extracted_json
+
+            except Exception as e:
+                last_error = e
+                error_msg = str(e)
+                print(f"✗ Falha com {model_id}: {error_msg[:150]}")
+
+                # Throttling: espera com exponential backoff e retenta o mesmo modelo
+                if "ThrottlingException" in error_msg or "Too many tokens" in error_msg:
+                    wait_time = 2 ** (attempt + 1)  # 2s, 4s, 8s
+                    print(f"⏳ Rate limited. Aguardando {wait_time}s antes de retentar...")
+                    time.sleep(wait_time)
+                    continue
+
+                # Erro de acesso ou recurso: pula para próximo modelo
+                if "AccessDenied" in error_msg or "ResourceNotFound" in error_msg:
+                    break
+
+                # Outros erros (ex: JSON parse): pula para próximo modelo
+                break
+
     raise Exception(f"Todos os modelos falharam. Último erro: {str(last_error)}")
 
 

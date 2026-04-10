@@ -58,10 +58,11 @@ def _get_client():
         # efetivamente invocado, e a falta da dependência não quebra
         # outros caminhos do AzureProvider.
         from azure.ai.vision.imageanalysis import ImageAnalysisClient
-        from azure.identity import DefaultAzureCredential
+
+        from app.azure.auth import get_credential
 
         endpoint = _get_endpoint()
-        credential = DefaultAzureCredential()
+        credential = get_credential("AZURE_VISION_KEY")
         _cached_client = ImageAnalysisClient(
             endpoint=endpoint,
             credential=credential,

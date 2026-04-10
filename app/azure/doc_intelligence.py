@@ -48,10 +48,11 @@ def _get_client():
         # Imports locais: só custam quando o provider Azure é efetivamente
         # selecionado, e a falta da dependência não quebra outros providers.
         from azure.ai.documentintelligence import DocumentIntelligenceClient
-        from azure.identity import DefaultAzureCredential
+
+        from app.azure.auth import get_credential
 
         endpoint = _get_endpoint()
-        credential = DefaultAzureCredential()
+        credential = get_credential("AZURE_DOC_INTEL_KEY")
         _cached_client = DocumentIntelligenceClient(
             endpoint=endpoint,
             credential=credential,

@@ -130,10 +130,11 @@ def _get_client():
 
         # Imports locais: só custam quando TA4H é efetivamente invocado.
         from azure.ai.textanalytics import TextAnalyticsClient
-        from azure.identity import DefaultAzureCredential
+
+        from app.azure.auth import get_credential
 
         endpoint = _get_endpoint()
-        credential = DefaultAzureCredential()
+        credential = get_credential("AZURE_LANGUAGE_KEY")
         _cached_client = TextAnalyticsClient(
             endpoint=endpoint,
             credential=credential,

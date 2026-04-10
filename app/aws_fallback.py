@@ -156,11 +156,17 @@ def extract_with_rekognition(pdf_bytes: bytes) -> str:
             pix = page.get_pixmap(matrix=fitz.Matrix(300/72, 300/72))  # 300 DPI
             img_bytes = pix.tobytes("png")
             
-            # Detecta texto com Rekognition
+            # Detecta texto com Rekognition (reduz DPI se imagem > 5MB)
+            if len(img_bytes) > 5_242_880:
+                print(f"  ⚠ Página {page_num + 1} PNG={len(img_bytes)} bytes (>5MB), reduzindo DPI...")
+                pix = page.get_pixmap(matrix=fitz.Matrix(150/72, 150/72))  # 150 DPI
+                img_bytes = pix.tobytes("png")
+                print(f"  ✓ Reduzido para {len(img_bytes)} bytes (150 DPI)")
+
             response = rekognition_client.detect_text(
                 Image={'Bytes': img_bytes}
             )
-            
+
             # Extrai texto detectado (apenas LINE, não WORD individual)
             page_text = []
             for detection in response.get('TextDetections', []):
@@ -364,21 +370,18 @@ def extract_with_aws_fallback(pdf_bytes: bytes, pdf_size_mb: float) -> Dict:
             result['text'] = extract_with_rekognition(pdf_bytes)
             result['method'] = 'rekognition'
         except Exception as e:
-            # Se Rekognition falhou por falta de permissão, tenta Textract com PNG
-            if "AccessDeniedException" in str(e) and "rekognition:DetectText" in str(e):
-                print("⚠️  Rekognition sem permissão, tentando Textract com conversão PNG...")
-                try:
-                    result['text'] = extract_with_textract_via_png(pdf_bytes)
-                    result['method'] = 'textract_png'
-                except Exception as png_error:
-                    raise Exception(
-                        f"Todos os métodos falharam.\n"
-                        f"- Rekognition: sem permissão (rekognition:DetectText)\n"
-                        f"- Textract PNG: {str(png_error)[:100]}\n\n"
-                        f"Solução: Adicione permissão rekognition:DetectText ao IAM user"
-                    )
-            else:
-                raise Exception(f"Rekognition falhou: {str(e)}")
+            # Rekognition falhou — tenta Textract com conversão PNG como fallback
+            rekognition_error = str(e)
+            print(f"⚠️  Rekognition falhou ({rekognition_error[:80]}), tentando Textract com conversão PNG...")
+            try:
+                result['text'] = extract_with_textract_via_png(pdf_bytes)
+                result['method'] = 'textract_png'
+            except Exception as png_error:
+                raise Exception(
+                    f"Todos os métodos falharam.\n"
+                    f"- Rekognition: {rekognition_error[:150]}\n"
+                    f"- Textract PNG: {str(png_error)[:100]}"
+                )
     else:
         print("⚠️  USE_REKOGNITION=false, usando Textract com conversão PNG diretamente...")
         try:
