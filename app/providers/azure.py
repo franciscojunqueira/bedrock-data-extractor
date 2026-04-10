@@ -44,11 +44,21 @@ from app.telemetry import (
 )
 
 
-# Modelos padrão alinhados com a Fase 1.5 (cascata validada no benchmark).
-DEFAULT_FOUNDRY_MODELS = ["gpt-4-1", "gpt-5", "gpt-5-mini"]
+# Modelos padrão alinhados com o benchmark (2026-04-10).
+DEFAULT_FOUNDRY_MODELS = ["mistral-large-3", "gpt-4-1", "mistral-medium-2505"]
 
 # API version testada no benchmark da Fase 1.5 contra o endpoint Foundry.
 FOUNDRY_API_VERSION = "2024-10-21"
+
+# Configuração per-model: temperatura ótima descoberta no benchmark.
+# GPT-5 não aceita temperature custom — omitido propositalmente.
+DEFAULT_MODEL_CONFIG: dict[str, dict] = {
+    "mistral-large-3":     {"temperature": 0.1},
+    "gpt-4-1":             {"temperature": 0.0},
+    "mistral-medium-2505": {"temperature": 0.1},
+    "gpt-5":               {},  # rejeita temperature custom
+    "gpt-5-mini":          {},  # idem
+}
 
 
 def _get_foundry_models() -> list[str]:
@@ -57,6 +67,37 @@ def _get_foundry_models() -> list[str]:
     if env_models.strip():
         return [m.strip() for m in env_models.split(",") if m.strip()]
     return list(DEFAULT_FOUNDRY_MODELS)
+
+
+def _get_model_config(model_id: str) -> dict:
+    """Retorna config per-model (temperatura, etc.).
+
+    Prioridade:
+        1. ``FOUNDRY_MODEL_CONFIG`` env var (formato: ``model:key=val,model:key=val``)
+        2. ``DEFAULT_MODEL_CONFIG`` hardcoded (benchmark-validated)
+
+    Exemplo de env var::
+
+        FOUNDRY_MODEL_CONFIG=mistral-large-3:temperature=0.1,gpt-4-1:temperature=0.0
+    """
+    # 1. Env var override
+    env_cfg = os.getenv("FOUNDRY_MODEL_CONFIG", "").strip()
+    if env_cfg:
+        for entry in env_cfg.split(","):
+            entry = entry.strip()
+            if ":" not in entry:
+                continue
+            name, _, params = entry.partition(":")
+            if name.strip().lower() == model_id.lower():
+                config: dict = {}
+                for kv in params.split(";"):
+                    if "=" in kv:
+                        k, v = kv.split("=", 1)
+                        config[k.strip()] = float(v.strip()) if v.strip().replace(".", "").isdigit() else v.strip()
+                return config
+
+    # 2. Defaults do benchmark
+    return dict(DEFAULT_MODEL_CONFIG.get(model_id, DEFAULT_MODEL_CONFIG.get(model_id.lower(), {})))
 
 
 def _get_foundry_endpoint() -> str:
@@ -331,21 +372,17 @@ class AzureProvider(ExtractorProvider):
                         if os.getenv("FOUNDRY_JSON_MODE", "").lower() == "true":
                             kwargs["response_format"] = {"type": "json_object"}
 
-                        # Quirks por família de modelo
+                        # Quirks por família de modelo + config per-model
                         model_lower = model_id.lower()
+                        model_cfg = _get_model_config(model_id)
+
                         if model_lower.startswith("gpt-5"):
                             kwargs["max_completion_tokens"] = 4096
                             # GPT-5 rejeita temperature custom em alguns endpoints
-                        elif model_lower.startswith("mistral"):
-                            kwargs["max_tokens"] = 4096
-                            kwargs["temperature"] = float(
-                                os.getenv("FOUNDRY_TEMPERATURE", "0.1")
-                            )
                         else:
                             kwargs["max_tokens"] = 4096
-                            kwargs["temperature"] = float(
-                                os.getenv("FOUNDRY_TEMPERATURE", "0.1")
-                            )
+                            if "temperature" in model_cfg:
+                                kwargs["temperature"] = model_cfg["temperature"]
 
                         # Span filho por tentativa de invocação do LLM.
                         with tracer.start_as_current_span(
