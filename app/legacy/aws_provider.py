@@ -23,9 +23,9 @@ class AwsProvider(ExtractorProvider):
         # Importa lazy para evitar custo na importação do módulo quando outro
         # provider for selecionado, mas ainda assim no __init__ para falhar
         # cedo caso algum módulo esteja quebrado.
-        from app.aws_fallback import extract_with_aws_fallback
-        from app.bedrock_client import extract_data_from_document
-        from app.textract_client import extract_text_with_textract
+        from app.legacy.aws_fallback import extract_with_aws_fallback
+        from app.legacy.bedrock_client import extract_data_from_document
+        from app.legacy.textract_client import extract_text_with_textract
 
         self._extract_text_with_textract = extract_text_with_textract
         self._extract_with_aws_fallback = extract_with_aws_fallback

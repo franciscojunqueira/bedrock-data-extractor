@@ -19,12 +19,6 @@ load_dotenv()
 from app.telemetry import configure_telemetry  # noqa: E402
 configure_telemetry(service_name="bedrock-data-extractor")
 
-# Imports legados mantidos para compatibilidade retroativa. A Fase 2 adicionou
-# a camada `app.providers`; estes módulos continuam existindo e são invocados
-# por `AwsProvider`. Eles serão removidos apenas na Fase 11 (cutover).
-from app.bedrock_client import extract_data_from_document
-from app.textract_client import extract_text_with_textract
-from app.aws_fallback import extract_with_aws_fallback
 from app.providers import ExtractionResult, get_provider
 
 app = FastAPI(title="Extração de Documentos Médicos")

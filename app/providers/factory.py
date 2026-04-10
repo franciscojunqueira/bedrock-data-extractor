@@ -1,8 +1,7 @@
 """Factory de providers de extração.
 
 Seleciona a implementação com base na variável de ambiente ``PROVIDER``
-(default: ``aws``). O Azure provider será habilitado a partir da Fase 3 da
-migração.
+(default: ``azure``).
 """
 
 from __future__ import annotations
@@ -21,38 +20,32 @@ def get_provider(name: Optional[str] = None) -> ExtractorProvider:
 
     Args:
         name: Nome explícito do provider. Se ``None``, lê ``PROVIDER`` do
-            ambiente (default ``aws``).
+            ambiente (default ``azure``).
 
     Returns:
         Instância concreta de `ExtractorProvider`.
 
     Raises:
-        NotImplementedError: Quando o Azure provider é solicitado antes da
-            Fase 3 ter sido implementada.
         ValueError: Quando o nome é desconhecido.
     """
     global _cached_provider, _cached_name
 
-    resolved = (name or os.getenv("PROVIDER") or "aws").strip().lower()
+    resolved = (name or os.getenv("PROVIDER") or "azure").strip().lower()
 
     if _cached_provider is not None and _cached_name == resolved:
         return _cached_provider
 
-    if resolved == "aws":
-        from app.providers.aws import AwsProvider
-
-        provider: ExtractorProvider = AwsProvider()
-    elif resolved == "azure":
-        # Fase 3: AzureProvider usa cascata OpenAI via Foundry
-        # (``gpt-4-1`` → ``gpt-5`` → ``gpt-5-mini``). OCR ainda delegado ao
-        # AwsProvider (provider híbrido transitório até a Fase 4 —
-        # Document Intelligence).
+    if resolved == "azure":
         from app.providers.azure import AzureProvider
 
-        provider = AzureProvider()
+        provider: ExtractorProvider = AzureProvider()
+    elif resolved == "aws":
+        from app.legacy.aws_provider import AwsProvider
+
+        provider = AwsProvider()
     else:
         raise ValueError(
-            f"PROVIDER desconhecido: '{resolved}'. Valores suportados: 'aws', 'azure'."
+            f"PROVIDER desconhecido: '{resolved}'. Valores suportados: 'azure', 'aws'."
         )
 
     _cached_provider = provider

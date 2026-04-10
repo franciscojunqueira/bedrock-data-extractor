@@ -38,9 +38,14 @@ infra/azure/foundry.parameters.*.json
 !infra/azure/main.parameters.example.json
 !infra/azure/foundry.parameters.example.json
 
-# Regression baseline (contém dados)
+# Regression baseline (contém dados sensíveis)
 tests/regression/inputs/
 tests/regression/golden/
+tests/regression/golden-azure/
+
+# Claude Code / plugins
+.claude/
+.remember/
 
 # IDE
 .vscode/

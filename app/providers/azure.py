@@ -133,15 +133,10 @@ class AzureProvider(ExtractorProvider):
         from openai import AzureOpenAI
 
         from app.azure.auth import get_openai_auth
-        from app.bedrock_client import EXTRACTION_PROMPT_TEMPLATE, _extract_json
+        from app.extraction import EXTRACTION_PROMPT_TEMPLATE, extract_json
 
-        # Reutilização intencional: o prompt e o parser de JSON são
-        # compartilhados com o provider AWS para garantir paridade de saída.
-        # IMPORTANTE: isso NÃO cria dependência de runtime AWS — bedrock_client
-        # expõe o template e o parser como objetos puros; boto3 só é tocado
-        # se alguém chamar call_bedrock_llm, o que AzureProvider jamais faz.
         self._prompt_template = EXTRACTION_PROMPT_TEMPLATE
-        self._extract_json = _extract_json
+        self._extract_json = extract_json
 
         endpoint = _get_foundry_endpoint()
         self._endpoint = endpoint
