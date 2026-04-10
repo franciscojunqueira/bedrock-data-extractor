@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}Document Extractor{% endblock %}</title>
+<style>
+/* ================================================================
+   DESIGN SYSTEM — Clinical Precision
+   Sober, utilitarian. Inspired by Linear/Grafana/Azure Portal.
+   ================================================================ */
+
+:root {
+  --bg-sidebar: #111118;
+  --bg-sidebar-hover: #1c1c27;
+  --bg-sidebar-active: #252533;
+  --bg-page: #f2f2f5;
+  --bg-card: #ffffff;
+  --bg-header: #ffffff;
+  --bg-input: #f7f7f9;
+  --bg-code: #1e1e2a;
+  --border: #e2e2e8;
+  --border-subtle: #ebebf0;
+  --border-focus: #4f46e5;
+  --text-primary: #111118;
+  --text-secondary: #64647a;
+  --text-tertiary: #9494a8;
+  --text-inverse: #e4e4ec;
+  --text-sidebar: #8b8ba0;
+  --text-sidebar-active: #ffffff;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-subtle: #eef2ff;
+  --success: #059669;
+  --success-bg: #ecfdf5;
+  --error: #dc2626;
+  --error-bg: #fef2f2;
+  --sidebar-w: 224px;
+  --header-h: 52px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.04);
+  --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+  --shadow-lg: 0 4px 12px rgba(0,0,0,.08);
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'Cascadia Code', 'Fira Code', Menlo, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; }
+body {
+  font-family: var(--font);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  line-height: 1.5;
+  display: flex;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+/* ---- Sidebar ---- */
+.sidebar {
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
+  background: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  position: fixed;
+  left: 0; top: 0;
+  z-index: 100;
+}
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid rgba(255,255,255,.06);
+}
+.sidebar-brand .brand-icon {
+  width: 28px; height: 28px;
+  background: var(--accent);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sidebar-brand .brand-icon svg { width: 16px; height: 16px; color: #fff; }
+.sidebar-brand .brand-text { font-size: 13px; font-weight: 600; color: var(--text-inverse); letter-spacing: -.2px; }
+.sidebar-brand .brand-sub { font-size: 10px; color: var(--text-sidebar); font-weight: 400; letter-spacing: .2px; text-transform: uppercase; }
+
+.sidebar-nav { padding: 8px; flex: 1; }
+.sidebar-nav .nav-section { font-size: 10px; font-weight: 600; color: var(--text-sidebar); text-transform: uppercase; letter-spacing: .8px; padding: 16px 8px 6px; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px; border-radius: var(--radius);
+  color: var(--text-sidebar); text-decoration: none;
+  font-size: 13px; font-weight: 500;
+  transition: all .12s ease;
+  position: relative; margin-bottom: 1px;
+}
+.nav-item:hover { background: var(--bg-sidebar-hover); color: var(--text-inverse); }
+.nav-item.active { background: var(--bg-sidebar-active); color: var(--text-sidebar-active); }
+.nav-item.active::before { content: ''; position: absolute; left: -8px; top: 4px; bottom: 4px; width: 3px; background: var(--accent); border-radius: 0 3px 3px 0; }
+.nav-item svg { width: 16px; height: 16px; flex-shrink: 0; opacity: .7; }
+.nav-item.active svg, .nav-item:hover svg { opacity: 1; }
+
+.sidebar-footer { padding: 12px 16px; border-top: 1px solid rgba(255,255,255,.06); }
+.sidebar-footer .version { font-size: 11px; color: var(--text-sidebar); font-family: var(--font-mono); }
+.sidebar-footer .tech-badges { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+.tech-badge { font-size: 10px; padding: 2px 6px; border-radius: 3px; background: rgba(255,255,255,.06); color: var(--text-sidebar); font-family: var(--font-mono); }
+
+/* ---- Main ---- */
+.main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; height: 100vh; }
+.header {
+  height: var(--header-h); min-height: var(--header-h);
+  background: var(--bg-header); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px;
+}
+.header-left { display: flex; align-items: center; gap: 8px; }
+.header-left h1 { font-size: 15px; font-weight: 600; letter-spacing: -.2px; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.status-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 500; padding: 3px 8px;
+  border-radius: 10px; font-family: var(--font-mono);
+}
+.status-badge.ok { background: var(--success-bg); color: var(--success); }
+.status-badge.err { background: var(--error-bg); color: var(--error); }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+.content { flex: 1; overflow-y: auto; padding: 24px; }
+
+.footer {
+  height: 36px; min-height: 36px;
+  background: var(--bg-header); border-top: 1px solid var(--border-subtle);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px; font-size: 11px; color: var(--text-tertiary);
+}
+
+/* ---- Components ---- */
+.card { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.card-header { padding: 14px 18px; border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; }
+.card-header h2 { font-size: 13px; font-weight: 600; letter-spacing: -.1px; }
+.card-body { padding: 18px; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: var(--radius);
+  font-size: 13px; font-weight: 500; border: none;
+  cursor: pointer; transition: all .12s ease;
+  font-family: var(--font); line-height: 1;
+}
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-secondary { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); }
+.btn-secondary:hover { background: var(--bg-input); }
+.btn-danger { background: var(--error); color: #fff; }
+.btn-danger:hover { opacity: .9; }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .4px; }
+.form-group .hint { font-size: 11px; color: var(--text-tertiary); margin-top: 3px; }
+input[type="text"], select, textarea {
+  width: 100%; padding: 7px 10px; border: 1px solid var(--border);
+  border-radius: var(--radius); font-size: 13px;
+  font-family: var(--font); background: var(--bg-input); color: var(--text-primary);
+  transition: border-color .12s;
+}
+input[type="text"]:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,70,229,.1); }
+textarea.mono { font-family: var(--font-mono); font-size: 12px; line-height: 1.6; tab-size: 2; }
+
+/* Toast */
+.toast-container { position: fixed; top: 16px; right: 16px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; }
+.toast { padding: 10px 16px; border-radius: var(--radius); font-size: 13px; font-weight: 500; box-shadow: var(--shadow-lg); animation: toastIn .25s ease; display: flex; align-items: center; gap: 8px; max-width: 380px; }
+.toast.success { background: var(--success); color: #fff; }
+.toast.error { background: var(--error); color: #fff; }
+.toast.fade-out { animation: toastOut .2s ease forwards; }
+@keyframes toastIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes toastOut { from { opacity: 1; } to { opacity: 0; transform: translateX(20px); } }
+
+/* JSON viewer */
+.json-viewer {
+  background: var(--bg-code); color: #d4d4dc;
+  padding: 16px; border-radius: var(--radius);
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.7;
+  overflow: auto; white-space: pre; max-height: 520px;
+}
+.json-viewer .jk { color: #9aa0f5; }
+.json-viewer .js { color: #7ec699; }
+.json-viewer .jn { color: #f2a65a; }
+.json-viewer .jb { color: #f2a65a; }
+.json-viewer .jl { color: #64647a; }
+
+.spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.hidden { display: none !important; }
+
+{% block styles %}{% endblock %}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-text">Document Extractor</div>
+      <div class="brand-sub">Orizon</div>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <div class="nav-section">Principal</div>
+    <a href="/" class="nav-item {% block nav_extract %}{% endblock %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      Extrair
+    </a>
+    <a href="/schemas" class="nav-item {% block nav_schemas %}{% endblock %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      Schemas
+    </a>
+    <div class="nav-section">Sistema</div>
+    <a href="/health" class="nav-item {% block nav_status %}{% endblock %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      Status
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="version">v4.0-multi-schema</div>
+    <div class="tech-badges">
+      <span class="tech-badge">Azure AI</span>
+      <span class="tech-badge">Mistral</span>
+      <span class="tech-badge">Redis</span>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="header">
+    <div class="header-left">
+      <h1>{% block page_title %}Document Extractor{% endblock %}</h1>
+    </div>
+    <div class="header-right" id="header-status"></div>
+  </header>
+
+  <div class="content">
+    {% block content %}{% endblock %}
+  </div>
+
+  <footer class="footer">
+    <span>Document Extractor &mdash; Orizon Lab Arquitetura</span>
+    <span style="font-family:var(--font-mono)">DI + Mistral Large 3 + TA4H</span>
+  </footer>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+function showToast(msg, type) {
+  var c = document.getElementById('toast-container');
+  var t = document.createElement('div');
+  t.className = 'toast ' + (type || 'success');
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(function() { t.classList.add('fade-out'); setTimeout(function() { t.remove(); }, 250); }, 3500);
+}
+
+function syntaxHL(obj) {
+  var s = typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2);
+  var out = document.createElement('span');
+  // Build safe DOM text with spans for colors
+  var lines = s.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    if (i > 0) out.appendChild(document.createTextNode('\n'));
+    var line = lines[i];
+    // Simple regex-based tokenizer
+    var parts = line.split(/("(?:[^"\\]|\\.)*")/g);
+    for (var j = 0; j < parts.length; j++) {
+      var p = parts[j];
+      if (p.match(/^".*"$/) && j + 1 < parts.length && parts[j+1].trimStart().startsWith(':')) {
+        var sp = document.createElement('span');
+        sp.className = 'jk';
+        sp.textContent = p;
+        out.appendChild(sp);
+      } else if (p.match(/^".*"$/)) {
+        var sp2 = document.createElement('span');
+        sp2.className = 'js';
+        sp2.textContent = p;
+        out.appendChild(sp2);
+      } else if (p.match(/\b\d+\.?\d*\b/)) {
+        var sp3 = document.createElement('span');
+        sp3.className = 'jn';
+        sp3.textContent = p;
+        out.appendChild(sp3);
+      } else if (p.match(/\b(true|false)\b/)) {
+        var sp4 = document.createElement('span');
+        sp4.className = 'jb';
+        sp4.textContent = p;
+        out.appendChild(sp4);
+      } else if (p.match(/\bnull\b/)) {
+        var sp5 = document.createElement('span');
+        sp5.className = 'jl';
+        sp5.textContent = p;
+        out.appendChild(sp5);
+      } else {
+        out.appendChild(document.createTextNode(p));
+      }
+    }
+  }
+  return out;
+}
+
+// Header status badges
+fetch('/health').then(function(r) { return r.json(); }).then(function(d) {
+  var el = document.getElementById('header-status');
+  var rOk = d.redis === 'connected';
+
+  var b1 = document.createElement('span');
+  b1.className = 'status-badge ' + (rOk ? 'ok' : 'err');
+  var dot1 = document.createElement('span');
+  dot1.className = 'status-dot';
+  b1.appendChild(dot1);
+  b1.appendChild(document.createTextNode(' Redis'));
+  el.appendChild(b1);
+
+  var b2 = document.createElement('span');
+  b2.className = 'status-badge ok';
+  var dot2 = document.createElement('span');
+  dot2.className = 'status-dot';
+  b2.appendChild(dot2);
+  b2.appendChild(document.createTextNode(' ' + (d.schemas_count || 0) + ' schemas'));
+  el.appendChild(b2);
+}).catch(function() {});
+</script>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

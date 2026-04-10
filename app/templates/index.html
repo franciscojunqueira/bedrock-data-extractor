@@ -1,626 +1,257 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document Extractor</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+{% extends "base.html" %}
+{% block title %}Extrair - Document Extractor{% endblock %}
+{% block nav_extract %}active{% endblock %}
+{% block page_title %}Extrair Documento{% endblock %}
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-            min-height: 100vh;
-            padding: 24px;
-            color: #333;
-        }
+{% block styles %}
+<style>
+.extract-grid {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .extract-grid { grid-template-columns: 1fr; }
+}
 
-        .container {
-            max-width: 860px;
-            margin: 0 auto;
-        }
+/* Upload zone */
+.upload-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-lg);
+  padding: 32px 20px;
+  text-align: center;
+  transition: all .15s ease;
+  cursor: pointer;
+  background: var(--bg-input);
+}
+.upload-zone:hover, .upload-zone.dragover {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
+.upload-zone svg { color: var(--text-tertiary); margin-bottom: 8px; }
+.upload-zone.dragover svg { color: var(--accent); }
+.upload-zone .uz-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.upload-zone .uz-hint { font-size: 12px; color: var(--text-tertiary); margin-top: 4px; }
+.upload-zone .uz-file {
+  margin-top: 10px; font-size: 12px; font-weight: 600; color: var(--accent);
+  font-family: var(--font-mono);
+}
 
-        /* ---- Header ---- */
-        .header {
-            text-align: center;
-            padding: 48px 24px 32px;
-        }
+/* Result section */
+.result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.schema-tag {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+.result-actions { display: flex; gap: 6px; }
 
-        .header h1 {
-            color: #e0e0e0;
-            font-size: 2rem;
-            font-weight: 700;
-            letter-spacing: -0.5px;
-        }
+/* Processing state */
+.processing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
 
-        .header p {
-            color: #8892a4;
-            margin-top: 8px;
-            font-size: 1rem;
-        }
+.error-box {
+  padding: 14px 18px;
+  background: var(--error-bg);
+  border: 1px solid #fca5a5;
+  border-radius: var(--radius);
+  color: var(--error);
+  font-size: 13px;
+}
+</style>
+{% endblock %}
 
-        .header nav {
-            margin-top: 16px;
-        }
+{% block content %}
+<div class="extract-grid">
 
-        .header nav a {
-            color: #7f8fa6;
-            font-size: 0.875rem;
-            text-decoration: none;
-            border-bottom: 1px dashed #7f8fa6;
-            transition: color 0.2s;
-        }
+  <!-- Left: Upload + Config -->
+  <div>
+    <div class="card">
+      <div class="card-header"><h2>Upload</h2></div>
+      <div class="card-body">
+        <form id="extract-form">
+          <div class="form-group">
+            <label>Schema de extracao</label>
+            <select id="schema-select" name="schema">
+              <option value="">Carregando...</option>
+            </select>
+          </div>
 
-        .header nav a:hover {
-            color: #dcdde1;
-        }
+          <div class="upload-zone" id="upload-zone">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <div class="uz-title">Arraste um PDF ou clique para selecionar</div>
+            <div class="uz-hint">Apenas arquivos .pdf</div>
+            <div class="uz-file hidden" id="file-name"></div>
+            <input type="file" id="file-input" name="file" accept=".pdf" style="display:none">
+          </div>
 
-        /* ---- Card ---- */
-        .card {
-            background: #fff;
-            border-radius: 12px;
-            padding: 32px;
-            margin-bottom: 24px;
-            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
-        }
+          <button type="submit" class="btn btn-primary" id="submit-btn" disabled
+                  style="width:100%; margin-top:14px; justify-content:center; padding:10px;">
+            Extrair Dados
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
 
-        .card h2 {
-            font-size: 1.15rem;
-            font-weight: 600;
-            margin-bottom: 20px;
-            color: #2d3436;
-        }
-
-        /* ---- Form controls ---- */
-        .form-group {
-            margin-bottom: 20px;
-        }
-
-        .form-group label {
-            display: block;
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: #555;
-            margin-bottom: 6px;
-        }
-
-        select {
-            width: 100%;
-            padding: 10px 12px;
-            border: 2px solid #e0e0e0;
-            border-radius: 8px;
-            font-size: 0.95rem;
-            background: #fafafa;
-            color: #333;
-            appearance: none;
-            background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24'%3E%3Cpath fill='%23666' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
-            background-repeat: no-repeat;
-            background-position: right 12px center;
-            cursor: pointer;
-            transition: border-color 0.2s;
-        }
-
-        select:focus {
-            outline: none;
-            border-color: #6c5ce7;
-        }
-
-        /* ---- Drop zone ---- */
-        .drop-zone {
-            border: 2px dashed #ccc;
-            border-radius: 10px;
-            padding: 40px 20px;
-            text-align: center;
-            cursor: pointer;
-            transition: border-color 0.25s, background 0.25s;
-            background: #fafafa;
-            position: relative;
-        }
-
-        .drop-zone:hover,
-        .drop-zone.dragover {
-            border-color: #6c5ce7;
-            background: #f0edff;
-        }
-
-        .drop-zone input[type="file"] {
-            position: absolute;
-            inset: 0;
-            opacity: 0;
-            cursor: pointer;
-        }
-
-        .drop-zone-icon {
-            font-size: 2rem;
-            color: #aaa;
-            display: block;
-            margin-bottom: 8px;
-        }
-
-        .drop-zone-text {
-            font-size: 0.95rem;
-            color: #777;
-        }
-
-        .drop-zone-text strong {
-            color: #6c5ce7;
-        }
-
-        .drop-zone-filename {
-            margin-top: 10px;
-            font-size: 0.85rem;
-            color: #6c5ce7;
-            font-weight: 600;
-            word-break: break-all;
-        }
-
-        /* ---- Button ---- */
-        .btn-primary {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            background: linear-gradient(135deg, #6c5ce7, #4834d4);
-            color: #fff;
-            border: none;
-            padding: 12px 28px;
-            font-size: 1rem;
-            font-weight: 600;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: opacity 0.2s, transform 0.1s;
-            width: 100%;
-            justify-content: center;
-        }
-
-        .btn-primary:hover {
-            opacity: 0.92;
-        }
-
-        .btn-primary:active {
-            transform: scale(0.98);
-        }
-
-        .btn-primary:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-            transform: none;
-        }
-
-        /* ---- Spinner ---- */
-        .progress-section {
-            display: none;
-            text-align: center;
-            padding: 32px 0;
-        }
-
-        .spinner {
-            width: 40px;
-            height: 40px;
-            border: 4px solid #e0e0e0;
-            border-top-color: #6c5ce7;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-            margin: 0 auto 16px;
-        }
-
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-
-        .progress-section p {
-            color: #777;
-            font-size: 0.95rem;
-        }
-
-        /* ---- Error ---- */
-        .error-section {
-            display: none;
-            background: #ffeaea;
-            border: 1px solid #ffcccc;
-            color: #c0392b;
-            padding: 16px 20px;
-            border-radius: 8px;
-            margin-bottom: 24px;
-            font-size: 0.9rem;
-            line-height: 1.5;
-        }
-
-        /* ---- Results ---- */
-        .results-section {
-            display: none;
-        }
-
-        .schema-badge {
-            display: inline-block;
-            background: #6c5ce7;
-            color: #fff;
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 0.8rem;
-            font-weight: 600;
-            margin-bottom: 16px;
-        }
-
-        /* ---- JSON Viewer ---- */
-        .json-viewer {
-            background: #1e1e2e;
-            color: #cdd6f4;
-            padding: 20px;
-            border-radius: 8px;
-            font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
-            font-size: 0.82rem;
-            line-height: 1.7;
-            overflow-x: auto;
-            white-space: pre;
-            tab-size: 2;
-            max-height: 520px;
-            overflow-y: auto;
-        }
-
-        .json-key { color: #cba6f7; }
-        .json-string { color: #a6e3a1; }
-        .json-number { color: #89b4fa; }
-        .json-bool { color: #fab387; }
-        .json-null { color: #6c7086; font-style: italic; }
-        .json-bracket { color: #9399b2; }
-
-        /* ---- Collapsible raw JSON ---- */
-        .raw-toggle {
-            background: none;
-            border: 1px solid #ddd;
-            color: #777;
-            padding: 8px 16px;
-            border-radius: 6px;
-            font-size: 0.85rem;
-            cursor: pointer;
-            margin-top: 16px;
-            transition: color 0.2s, border-color 0.2s;
-            width: auto;
-            display: inline-block;
-        }
-
-        .raw-toggle:hover {
-            color: #333;
-            border-color: #999;
-        }
-
-        .raw-json-wrapper {
-            display: none;
-            margin-top: 12px;
-        }
-
-        .raw-json-wrapper textarea {
-            width: 100%;
-            min-height: 200px;
-            padding: 14px;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
-            font-size: 0.82rem;
-            background: #f8f8f8;
-            color: #333;
-            resize: vertical;
-        }
-
-        /* ---- Responsive ---- */
-        @media (max-width: 600px) {
-            body {
-                padding: 12px;
-            }
-
-            .card {
-                padding: 20px;
-            }
-
-            .header h1 {
-                font-size: 1.5rem;
-            }
-
-            .drop-zone {
-                padding: 28px 16px;
-            }
-
-            .json-viewer {
-                font-size: 0.75rem;
-                padding: 14px;
-            }
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <!-- Header -->
-        <div class="header">
-            <h1>Document Extractor</h1>
-            <p>Extracao inteligente de dados estruturados de documentos PDF</p>
-            <nav>
-                <a href="/schemas">Gerenciar Schemas</a>
-            </nav>
+  <!-- Right: Results -->
+  <div>
+    <!-- Processing -->
+    <div class="card hidden" id="processing-card">
+      <div class="card-body">
+        <div class="processing">
+          <div class="spinner"></div>
+          Processando documento...
         </div>
-
-        <!-- Error display -->
-        <div class="error-section" id="errorSection"></div>
-
-        <!-- Upload form -->
-        <div class="card">
-            <h2>Upload de Documento</h2>
-            <form id="uploadForm">
-                <div class="form-group">
-                    <label for="schemaSelect">Schema</label>
-                    <select id="schemaSelect" name="schema" required>
-                        <option value="" disabled selected>Carregando schemas...</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label>Arquivo PDF</label>
-                    <div class="drop-zone" id="dropZone">
-                        <input type="file" id="fileInput" name="file" accept=".pdf" required>
-                        <span class="drop-zone-icon">&#128196;</span>
-                        <div class="drop-zone-text">
-                            Arraste um PDF aqui ou <strong>clique para selecionar</strong>
-                        </div>
-                        <div class="drop-zone-filename" id="fileName"></div>
-                    </div>
-                </div>
-
-                <button type="submit" class="btn-primary" id="submitBtn">Extrair Dados</button>
-            </form>
-        </div>
-
-        <!-- Progress -->
-        <div class="card progress-section" id="progressSection">
-            <div class="spinner"></div>
-            <p>Extraindo dados do documento...</p>
-        </div>
-
-        <!-- Results -->
-        <div class="results-section" id="resultsSection">
-            <div class="card">
-                <h2>Resultado da Extracao</h2>
-                <span class="schema-badge" id="schemaBadge"></span>
-
-                <div class="json-viewer" id="jsonViewer"></div>
-
-                <button type="button" class="raw-toggle" id="rawToggle">Mostrar JSON bruto</button>
-                <div class="raw-json-wrapper" id="rawJsonWrapper">
-                    <textarea id="rawJsonArea" readonly></textarea>
-                </div>
-            </div>
-        </div>
+      </div>
     </div>
 
-    <script>
-        (function () {
-            var form = document.getElementById('uploadForm');
-            var schemaSelect = document.getElementById('schemaSelect');
-            var fileInput = document.getElementById('fileInput');
-            var dropZone = document.getElementById('dropZone');
-            var fileNameEl = document.getElementById('fileName');
-            var submitBtn = document.getElementById('submitBtn');
-            var progressSection = document.getElementById('progressSection');
-            var errorSection = document.getElementById('errorSection');
-            var resultsSection = document.getElementById('resultsSection');
-            var jsonViewer = document.getElementById('jsonViewer');
-            var schemaBadge = document.getElementById('schemaBadge');
-            var rawToggle = document.getElementById('rawToggle');
-            var rawJsonWrapper = document.getElementById('rawJsonWrapper');
-            var rawJsonArea = document.getElementById('rawJsonArea');
+    <!-- Error -->
+    <div class="hidden" id="error-section">
+      <div class="error-box" id="error-msg"></div>
+    </div>
 
-            /* ---- Load schemas on page load ---- */
-            function loadSchemas() {
-                fetch('/api/schemas')
-                    .then(function (res) { return res.json(); })
-                    .then(function (data) {
-                        schemaSelect.textContent = '';
-                        var schemas = Array.isArray(data) ? data : (data.schemas || []);
-                        if (schemas.length === 0) {
-                            var opt = document.createElement('option');
-                            opt.value = '';
-                            opt.disabled = true;
-                            opt.selected = true;
-                            opt.textContent = 'Nenhum schema disponivel';
-                            schemaSelect.appendChild(opt);
-                            return;
-                        }
-                        var placeholder = document.createElement('option');
-                        placeholder.value = '';
-                        placeholder.disabled = true;
-                        placeholder.selected = true;
-                        placeholder.textContent = 'Selecione um schema...';
-                        schemaSelect.appendChild(placeholder);
-                        schemas.forEach(function (s) {
-                            var opt = document.createElement('option');
-                            var name = typeof s === 'string' ? s : (s.name || s.id || '');
-                            opt.value = name;
-                            opt.textContent = name;
-                            schemaSelect.appendChild(opt);
-                        });
-                    })
-                    .catch(function () {
-                        schemaSelect.textContent = '';
-                        var opt = document.createElement('option');
-                        opt.value = '';
-                        opt.disabled = true;
-                        opt.selected = true;
-                        opt.textContent = 'Erro ao carregar schemas';
-                        schemaSelect.appendChild(opt);
-                    });
-            }
+    <!-- Result -->
+    <div class="card hidden" id="result-card">
+      <div class="card-header">
+        <div class="result-header" style="width:100%">
+          <h2>Resultado</h2>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="schema-tag" id="result-schema"></span>
+            <button class="btn btn-secondary btn-sm" id="copy-btn">Copiar JSON</button>
+          </div>
+        </div>
+      </div>
+      <div class="card-body" style="padding:0;">
+        <div class="json-viewer" id="json-viewer"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
 
-            loadSchemas();
+{% block scripts %}
+<script>
+(function() {
+  var schemaSelect = document.getElementById('schema-select');
+  var fileInput = document.getElementById('file-input');
+  var uploadZone = document.getElementById('upload-zone');
+  var fileName = document.getElementById('file-name');
+  var submitBtn = document.getElementById('submit-btn');
+  var form = document.getElementById('extract-form');
+  var processingCard = document.getElementById('processing-card');
+  var errorSection = document.getElementById('error-section');
+  var errorMsg = document.getElementById('error-msg');
+  var resultCard = document.getElementById('result-card');
+  var jsonViewer = document.getElementById('json-viewer');
+  var resultSchema = document.getElementById('result-schema');
+  var copyBtn = document.getElementById('copy-btn');
+  var lastData = null;
 
-            /* ---- Drag and drop ---- */
-            ['dragenter', 'dragover'].forEach(function (evt) {
-                dropZone.addEventListener(evt, function (e) {
-                    e.preventDefault();
-                    dropZone.classList.add('dragover');
-                });
-            });
+  // Load schemas
+  fetch('/api/schemas').then(function(r) { return r.json(); }).then(function(schemas) {
+    schemaSelect.textContent = '';
+    schemas.forEach(function(s) {
+      var opt = document.createElement('option');
+      opt.value = s.name;
+      opt.textContent = s.display_name;
+      schemaSelect.appendChild(opt);
+    });
+  }).catch(function() {
+    schemaSelect.textContent = '';
+    var opt = document.createElement('option');
+    opt.value = 'tiss-medico';
+    opt.textContent = 'TISS - Guia Medica';
+    schemaSelect.appendChild(opt);
+  });
 
-            ['dragleave', 'drop'].forEach(function (evt) {
-                dropZone.addEventListener(evt, function (e) {
-                    e.preventDefault();
-                    dropZone.classList.remove('dragover');
-                });
-            });
+  // Upload zone interaction
+  uploadZone.addEventListener('click', function() { fileInput.click(); });
+  uploadZone.addEventListener('dragover', function(e) { e.preventDefault(); uploadZone.classList.add('dragover'); });
+  uploadZone.addEventListener('dragleave', function() { uploadZone.classList.remove('dragover'); });
+  uploadZone.addEventListener('drop', function(e) {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) {
+      fileInput.files = e.dataTransfer.files;
+      onFileSelected();
+    }
+  });
+  fileInput.addEventListener('change', onFileSelected);
 
-            dropZone.addEventListener('drop', function (e) {
-                var files = e.dataTransfer.files;
-                if (files.length > 0) {
-                    fileInput.files = files;
-                    showFileName(files[0].name);
-                }
-            });
+  function onFileSelected() {
+    if (fileInput.files.length) {
+      fileName.textContent = fileInput.files[0].name;
+      fileName.classList.remove('hidden');
+      submitBtn.disabled = false;
+    }
+  }
 
-            fileInput.addEventListener('change', function () {
-                if (fileInput.files.length > 0) {
-                    showFileName(fileInput.files[0].name);
-                }
-            });
+  // Submit
+  form.addEventListener('submit', function(e) {
+    e.preventDefault();
+    if (!fileInput.files.length) return;
 
-            function showFileName(name) {
-                fileNameEl.textContent = name;
-            }
+    processingCard.classList.remove('hidden');
+    errorSection.classList.add('hidden');
+    resultCard.classList.add('hidden');
+    submitBtn.disabled = true;
 
-            /* ---- Form submit ---- */
-            form.addEventListener('submit', function (e) {
-                e.preventDefault();
-                hideError();
-                resultsSection.style.display = 'none';
+    var fd = new FormData();
+    fd.append('file', fileInput.files[0]);
+    fd.append('schema', schemaSelect.value);
 
-                var file = fileInput.files[0];
-                if (!file) {
-                    showError('Selecione um arquivo PDF.');
-                    return;
-                }
+    fetch('/api/extract', { method: 'POST', body: fd })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        processingCard.classList.add('hidden');
+        submitBtn.disabled = false;
 
-                var schema = schemaSelect.value;
-                if (!schema) {
-                    showError('Selecione um schema.');
-                    return;
-                }
+        if (d.success) {
+          lastData = d.data;
+          resultSchema.textContent = d.schema || schemaSelect.value;
+          jsonViewer.textContent = '';
+          jsonViewer.appendChild(syntaxHL(d.data));
+          resultCard.classList.remove('hidden');
+        } else {
+          errorMsg.textContent = d.error || 'Erro desconhecido';
+          errorSection.classList.remove('hidden');
+        }
+      })
+      .catch(function(err) {
+        processingCard.classList.add('hidden');
+        submitBtn.disabled = false;
+        errorMsg.textContent = err.message || 'Erro de conexao';
+        errorSection.classList.remove('hidden');
+      });
+  });
 
-                var formData = new FormData();
-                formData.append('file', file);
-                formData.append('schema', schema);
-
-                submitBtn.disabled = true;
-                progressSection.style.display = 'block';
-
-                fetch('/api/extract', {
-                    method: 'POST',
-                    body: formData
-                })
-                .then(function (res) {
-                    return res.json().then(function (body) {
-                        return { ok: res.ok, status: res.status, body: body };
-                    });
-                })
-                .then(function (res) {
-                    if (!res.ok || res.body.error) {
-                        throw new Error(res.body.error || res.body.detail || 'Erro ao processar documento (HTTP ' + res.status + ')');
-                    }
-                    var extractedData = res.body.data !== undefined ? res.body.data : res.body;
-                    displayResults(schema, extractedData);
-                })
-                .catch(function (err) {
-                    showError(err.message);
-                })
-                .finally(function () {
-                    submitBtn.disabled = false;
-                    progressSection.style.display = 'none';
-                });
-            });
-
-            /* ---- Display results ---- */
-            function displayResults(schema, data) {
-                schemaBadge.textContent = 'Schema: ' + schema;
-
-                var jsonStr = JSON.stringify(data, null, 2);
-                renderJsonViewer(jsonStr);
-                rawJsonArea.value = jsonStr;
-
-                rawJsonWrapper.style.display = 'none';
-                rawToggle.textContent = 'Mostrar JSON bruto';
-
-                resultsSection.style.display = 'block';
-                resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-
-            /* ---- JSON syntax-highlighted rendering (DOM-based) ---- */
-            function renderJsonViewer(jsonStr) {
-                while (jsonViewer.firstChild) {
-                    jsonViewer.removeChild(jsonViewer.firstChild);
-                }
-
-                var regex = /("(\\u[\da-fA-F]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?|\bnull\b|[\[\]{}])/g;
-                var lastIndex = 0;
-                var match;
-
-                while ((match = regex.exec(jsonStr)) !== null) {
-                    if (match.index > lastIndex) {
-                        jsonViewer.appendChild(document.createTextNode(jsonStr.substring(lastIndex, match.index)));
-                    }
-
-                    var token = match[0];
-                    var span = document.createElement('span');
-                    var cls = 'json-number';
-
-                    if (/^"/.test(token)) {
-                        if (/:$/.test(token)) {
-                            cls = 'json-key';
-                            span.className = cls;
-                            span.textContent = token.slice(0, -1);
-                            jsonViewer.appendChild(span);
-                            jsonViewer.appendChild(document.createTextNode(':'));
-                            lastIndex = regex.lastIndex;
-                            continue;
-                        } else {
-                            cls = 'json-string';
-                        }
-                    } else if (/^(true|false)$/.test(token)) {
-                        cls = 'json-bool';
-                    } else if (token === 'null') {
-                        cls = 'json-null';
-                    } else if (/^[\[\]{}]$/.test(token)) {
-                        cls = 'json-bracket';
-                    }
-
-                    span.className = cls;
-                    span.textContent = token;
-                    jsonViewer.appendChild(span);
-                    lastIndex = regex.lastIndex;
-                }
-
-                if (lastIndex < jsonStr.length) {
-                    jsonViewer.appendChild(document.createTextNode(jsonStr.substring(lastIndex)));
-                }
-            }
-
-            /* ---- Raw JSON toggle ---- */
-            rawToggle.addEventListener('click', function () {
-                var visible = rawJsonWrapper.style.display === 'block';
-                rawJsonWrapper.style.display = visible ? 'none' : 'block';
-                rawToggle.textContent = visible ? 'Mostrar JSON bruto' : 'Ocultar JSON bruto';
-            });
-
-            /* ---- Error helpers ---- */
-            function showError(msg) {
-                errorSection.textContent = msg;
-                errorSection.style.display = 'block';
-                errorSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-
-            function hideError() {
-                errorSection.style.display = 'none';
-                errorSection.textContent = '';
-            }
-        })();
-    </script>
-</body>
-</html>
+  // Copy
+  copyBtn.addEventListener('click', function() {
+    if (lastData) {
+      navigator.clipboard.writeText(JSON.stringify(lastData, null, 2)).then(function() {
+        showToast('JSON copiado', 'success');
+      });
+    }
+  });
+})();
+</script>
+{% endblock %}
