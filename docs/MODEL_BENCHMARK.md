@@ -22,10 +22,11 @@ Avaliar modelos LLM alternativos e configurações de prompt para otimizar a ext
 | `mistral-large-3` | Mistral Large 3 | `mistral-large-3` | Mais recente e capaz da Mistral |
 | `mistral-medium-2505` | Mistral Medium | `mistral-medium-2505` | Custo/benefício intermediário |
 
-**Descartados (não testados):**
+| `claude-sonnet-4.6` | Anthropic Claude Sonnet 4.6 | `us.anthropic.claude-sonnet-4-6` (Bedrock) | Testado via Bedrock (AWS) com texto DI (Azure OCR) |
+
+**Descartados (nao testados):**
 - `gpt-5` / `gpt-5-mini`: testados na amostra — sem ganho sobre GPT-4.1, mais lentos
 - `mistral-document-ai-2505`: `chatCompletion=false` — incompatível com nosso fluxo prompt-JSON
-- Claude Sonnet 4.6 / Haiku 4.5: indisponível em subscription MSDN/DevTest (D1)
 
 ---
 
@@ -65,6 +66,7 @@ Avaliar modelos LLM alternativos e configurações de prompt para otimizar a ext
 | gpt-4-1/system-prompt+json | 85.22% | 88.24% | 52.94% | 16.2s | **31.9s** | 0 |
 | mistral-medium-2505/default | 85.22% | 88.24% | 52.94% | **14.1s** | 32.4s | 0 |
 | mistral-medium-2505/system-prompt+json | 85.07% | 88.24% | 52.94% | 16.3s | 36.9s | 0 |
+| **claude-sonnet-4.6** (Bedrock+DI) | 84.77% | 88.24% | 58.82% | 16.1s | 32.6s | 0 |
 | mistral-large-3/system-prompt+json | 84.31% | 88.24% | 52.94% | 15.0s | 30.4s | 0 |
 
 ### 5.2 Ranking por paridade
@@ -79,7 +81,8 @@ Avaliar modelos LLM alternativos e configurações de prompt para otimizar a ext
 | 6 | gpt-4-1/system-prompt+json | 85.22% | 0 |
 | 7 | mistral-medium-2505/default | 85.22% | 0 |
 | 8 | mistral-medium-2505/system-prompt+json | 85.07% | -0.15pp |
-| 9 | mistral-large-3/system-prompt+json | 84.31% | -0.91pp |
+| 9 | **claude-sonnet-4.6** (Bedrock+DI) | 84.77% | -0.45pp |
+| 10 | mistral-large-3/system-prompt+json | 84.31% | -0.91pp |
 
 ### 5.3 Ranking por latencia
 
@@ -139,17 +142,20 @@ O system prompt + JSON mode teve **efeito misto:**
 
 ### 6.5 Mistral vs GPT-4.1 — head to head
 
-| Dimensao | GPT-4.1 (melhor config) | Mistral Large 3 (melhor config) | Vencedor |
-|---|---|---|---|
-| Paridade | 85.97% (temp-0) | **86.12% (default)** | **Mistral** |
-| Latencia media | **15.6s** (temp-0) | 17.0s (default) | **GPT-4.1** |
-| Latencia p95 | 37.4s (temp-0) | 46.7s (default) | **GPT-4.1** |
-| Erros | 0 | 0 | Empate |
-| Custo/token | Referencia | Menor (Mistral pricing) | **Mistral** |
+| Dimensao | GPT-4.1 (melhor config) | Mistral Large 3 (melhor config) | Claude Sonnet 4.6 (Bedrock) | Vencedor |
+|---|---|---|---|---|
+| Paridade | 85.97% (temp-0) | **86.12% (default)** | 84.77% | **Mistral** |
+| Latencia media | **15.6s** (temp-0) | 17.0s (default) | 16.1s | **GPT-4.1** |
+| Latencia p95 | 37.4s (temp-0) | 46.7s (default) | **32.6s** | **Claude** |
+| Erros | 0 | 0 | 0 | Empate |
+| Custo/token | Referencia | Menor (Mistral pricing) | Maior (Bedrock pricing) | **Mistral** |
+| Plataforma | Azure Foundry | Azure Foundry | AWS Bedrock | — |
 
-**Mistral Large 3 vence em paridade e custo; GPT-4.1 vence em latencia e estabilidade.**
+**Mistral Large 3 vence em paridade e custo; GPT-4.1 vence em latencia media; Claude Sonnet 4.6 tem melhor p95 mas pior paridade.**
 
-Para cascata hibrida: Mistral Large 3 como primario (melhor qualidade) com GPT-4.1/temp-0 como fallback (mais rapido, robusto).
+Claude Sonnet 4.6 (84.77%) ficou abaixo de Mistral Large 3 (-1.35pp) e GPT-4.1 (-0.45pp a -1.20pp). Isso e notavel: o modelo mais caro (Bedrock pricing + cross-cloud) entrega menos qualidade neste caso de uso especifico. A hipotese e que Mistral Large 3 e GPT-4.1 sao mais eficientes em parsing de JSON estruturado a partir de texto OCR em portugues.
+
+Para cascata hibrida: Mistral Large 3 como primario (melhor qualidade) com GPT-4.1/temp-0 como fallback (mais rapido, robusto). Claude Sonnet 4.6 nao recomendado para a cascata — custo maior, paridade menor e dependencia cross-cloud (Bedrock).
 
 ---
 
