@@ -1,0 +1,415 @@
+{
+  "generated_at": "2026-04-10T16:38:14.913134+00:00",
+  "models": [
+    "gpt-4-1",
+    "gpt-5-mini",
+    "mistral-large-3",
+    "mistral-medium-2505"
+  ],
+  "configs": [
+    "default",
+    "system-prompt+json"
+  ],
+  "results": [
+    {
+      "model": "gpt-4-1",
+      "config": "default",
+      "label": "gpt-4-1/default",
+      "docs": 5,
+      "errors": 0,
+      "parity_mean": 0.8235,
+      "parity_median": 0.8824,
+      "parity_min": 0.5294,
+      "latency_mean": 23.14,
+      "latency_median": 20.58,
+      "latency_p95": 36.51,
+      "per_doc": [
+        {
+          "file": "1254.pdf",
+          "parity": 0.8235294117647058,
+          "llm_sec": 36.51,
+          "matches": 14,
+          "total": 17
+        },
+        {
+          "file": "2714236719022026-134455.pdf",
+          "parity": 0.5294117647058824,
+          "llm_sec": 18.51,
+          "matches": 9,
+          "total": 17
+        },
+        {
+          "file": "2714262919022026-133749.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 20.58,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714297519022026-133817.pdf",
+          "parity": 0.8823529411764706,
+          "llm_sec": 13.07,
+          "matches": 15,
+          "total": 17
+        },
+        {
+          "file": "2714447619022026-133651.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 27.03,
+          "matches": 16,
+          "total": 17
+        }
+      ]
+    },
+    {
+      "model": "gpt-4-1",
+      "config": "system-prompt+json",
+      "label": "gpt-4-1/system-prompt+json",
+      "docs": 5,
+      "errors": 0,
+      "parity_mean": 0.8353,
+      "parity_median": 0.9412,
+      "parity_min": 0.5294,
+      "latency_mean": 17.29,
+      "latency_median": 14.95,
+      "latency_p95": 33.19,
+      "per_doc": [
+        {
+          "file": "1254.pdf",
+          "parity": 0.8235294117647058,
+          "llm_sec": 6.56,
+          "matches": 14,
+          "total": 17
+        },
+        {
+          "file": "2714236719022026-134455.pdf",
+          "parity": 0.5294117647058824,
+          "llm_sec": 14.95,
+          "matches": 9,
+          "total": 17
+        },
+        {
+          "file": "2714262919022026-133749.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 21.3,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714297519022026-133817.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 33.19,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714447619022026-133651.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 10.44,
+          "matches": 16,
+          "total": 17
+        }
+      ]
+    },
+    {
+      "model": "gpt-5-mini",
+      "config": "default",
+      "label": "gpt-5-mini/default",
+      "docs": 5,
+      "errors": 0,
+      "parity_mean": 0.8235,
+      "parity_median": 0.8824,
+      "parity_min": 0.5294,
+      "latency_mean": 24.1,
+      "latency_median": 24.39,
+      "latency_p95": 37.23,
+      "per_doc": [
+        {
+          "file": "1254.pdf",
+          "parity": 0.8235294117647058,
+          "llm_sec": 24.39,
+          "matches": 14,
+          "total": 17
+        },
+        {
+          "file": "2714236719022026-134455.pdf",
+          "parity": 0.5294117647058824,
+          "llm_sec": 37.23,
+          "matches": 9,
+          "total": 17
+        },
+        {
+          "file": "2714262919022026-133749.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 19.77,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714297519022026-133817.pdf",
+          "parity": 0.8823529411764706,
+          "llm_sec": 13.78,
+          "matches": 15,
+          "total": 17
+        },
+        {
+          "file": "2714447619022026-133651.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 25.33,
+          "matches": 16,
+          "total": 17
+        }
+      ]
+    },
+    {
+      "model": "gpt-5-mini",
+      "config": "system-prompt+json",
+      "label": "gpt-5-mini/system-prompt+json",
+      "docs": 5,
+      "errors": 0,
+      "parity_mean": 0.8353,
+      "parity_median": 0.9412,
+      "parity_min": 0.5294,
+      "latency_mean": 23.08,
+      "latency_median": 20.99,
+      "latency_p95": 34.31,
+      "per_doc": [
+        {
+          "file": "1254.pdf",
+          "parity": 0.8235294117647058,
+          "llm_sec": 34.31,
+          "matches": 14,
+          "total": 17
+        },
+        {
+          "file": "2714236719022026-134455.pdf",
+          "parity": 0.5294117647058824,
+          "llm_sec": 14.28,
+          "matches": 9,
+          "total": 17
+        },
+        {
+          "file": "2714262919022026-133749.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 20.99,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714297519022026-133817.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 33.88,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714447619022026-133651.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 11.95,
+          "matches": 16,
+          "total": 17
+        }
+      ]
+    },
+    {
+      "model": "mistral-large-3",
+      "config": "default",
+      "label": "mistral-large-3/default",
+      "docs": 5,
+      "errors": 0,
+      "parity_mean": 0.8471,
+      "parity_median": 0.9412,
+      "parity_min": 0.5882,
+      "latency_mean": 17.29,
+      "latency_median": 14.95,
+      "latency_p95": 23.7,
+      "per_doc": [
+        {
+          "file": "1254.pdf",
+          "parity": 0.8235294117647058,
+          "llm_sec": 13.92,
+          "matches": 14,
+          "total": 17
+        },
+        {
+          "file": "2714236719022026-134455.pdf",
+          "parity": 0.5882352941176471,
+          "llm_sec": 14.95,
+          "matches": 10,
+          "total": 17
+        },
+        {
+          "file": "2714262919022026-133749.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 22.79,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714297519022026-133817.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 11.08,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714447619022026-133651.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 23.7,
+          "matches": 16,
+          "total": 17
+        }
+      ]
+    },
+    {
+      "model": "mistral-large-3",
+      "config": "system-prompt+json",
+      "label": "mistral-large-3/system-prompt+json",
+      "docs": 5,
+      "errors": 0,
+      "parity_mean": 0.8353,
+      "parity_median": 0.9412,
+      "parity_min": 0.5294,
+      "latency_mean": 22.46,
+      "latency_median": 21.25,
+      "latency_p95": 44.01,
+      "per_doc": [
+        {
+          "file": "1254.pdf",
+          "parity": 0.8235294117647058,
+          "llm_sec": 5.68,
+          "matches": 14,
+          "total": 17
+        },
+        {
+          "file": "2714236719022026-134455.pdf",
+          "parity": 0.5294117647058824,
+          "llm_sec": 44.01,
+          "matches": 9,
+          "total": 17
+        },
+        {
+          "file": "2714262919022026-133749.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 21.25,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714297519022026-133817.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 30.3,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714447619022026-133651.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 11.08,
+          "matches": 16,
+          "total": 17
+        }
+      ]
+    },
+    {
+      "model": "mistral-medium-2505",
+      "config": "default",
+      "label": "mistral-medium-2505/default",
+      "docs": 5,
+      "errors": 0,
+      "parity_mean": 0.8235,
+      "parity_median": 0.8824,
+      "parity_min": 0.5294,
+      "latency_mean": 23.39,
+      "latency_median": 22.43,
+      "latency_p95": 40.67,
+      "per_doc": [
+        {
+          "file": "1254.pdf",
+          "parity": 0.8235294117647058,
+          "llm_sec": 13.67,
+          "matches": 14,
+          "total": 17
+        },
+        {
+          "file": "2714236719022026-134455.pdf",
+          "parity": 0.5294117647058824,
+          "llm_sec": 40.67,
+          "matches": 9,
+          "total": 17
+        },
+        {
+          "file": "2714262919022026-133749.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 22.43,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714297519022026-133817.pdf",
+          "parity": 0.8823529411764706,
+          "llm_sec": 12.88,
+          "matches": 15,
+          "total": 17
+        },
+        {
+          "file": "2714447619022026-133651.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 27.29,
+          "matches": 16,
+          "total": 17
+        }
+      ]
+    },
+    {
+      "model": "mistral-medium-2505",
+      "config": "system-prompt+json",
+      "label": "mistral-medium-2505/system-prompt+json",
+      "docs": 5,
+      "errors": 0,
+      "parity_mean": 0.8353,
+      "parity_median": 0.9412,
+      "parity_min": 0.5294,
+      "latency_mean": 26.68,
+      "latency_median": 26.26,
+      "latency_p95": 43.83,
+      "per_doc": [
+        {
+          "file": "1254.pdf",
+          "parity": 0.8235294117647058,
+          "llm_sec": 12.05,
+          "matches": 14,
+          "total": 17
+        },
+        {
+          "file": "2714236719022026-134455.pdf",
+          "parity": 0.5294117647058824,
+          "llm_sec": 43.83,
+          "matches": 9,
+          "total": 17
+        },
+        {
+          "file": "2714262919022026-133749.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 22.08,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714297519022026-133817.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 29.17,
+          "matches": 16,
+          "total": 17
+        },
+        {
+          "file": "2714447619022026-133651.pdf",
+          "parity": 0.9411764705882353,
+          "llm_sec": 26.26,
+          "matches": 16,
+          "total": 17
+        }
+      ]
+    }
+  ]
+}

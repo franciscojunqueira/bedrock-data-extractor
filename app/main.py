@@ -36,14 +36,17 @@ templates = Jinja2Templates(directory="app/templates")
 def _build_medical_context(entities: dict) -> str:
     """Monta o bloco de contexto médico anexado ao prompt do LLM.
 
-    Lógica portada literalmente de main.py pré-Fase 2 para preservar 100% do
-    comportamento atual (mesmos prints, mesmos limites, mesma ordenação).
+    Suporta entidades de Comprehend Medical (AWS) e Text Analytics for Health
+    (Azure). Detecta o provider pela presença de categorias exclusivas do TA4H
+    (``anatomy``, ``time_expressions``).
     """
     if not entities:
         return ""
 
     total_entities = sum(len(v) for v in entities.values())
-    print(f"🏥 Comprehend Medical detectou {total_entities} entidades médicas:")
+    is_ta4h = bool(entities.get("anatomy") or entities.get("time_expressions"))
+    provider_name = "Text Analytics for Health" if is_ta4h else "Comprehend Medical"
+    print(f"🏥 {provider_name} detectou {total_entities} entidades médicas:")
 
     for category, items in entities.items():
         if items:
@@ -51,17 +54,23 @@ def _build_medical_context(entities: dict) -> str:
 
     medical_context = "\n\n=== ENTIDADES MÉDICAS DETECTADAS ==="
     if entities.get("medications"):
-        unique_meds = list(set(entities["medications"]))[:10]
+        unique_meds = list(set(entities["medications"]))[:20]
         medical_context += f"\nMedicamentos: {', '.join(unique_meds)}"
     if entities.get("diagnoses"):
-        unique_diag = list(set(entities["diagnoses"]))[:10]
+        unique_diag = list(set(entities["diagnoses"]))[:20]
         medical_context += f"\nDiagnósticos: {', '.join(unique_diag)}"
     if entities.get("procedures"):
-        unique_proc = list(set(entities["procedures"]))[:10]
+        unique_proc = list(set(entities["procedures"]))[:20]
         medical_context += f"\nProcedimentos: {', '.join(unique_proc)}"
     if entities.get("test_results"):
-        unique_tests = list(set(entities["test_results"]))[:5]
+        unique_tests = list(set(entities["test_results"]))[:20]
         medical_context += f"\nExames: {', '.join(unique_tests)}"
+    if entities.get("anatomy"):
+        unique_anat = list(set(entities["anatomy"]))[:20]
+        medical_context += f"\nEstruturas anatômicas: {', '.join(unique_anat)}"
+    if entities.get("time_expressions"):
+        unique_time = list(set(entities["time_expressions"]))[:10]
+        medical_context += f"\nExpressões temporais: {', '.join(unique_time)}"
     return medical_context
 
 

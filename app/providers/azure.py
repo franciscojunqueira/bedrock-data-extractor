@@ -316,24 +316,36 @@ class AzureProvider(ExtractorProvider):
                             f"(tentativa {attempt + 1}/{max_retries_per_model})..."
                         )
 
+                        messages: list[dict[str, str]] = []
+                        system_prompt = os.getenv("FOUNDRY_SYSTEM_PROMPT", "").strip()
+                        if system_prompt:
+                            messages.append({"role": "system", "content": system_prompt})
+                        messages.append({"role": "user", "content": prompt})
+
                         kwargs: dict[str, Any] = {
                             "model": model_id,
-                            "messages": [
-                                {
-                                    "role": "user",
-                                    "content": prompt,
-                                }
-                            ],
+                            "messages": messages,
                         }
-                        # Quirks por família de modelo (descoberta do benchmark
-                        # Fase 1.5).
-                        if model_id.lower().startswith("gpt-5"):
+
+                        # JSON mode: garante saída JSON válida (sem fences markdown)
+                        if os.getenv("FOUNDRY_JSON_MODE", "").lower() == "true":
+                            kwargs["response_format"] = {"type": "json_object"}
+
+                        # Quirks por família de modelo
+                        model_lower = model_id.lower()
+                        if model_lower.startswith("gpt-5"):
                             kwargs["max_completion_tokens"] = 4096
-                            # GPT-5 rejeita temperature custom em alguns endpoints;
-                            # aceita apenas o default (1.0). Omitimos.
+                            # GPT-5 rejeita temperature custom em alguns endpoints
+                        elif model_lower.startswith("mistral"):
+                            kwargs["max_tokens"] = 4096
+                            kwargs["temperature"] = float(
+                                os.getenv("FOUNDRY_TEMPERATURE", "0.1")
+                            )
                         else:
                             kwargs["max_tokens"] = 4096
-                            kwargs["temperature"] = 0.1
+                            kwargs["temperature"] = float(
+                                os.getenv("FOUNDRY_TEMPERATURE", "0.1")
+                            )
 
                         # Span filho por tentativa de invocação do LLM.
                         with tracer.start_as_current_span(
