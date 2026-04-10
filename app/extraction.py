@@ -1,8 +1,9 @@
-"""Prompt template e parser JSON compartilhados entre providers.
+"""Prompt templates, JSON schema defaults e parser de respostas LLM.
 
-Este módulo não tem dependência de cloud (nem AWS nem Azure). Contém o
-prompt de extração de documentos médicos e o parser que lida com respostas
-LLM que podem vir envolvidas em fences markdown.
+Este modulo nao tem dependencia de cloud. Contem:
+- O seed do schema TISS medico (prompt + JSON schema)
+- O builder de prompt dinamico a partir de ExtractionSchema
+- O parser que lida com respostas LLM em markdown ou JSON puro
 """
 
 from __future__ import annotations
@@ -10,112 +11,113 @@ from __future__ import annotations
 import json
 
 
-EXTRACTION_PROMPT_TEMPLATE = """Você é um especialista em leitura, interpretação e extração de informações de documentos médicos brasileiros, como guias TISS, laudos, solicitações e relatórios clínicos.
+# ============================================================================
+# TISS Default — seed para Redis (schema "tiss-medico")
+# ============================================================================
 
-Sua tarefa é extrair dados estruturados do documento fornecido e retornar exclusivamente um JSON no formato solicitado.
+TISS_DEFAULT_SCHEMA: dict = {
+    "protocolo": {
+        "numeroGuia": "",
+        "dataAtendimento": "",
+        "especialidade": ""
+    },
+    "beneficiario": {
+        "cpf": "",
+        "nomeCompleto": "",
+        "dataNascimento": "",
+        "sexo": "",
+        "emails": [],
+        "telefones": []
+    },
+    "profissionalAtendente": {
+        "conselho": "",
+        "estadoConselho": "",
+        "numeroRegistro": "",
+        "nomeCompleto": "",
+        "emails": [],
+        "telefones": []
+    },
+    "procedimentosSolicitados": [
+        {
+            "tuss": "",
+            "nome": "",
+            "quantidade": 1
+        }
+    ],
+    "materiaisSolicitados": [
+        {
+            "registroAnvisa": "",
+            "nome": "",
+            "quantidade": 1
+        }
+    ]
+}
 
-Abaixo está o texto do documento que deve ser analisado:
+TISS_DEFAULT_PROMPT: str = """Voce e um especialista em leitura, interpretacao e extracao de informacoes de documentos medicos brasileiros, como guias TISS, laudos, solicitacoes e relatorios clinicos.
+
+Sua tarefa e extrair dados estruturados do documento fornecido e retornar exclusivamente um JSON no formato solicitado.
+
+Abaixo esta o texto do documento que deve ser analisado:
 
 === DOCUMENTO ===
 {DOCUMENT_TEXT}
 ================
 
-1. Extraia as seguintes informações:
-
-1.1. Informações do Protocolo
-- Número da Guia
-- Data do Atendimento
-- Especialidade Médica
-
-1.2. Informações do Beneficiário
-- CPF
-- Nome Completo
-- Data de Nascimento
-- Sexo
-- Email(s) → sempre retornar como array de strings
-- Telefones/Contatos → sempre retornar como array de strings
-
-1.3. Informações do Profissional Atendente
-- Conselho (CRM, CRO, etc.)
-- Estado do Conselho (UF)
-- Número de Registro
-- Nome Completo
-- Email(s) → array
-- Telefones → array
-
-1.4. Procedimentos Solicitados
-Cada item deve conter:
-- código TUSS
-- nome
-- quantidade (se ausente, assumir 1)
-
-1.5. Materiais Solicitados
-Cada item deve conter:
-- número de registro ANVISA
-- nome
-- quantidade (se ausente, assumir 1)
-
-2. Regras obrigatórias para consistência
-
-- Se um campo não existir → retornar "" (string vazia).
-- Se uma lista não existir → retornar [] (array vazio).
-- Datas sempre no formato → YYYY-MM-DD.
-- CPF deve ser retornado apenas com números (ex.: "12345678901").
-- Não invente informações que não estejam presentes no documento.
-- Se houver múltiplas ocorrências do mesmo tipo de dado (por exemplo, vários telefones), retorne todas.
-
-3. Formato de saída obrigatório
+Extraia as informacoes conforme o schema JSON abaixo. Para cada campo:
+- Se um campo nao existir no documento, retorne "" (string vazia).
+- Se uma lista nao existir, retorne [] (array vazio).
+- Datas sempre no formato YYYY-MM-DD.
+- CPF deve ser retornado apenas com numeros (ex.: "12345678901").
+- Nao invente informacoes que nao estejam presentes no documento.
+- Se houver multiplas ocorrencias do mesmo tipo de dado, retorne todas.
 
 Retorne apenas o JSON no formato abaixo:
 
 ```json
-{
-  "protocolo": {
-    "numeroGuia": "",
-    "dataAtendimento": "",
-    "especialidade": ""
-  },
-  "beneficiario": {
-    "cpf": "",
-    "nomeCompleto": "",
-    "dataNascimento": "",
-    "sexo": "",
-    "emails": [],
-    "telefones": []
-  },
-  "profissionalAtendente": {
-    "conselho": "",
-    "estadoConselho": "",
-    "numeroRegistro": "",
-    "nomeCompleto": "",
-    "emails": [],
-    "telefones": []
-  },
-  "procedimentosSolicitados": [
-    {
-      "tuss": "",
-      "nome": "",
-      "quantidade": 1
-    }
-  ],
-  "materiaisSolicitados": [
-    {
-      "registroAnvisa": "",
-      "nome": "",
-      "quantidade": 1
-    }
-  ]
-}
+{JSON_SCHEMA}
 ```
 
-Não escreva nenhuma explicação adicional. Retorne apenas o JSON."""
+Nao escreva nenhuma explicacao adicional. Retorne apenas o JSON."""
 
+
+# ============================================================================
+# Builder de prompt dinamico
+# ============================================================================
+
+def build_prompt(prompt_template: str, document_text: str, json_schema: dict) -> str:
+    """Monta o prompt final substituindo placeholders.
+
+    Args:
+        prompt_template: Template com ``{DOCUMENT_TEXT}`` e ``{JSON_SCHEMA}``
+        document_text: Texto OCR + contexto medico
+        json_schema: Estrutura JSON esperada na saida
+
+    Returns:
+        Prompt completo pronto para enviar ao LLM.
+    """
+    schema_str = json.dumps(json_schema, indent=2, ensure_ascii=False)
+    return (
+        prompt_template
+        .replace("{DOCUMENT_TEXT}", document_text)
+        .replace("{JSON_SCHEMA}", schema_str)
+    )
+
+
+# ============================================================================
+# Backward compat — prompt hardcoded para uso direto (scripts de regressao)
+# ============================================================================
+
+EXTRACTION_PROMPT_TEMPLATE: str = TISS_DEFAULT_PROMPT
+
+
+# ============================================================================
+# Parser de respostas LLM
+# ============================================================================
 
 def extract_json(text: str) -> dict:
     """Extrai JSON do texto da resposta LLM.
 
-    Lida com respostas que vêm envolvidas em fences markdown
-    (``\\`\\`\\`json ... \\`\\`\\```) ou JSON puro (ex.: quando JSON mode ativo).
+    Lida com respostas envolvidas em fences markdown ou JSON puro.
     """
     if "```json" in text:
         json_start = text.find("```json") + 7

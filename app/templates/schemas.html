@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerenciamento de Schemas</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-text h1 {
+            color: #333;
+            margin-bottom: 6px;
+            font-size: 24px;
+        }
+
+        .header-text p {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        a.back-link {
+            color: #667eea;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            padding: 8px 16px;
+            border: 1px solid #667eea;
+            border-radius: 5px;
+            transition: all 0.3s;
+        }
+
+        a.back-link:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .card h2 {
+            color: #333;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        button {
+            background: #667eea;
+            color: white;
+            padding: 10px 22px;
+            border: none;
+            border-radius: 5px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #5568d3;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        button.btn-sm {
+            padding: 6px 14px;
+            font-size: 13px;
+        }
+
+        button.btn-danger {
+            background: #e74c3c;
+        }
+
+        button.btn-danger:hover {
+            background: #c0392b;
+        }
+
+        button.btn-danger:disabled {
+            background: #ccc;
+        }
+
+        button.btn-secondary {
+            background: #95a5a6;
+        }
+
+        button.btn-secondary:hover {
+            background: #7f8c8d;
+        }
+
+        /* Schema list */
+        .schema-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 16px;
+        }
+
+        .schema-card {
+            background: #f9f9fb;
+            border: 1px solid #e8e8ee;
+            border-radius: 8px;
+            padding: 20px;
+            transition: box-shadow 0.2s;
+        }
+
+        .schema-card:hover {
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+        }
+
+        .schema-card h3 {
+            color: #333;
+            font-size: 16px;
+            margin-bottom: 4px;
+        }
+
+        .schema-card .schema-name {
+            color: #667eea;
+            font-size: 12px;
+            font-family: 'Courier New', monospace;
+            margin-bottom: 8px;
+        }
+
+        .schema-card .schema-desc {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 12px;
+            line-height: 1.4;
+        }
+
+        .schema-card .schema-meta {
+            color: #999;
+            font-size: 12px;
+            margin-bottom: 14px;
+        }
+
+        .schema-card .schema-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .tooltip-wrapper {
+            position: relative;
+            display: inline-block;
+        }
+
+        .tooltip-wrapper .tooltip-text {
+            visibility: hidden;
+            background: #333;
+            color: white;
+            text-align: center;
+            border-radius: 4px;
+            padding: 6px 10px;
+            font-size: 12px;
+            position: absolute;
+            bottom: 120%;
+            left: 50%;
+            transform: translateX(-50%);
+            white-space: nowrap;
+            z-index: 10;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .tooltip-wrapper .tooltip-text::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: #333 transparent transparent transparent;
+        }
+
+        .tooltip-wrapper:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        /* Form section */
+        .form-section {
+            display: none;
+        }
+
+        .form-section.visible {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .form-group input[type="text"],
+        .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            background: #f9f9f9;
+            transition: border-color 0.2s;
+        }
+
+        .form-group input[type="text"]:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .form-group input[type="text"]:read-only {
+            background: #eee;
+            color: #888;
+        }
+
+        .form-group textarea {
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            resize: vertical;
+        }
+
+        .form-group .helper-text {
+            color: #888;
+            font-size: 12px;
+            margin-top: 4px;
+        }
+
+        .form-group .field-error {
+            color: #e74c3c;
+            font-size: 12px;
+            margin-top: 4px;
+            display: none;
+        }
+
+        .form-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 24px;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #999;
+        }
+
+        .empty-state p {
+            font-size: 15px;
+            margin-bottom: 16px;
+        }
+
+        /* Toast notifications */
+        .toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            padding: 14px 22px;
+            border-radius: 6px;
+            color: white;
+            font-size: 14px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            animation: toastIn 0.3s ease, toastOut 0.3s ease 2.7s forwards;
+            max-width: 400px;
+        }
+
+        .toast.success {
+            background: #27ae60;
+        }
+
+        .toast.error {
+            background: #e74c3c;
+        }
+
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateX(40px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        @keyframes toastOut {
+            from { opacity: 1; transform: translateX(0); }
+            to { opacity: 0; transform: translateX(40px); }
+        }
+
+        /* Loading spinner */
+        .loading-spinner {
+            display: none;
+            text-align: center;
+            padding: 30px;
+            color: #667eea;
+            font-size: 15px;
+        }
+
+        @media (max-width: 600px) {
+            .header {
+                flex-direction: column;
+                gap: 16px;
+                text-align: center;
+            }
+
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+
+            .schema-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-text">
+                <h1>Gerenciamento de Schemas</h1>
+                <p>Crie e edite schemas de extração para diferentes tipos de documentos</p>
+            </div>
+            <div class="header-actions">
+                <a href="/" class="back-link">Extrair Documentos</a>
+            </div>
+        </div>
+
+        <!-- Schema List -->
+        <div class="card">
+            <h2>
+                Schemas Cadastrados
+                <button onclick="openCreateForm()">+ Novo Schema</button>
+            </h2>
+            <div class="loading-spinner" id="loadingSpinner">Carregando schemas...</div>
+            <div class="schema-grid" id="schemaGrid"></div>
+            <div class="empty-state" id="emptyState" style="display:none;">
+                <p>Nenhum schema cadastrado ainda.</p>
+                <button onclick="openCreateForm()">Criar Primeiro Schema</button>
+            </div>
+        </div>
+
+        <!-- Create/Edit Form -->
+        <div class="card form-section" id="formSection">
+            <h2 id="formTitle">Novo Schema</h2>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="fieldName">Identificador (slug)</label>
+                    <input type="text" id="fieldName" placeholder="ex: tiss-medico" />
+                    <div class="helper-text">Somente letras minúsculas, números e hífens</div>
+                    <div class="field-error" id="errorName"></div>
+                </div>
+                <div class="form-group">
+                    <label for="fieldDisplayName">Nome de Exibição</label>
+                    <input type="text" id="fieldDisplayName" placeholder="ex: TISS - Guia Médica" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="fieldDescription">Descrição</label>
+                <input type="text" id="fieldDescription" placeholder="Descrição do schema de extração" />
+            </div>
+
+            <div class="form-group">
+                <label for="fieldPromptTemplate">Prompt Template</label>
+                <textarea id="fieldPromptTemplate" rows="15" placeholder="Digite o prompt template aqui..."></textarea>
+                <div class="helper-text">Use {DOCUMENT_TEXT} para o texto do PDF e {JSON_SCHEMA} para o schema de saída</div>
+                <div class="field-error" id="errorPrompt"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="fieldJsonSchema">JSON Schema</label>
+                <textarea id="fieldJsonSchema" rows="15" placeholder='{"campo": "", "outrocampo": ""}'></textarea>
+                <div class="helper-text">JSON com a estrutura esperada na resposta (campos vazios como exemplo)</div>
+                <div class="field-error" id="errorJsonSchema"></div>
+            </div>
+
+            <div class="form-actions">
+                <button onclick="saveSchema()" id="btnSave">Salvar</button>
+                <button class="btn-secondary" onclick="closeForm()">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        var editMode = false;
+        var editingName = null;
+
+        // ---- Toast Notifications ----
+        function showToast(message, type) {
+            var container = document.getElementById('toastContainer');
+            var toast = document.createElement('div');
+            toast.className = 'toast ' + (type || 'success');
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(function() {
+                if (toast.parentNode) toast.parentNode.removeChild(toast);
+            }, 3000);
+        }
+
+        // ---- Escape HTML safely ----
+        function escapeHtml(str) {
+            var div = document.createElement('div');
+            div.textContent = str || '';
+            return div.innerHTML;
+        }
+
+        // ---- Build schema card using safe DOM methods ----
+        function buildSchemaCard(schema) {
+            var isSeed = schema.name === 'tiss-medico';
+            var createdAt = schema.created_at
+                ? new Date(schema.created_at).toLocaleString('pt-BR')
+                : '';
+
+            var card = document.createElement('div');
+            card.className = 'schema-card';
+
+            var h3 = document.createElement('h3');
+            h3.textContent = schema.display_name || schema.name;
+            card.appendChild(h3);
+
+            var nameDiv = document.createElement('div');
+            nameDiv.className = 'schema-name';
+            nameDiv.textContent = schema.name;
+            card.appendChild(nameDiv);
+
+            var descDiv = document.createElement('div');
+            descDiv.className = 'schema-desc';
+            descDiv.textContent = schema.description || '';
+            card.appendChild(descDiv);
+
+            if (createdAt) {
+                var metaDiv = document.createElement('div');
+                metaDiv.className = 'schema-meta';
+                metaDiv.textContent = 'Criado em: ' + createdAt;
+                card.appendChild(metaDiv);
+            }
+
+            var actionsDiv = document.createElement('div');
+            actionsDiv.className = 'schema-actions';
+
+            var editBtn = document.createElement('button');
+            editBtn.className = 'btn-sm';
+            editBtn.textContent = 'Editar';
+            editBtn.addEventListener('click', function() {
+                openEditForm(schema.name);
+            });
+            actionsDiv.appendChild(editBtn);
+
+            if (isSeed) {
+                var wrapper = document.createElement('span');
+                wrapper.className = 'tooltip-wrapper';
+                var delBtn = document.createElement('button');
+                delBtn.className = 'btn-sm btn-danger';
+                delBtn.disabled = true;
+                delBtn.textContent = 'Excluir';
+                var tooltipSpan = document.createElement('span');
+                tooltipSpan.className = 'tooltip-text';
+                tooltipSpan.textContent = 'Schema seed do sistema, não pode ser excluído';
+                wrapper.appendChild(delBtn);
+                wrapper.appendChild(tooltipSpan);
+                actionsDiv.appendChild(wrapper);
+            } else {
+                var delBtn = document.createElement('button');
+                delBtn.className = 'btn-sm btn-danger';
+                delBtn.textContent = 'Excluir';
+                delBtn.addEventListener('click', function() {
+                    deleteSchema(schema.name);
+                });
+                actionsDiv.appendChild(delBtn);
+            }
+
+            card.appendChild(actionsDiv);
+            return card;
+        }
+
+        // ---- Load Schemas ----
+        async function loadSchemas() {
+            var grid = document.getElementById('schemaGrid');
+            var spinner = document.getElementById('loadingSpinner');
+            var empty = document.getElementById('emptyState');
+
+            grid.replaceChildren();
+            spinner.style.display = 'block';
+            empty.style.display = 'none';
+
+            try {
+                var res = await fetch('/api/schemas');
+                if (!res.ok) throw new Error('Erro ao carregar schemas');
+                var data = await res.json();
+                var schemas = data.schemas || data;
+
+                spinner.style.display = 'none';
+
+                if (!Array.isArray(schemas) || schemas.length === 0) {
+                    empty.style.display = 'block';
+                    return;
+                }
+
+                schemas.forEach(function(schema) {
+                    grid.appendChild(buildSchemaCard(schema));
+                });
+            } catch (err) {
+                spinner.style.display = 'none';
+                showToast(err.message, 'error');
+            }
+        }
+
+        // ---- Create Form ----
+        function openCreateForm() {
+            editMode = false;
+            editingName = null;
+            document.getElementById('formTitle').textContent = 'Novo Schema';
+            document.getElementById('fieldName').value = '';
+            document.getElementById('fieldName').readOnly = false;
+            document.getElementById('fieldDisplayName').value = '';
+            document.getElementById('fieldDescription').value = '';
+            document.getElementById('fieldPromptTemplate').value = '';
+            document.getElementById('fieldJsonSchema').value = '';
+            clearErrors();
+            showForm();
+        }
+
+        // ---- Edit Form ----
+        async function openEditForm(name) {
+            try {
+                var res = await fetch('/api/schemas/' + encodeURIComponent(name));
+                if (!res.ok) throw new Error('Erro ao carregar schema');
+                var schema = await res.json();
+
+                editMode = true;
+                editingName = name;
+                document.getElementById('formTitle').textContent = 'Editar Schema';
+                document.getElementById('fieldName').value = schema.name;
+                document.getElementById('fieldName').readOnly = true;
+                document.getElementById('fieldDisplayName').value = schema.display_name || '';
+                document.getElementById('fieldDescription').value = schema.description || '';
+                document.getElementById('fieldPromptTemplate').value = schema.prompt_template || '';
+                document.getElementById('fieldJsonSchema').value =
+                    typeof schema.json_schema === 'string'
+                        ? schema.json_schema
+                        : JSON.stringify(schema.json_schema, null, 2);
+                clearErrors();
+                showForm();
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        // ---- Save Schema ----
+        async function saveSchema() {
+            clearErrors();
+
+            var name = document.getElementById('fieldName').value.trim();
+            var displayName = document.getElementById('fieldDisplayName').value.trim();
+            var description = document.getElementById('fieldDescription').value.trim();
+            var promptTemplate = document.getElementById('fieldPromptTemplate').value;
+            var jsonSchemaRaw = document.getElementById('fieldJsonSchema').value.trim();
+
+            // Validate name
+            var valid = true;
+            if (!name) {
+                showFieldError('errorName', 'Identificador é obrigatório');
+                valid = false;
+            } else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) {
+                showFieldError('errorName', 'Use somente letras minúsculas, números e hífens (ex: meu-schema)');
+                valid = false;
+            }
+
+            // Validate prompt_template
+            if (!promptTemplate.includes('{DOCUMENT_TEXT}') || !promptTemplate.includes('{JSON_SCHEMA}')) {
+                showFieldError('errorPrompt', 'O prompt deve conter {DOCUMENT_TEXT} e {JSON_SCHEMA}');
+                valid = false;
+            }
+
+            // Validate json_schema
+            var jsonSchema;
+            if (!jsonSchemaRaw) {
+                showFieldError('errorJsonSchema', 'JSON Schema é obrigatório');
+                valid = false;
+            } else {
+                try {
+                    jsonSchema = JSON.parse(jsonSchemaRaw);
+                } catch (e) {
+                    showFieldError('errorJsonSchema', 'JSON inválido: ' + e.message);
+                    valid = false;
+                }
+            }
+
+            if (!valid) return;
+
+            var payload = {
+                name: name,
+                display_name: displayName,
+                description: description,
+                prompt_template: promptTemplate,
+                json_schema: jsonSchema
+            };
+
+            try {
+                var url, method;
+                if (editMode) {
+                    url = '/api/schemas/' + encodeURIComponent(editingName);
+                    method = 'PUT';
+                } else {
+                    url = '/api/schemas';
+                    method = 'POST';
+                }
+
+                var res = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!res.ok) {
+                    var errData = await res.json().catch(function() { return {}; });
+                    throw new Error(errData.error || errData.detail || 'Erro ao salvar schema');
+                }
+
+                showToast(editMode ? 'Schema atualizado com sucesso' : 'Schema criado com sucesso', 'success');
+                closeForm();
+                loadSchemas();
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        // ---- Delete Schema ----
+        async function deleteSchema(name) {
+            if (!confirm('Tem certeza que deseja excluir o schema "' + name + '"? Esta ação não pode ser desfeita.')) {
+                return;
+            }
+
+            try {
+                var res = await fetch('/api/schemas/' + encodeURIComponent(name), {
+                    method: 'DELETE'
+                });
+
+                if (!res.ok) {
+                    var errData = await res.json().catch(function() { return {}; });
+                    throw new Error(errData.error || errData.detail || 'Erro ao excluir schema');
+                }
+
+                showToast('Schema excluído com sucesso', 'success');
+                loadSchemas();
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        // ---- JSON validation on blur ----
+        document.getElementById('fieldJsonSchema').addEventListener('blur', function() {
+            var raw = this.value.trim();
+            var errEl = document.getElementById('errorJsonSchema');
+            errEl.style.display = 'none';
+            if (!raw) return;
+            try {
+                JSON.parse(raw);
+            } catch (e) {
+                errEl.textContent = 'JSON inválido: ' + e.message;
+                errEl.style.display = 'block';
+            }
+        });
+
+        // ---- Helpers ----
+        function showForm() {
+            var section = document.getElementById('formSection');
+            section.classList.add('visible');
+            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function closeForm() {
+            document.getElementById('formSection').classList.remove('visible');
+        }
+
+        function clearErrors() {
+            var errors = document.querySelectorAll('.field-error');
+            errors.forEach(function(el) { el.style.display = 'none'; });
+        }
+
+        function showFieldError(id, message) {
+            var el = document.getElementById(id);
+            el.textContent = message;
+            el.style.display = 'block';
+        }
+
+        // ---- Init ----
+        loadSchemas();
+    </script>
+</body>
+</html>

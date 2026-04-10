@@ -133,9 +133,9 @@ class AzureProvider(ExtractorProvider):
         from openai import AzureOpenAI
 
         from app.azure.auth import get_openai_auth
-        from app.extraction import EXTRACTION_PROMPT_TEMPLATE, extract_json
+        from app.extraction import build_prompt, extract_json
 
-        self._prompt_template = EXTRACTION_PROMPT_TEMPLATE
+        self._build_prompt = build_prompt
         self._extract_json = extract_json
 
         endpoint = _get_foundry_endpoint()
@@ -312,23 +312,22 @@ class AzureProvider(ExtractorProvider):
         finally:
             span_cm.__exit__(None, None, None)
 
-    def extract_structured_data(self, text: str) -> dict:
+    def extract_structured_data(self, text: str, schema_name: str = "tiss-medico") -> dict:
         """Extrai JSON estruturado via cascata OpenAI no endpoint Foundry.
 
-        Porta de ``app.bedrock_client.call_bedrock_llm`` com:
-            - Loop de cascata sobre ``FOUNDRY_MODELS``
-            - Até 3 tentativas por modelo com exponential backoff em rate
-              limits (``RateLimitError`` / HTTP 429)
-            - Quirks do GPT-5: usa ``max_completion_tokens`` em vez de
-              ``max_tokens`` e omite ``temperature`` (apenas o default 1.0 é
-              aceito em alguns endpoints).
+        Args:
+            text: Texto OCR + contexto medico.
+            schema_name: Nome do schema no Redis (default: ``tiss-medico``).
         """
-        # Imports locais para evitar custo em importação de módulo e manter
-        # a classe de exceção consistente com a versão instalada do SDK.
         from openai import APIStatusError, RateLimitError
         from opentelemetry.trace import Status, StatusCode
+        from app.schema_store import get_schema
 
-        prompt = self._prompt_template.replace("{DOCUMENT_TEXT}", text)
+        schema = get_schema(schema_name)
+        if schema is None:
+            raise ValueError(f"Schema '{schema_name}' nao encontrado no Redis.")
+
+        prompt = self._build_prompt(schema.prompt_template, text, schema.json_schema)
 
         print(f"📋 Modelos Foundry configurados: {self._models}")
 

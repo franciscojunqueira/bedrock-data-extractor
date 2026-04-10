@@ -1,147 +1,117 @@
-from fastapi import FastAPI, File, UploadFile, Request, HTTPException
+from fastapi import FastAPI, File, Form, UploadFile, Request, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
-from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 import json
-from pypdf import PdfReader
-import io
 import traceback
 import os
+from typing import Optional
 from dotenv import load_dotenv
 
-# Carrega variáveis de ambiente do .env
 load_dotenv()
 
-# Fase 8 — Observabilidade: precisa rodar antes de instanciar FastAPI() para
-# que a auto-instrumentação do azure-monitor-opentelemetry consiga interceptar
-# o ciclo de vida da aplicação. É opt-in: sem APPLICATIONINSIGHTS_CONNECTION_STRING
-# vira no-op e o app roda normalmente.
 from app.telemetry import configure_telemetry  # noqa: E402
-configure_telemetry(service_name="bedrock-data-extractor")
+configure_telemetry(service_name="document-extractor")
 
 from app.providers import ExtractionResult, get_provider
+from app.schema_store import (
+    ExtractionSchema,
+    ensure_seed,
+    get_schema,
+    list_schemas,
+    save_schema,
+    delete_schema,
+    redis_healthy,
+)
 
-app = FastAPI(title="Extração de Documentos Médicos")
-
-# Configuração de templates
+app = FastAPI(title="Document Extractor API")
 templates = Jinja2Templates(directory="app/templates")
 
 
-def _build_medical_context(entities: dict) -> str:
-    """Monta o bloco de contexto médico anexado ao prompt do LLM.
+@app.on_event("startup")
+async def startup():
+    """Seed do schema TISS no Redis na primeira execucao."""
+    try:
+        ensure_seed()
+    except Exception as e:
+        print(f"AVISO: Redis indisponivel no startup — seed adiado: {e}")
 
-    Suporta entidades de Comprehend Medical (AWS) e Text Analytics for Health
-    (Azure). Detecta o provider pela presença de categorias exclusivas do TA4H
-    (``anatomy``, ``time_expressions``).
-    """
+
+# ============================================================================
+# Helpers
+# ============================================================================
+
+def _build_medical_context(entities: dict) -> str:
     if not entities:
         return ""
 
     total_entities = sum(len(v) for v in entities.values())
     is_ta4h = bool(entities.get("anatomy") or entities.get("time_expressions"))
     provider_name = "Text Analytics for Health" if is_ta4h else "Comprehend Medical"
-    print(f"🏥 {provider_name} detectou {total_entities} entidades médicas:")
+    print(f"  {provider_name} detectou {total_entities} entidades medicas")
 
-    for category, items in entities.items():
+    medical_context = "\n\n=== ENTIDADES MEDICAS DETECTADAS ==="
+    for key, label in [
+        ("medications", "Medicamentos"),
+        ("diagnoses", "Diagnosticos"),
+        ("procedures", "Procedimentos"),
+        ("test_results", "Exames"),
+        ("anatomy", "Estruturas anatomicas"),
+        ("time_expressions", "Expressoes temporais"),
+    ]:
+        items = entities.get(key, [])
         if items:
-            print(f"   - {category}: {len(items)} encontrados")
-
-    medical_context = "\n\n=== ENTIDADES MÉDICAS DETECTADAS ==="
-    if entities.get("medications"):
-        unique_meds = list(set(entities["medications"]))[:20]
-        medical_context += f"\nMedicamentos: {', '.join(unique_meds)}"
-    if entities.get("diagnoses"):
-        unique_diag = list(set(entities["diagnoses"]))[:20]
-        medical_context += f"\nDiagnósticos: {', '.join(unique_diag)}"
-    if entities.get("procedures"):
-        unique_proc = list(set(entities["procedures"]))[:20]
-        medical_context += f"\nProcedimentos: {', '.join(unique_proc)}"
-    if entities.get("test_results"):
-        unique_tests = list(set(entities["test_results"]))[:20]
-        medical_context += f"\nExames: {', '.join(unique_tests)}"
-    if entities.get("anatomy"):
-        unique_anat = list(set(entities["anatomy"]))[:20]
-        medical_context += f"\nEstruturas anatômicas: {', '.join(unique_anat)}"
-    if entities.get("time_expressions"):
-        unique_time = list(set(entities["time_expressions"]))[:10]
-        medical_context += f"\nExpressões temporais: {', '.join(unique_time)}"
+            unique = list(set(items))[:20]
+            medical_context += f"\n{label}: {', '.join(unique)}"
     return medical_context
 
 
-def extract_text_from_pdf(file_content: bytes) -> str:
-    """
-    Extrai texto de um arquivo PDF usando o provider configurado.
-
-    Esta função é mantida por compatibilidade retroativa — a partir da Fase 2
-    ela delega para `get_provider().extract_text()` e, quando há entidades
-    médicas detectadas, anexa o bloco de contexto ao texto retornado, igual
-    como fazia a versão AWS original.
-
-    Returns:
-        str: Texto extraído, já com contexto médico anexado se disponível.
-    """
-    try:
-        provider = get_provider()
-        result: ExtractionResult = provider.extract_text(file_content)
-        medical_context = _build_medical_context(result.medical_entities)
-        return result.text + medical_context
-    except Exception as e:
-        # Preserva a mensagem de erro exata do comportamento anterior quando
-        # o erro vem da camada de extração do provider. Se já vier com o
-        # prefixo "Erro ao extrair texto do PDF:", não duplica.
-        msg = str(e)
-        if msg.startswith("Erro ao extrair texto do PDF:"):
-            raise
-        raise Exception(f"Erro ao extrair texto do PDF: {msg}")
-
+# ============================================================================
+# Pages
+# ============================================================================
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    """
-    Página principal com formulário de upload.
-    """
     return templates.TemplateResponse("index.html", {"request": request})
 
 
+@app.get("/schemas", response_class=HTMLResponse)
+async def schemas_page(request: Request):
+    return templates.TemplateResponse("schemas.html", {"request": request})
+
+
+# ============================================================================
+# Extraction API
+# ============================================================================
+
 @app.post("/api/extract")
-async def extract_data(file: UploadFile = File(...)):
-    """
-    Endpoint para extração de dados do documento PDF.
-    
-    Recebe um arquivo PDF, extrai o texto, e usa Amazon Bedrock
-    para extrair dados estruturados.
-    """
+async def extract_data(
+    file: UploadFile = File(...),
+    schema: str = Form("tiss-medico"),
+):
+    """Extrai dados estruturados de um PDF usando o schema selecionado."""
     try:
-        # Valida tipo de arquivo
         if not file.filename.lower().endswith('.pdf'):
-            raise HTTPException(
-                status_code=400, 
-                detail="Apenas arquivos PDF são suportados"
-            )
-        
-        # Lê o conteúdo do arquivo
+            raise HTTPException(status_code=400, detail="Apenas arquivos PDF sao suportados")
+
         file_content = await file.read()
-        
-        # Extrai texto do PDF via provider (Fase 2)
         provider = get_provider()
+
         extraction = provider.extract_text(file_content)
         medical_context = _build_medical_context(extraction.medical_entities)
         document_text = extraction.text + medical_context
 
         if not document_text or len(document_text.strip()) < 10:
-            raise HTTPException(
-                status_code=400,
-                detail="Não foi possível extrair texto do PDF ou o documento está vazio"
-            )
+            raise HTTPException(status_code=400, detail="Nao foi possivel extrair texto do PDF")
 
-        # Extrai dados estruturados via provider (delega para Bedrock no AWS)
-        extracted_data = provider.extract_structured_data(document_text)
-        
+        extracted_data = provider.extract_structured_data(document_text, schema_name=schema)
+
         return JSONResponse(content={
             "success": True,
-            "data": extracted_data
+            "schema": schema,
+            "data": extracted_data,
         })
-        
+
     except HTTPException:
         raise
     except Exception as e:
@@ -149,17 +119,128 @@ async def extract_data(file: UploadFile = File(...)):
         print(f"TRACEBACK: {traceback.format_exc()}")
         return JSONResponse(
             status_code=500,
-            content={
-                "success": False,
-                "error": str(e),
-                "traceback": traceback.format_exc()
-            }
+            content={"success": False, "error": str(e)}
         )
 
 
+# ============================================================================
+# Schema CRUD API
+# ============================================================================
+
+class SchemaCreate(BaseModel):
+    name: str
+    display_name: str
+    description: str = ""
+    prompt_template: str
+    json_schema: dict
+
+
+class SchemaUpdate(BaseModel):
+    display_name: Optional[str] = None
+    description: Optional[str] = None
+    prompt_template: Optional[str] = None
+    json_schema: Optional[dict] = None
+
+
+@app.get("/api/schemas")
+async def api_list_schemas():
+    """Lista todos os schemas disponveis."""
+    schemas = list_schemas()
+    return [
+        {
+            "name": s.name,
+            "display_name": s.display_name,
+            "description": s.description,
+            "created_at": s.created_at,
+            "updated_at": s.updated_at,
+        }
+        for s in schemas
+    ]
+
+
+@app.get("/api/schemas/{name}")
+async def api_get_schema(name: str):
+    """Retorna um schema completo."""
+    schema = get_schema(name)
+    if schema is None:
+        raise HTTPException(status_code=404, detail=f"Schema '{name}' nao encontrado")
+    return {
+        "name": schema.name,
+        "display_name": schema.display_name,
+        "description": schema.description,
+        "prompt_template": schema.prompt_template,
+        "json_schema": schema.json_schema,
+        "created_at": schema.created_at,
+        "updated_at": schema.updated_at,
+    }
+
+
+@app.post("/api/schemas", status_code=201)
+async def api_create_schema(body: SchemaCreate):
+    """Cria um novo schema."""
+    if get_schema(body.name) is not None:
+        raise HTTPException(status_code=409, detail=f"Schema '{body.name}' ja existe")
+
+    if "{DOCUMENT_TEXT}" not in body.prompt_template:
+        raise HTTPException(status_code=400, detail="prompt_template deve conter {DOCUMENT_TEXT}")
+    if "{JSON_SCHEMA}" not in body.prompt_template:
+        raise HTTPException(status_code=400, detail="prompt_template deve conter {JSON_SCHEMA}")
+
+    schema = ExtractionSchema(
+        name=body.name,
+        display_name=body.display_name,
+        description=body.description,
+        prompt_template=body.prompt_template,
+        json_schema=body.json_schema,
+    )
+    save_schema(schema)
+    return {"message": f"Schema '{body.name}' criado", "name": body.name}
+
+
+@app.put("/api/schemas/{name}")
+async def api_update_schema(name: str, body: SchemaUpdate):
+    """Atualiza um schema existente."""
+    schema = get_schema(name)
+    if schema is None:
+        raise HTTPException(status_code=404, detail=f"Schema '{name}' nao encontrado")
+
+    if body.display_name is not None:
+        schema.display_name = body.display_name
+    if body.description is not None:
+        schema.description = body.description
+    if body.prompt_template is not None:
+        if "{DOCUMENT_TEXT}" not in body.prompt_template:
+            raise HTTPException(status_code=400, detail="prompt_template deve conter {DOCUMENT_TEXT}")
+        if "{JSON_SCHEMA}" not in body.prompt_template:
+            raise HTTPException(status_code=400, detail="prompt_template deve conter {JSON_SCHEMA}")
+        schema.prompt_template = body.prompt_template
+    if body.json_schema is not None:
+        schema.json_schema = body.json_schema
+
+    save_schema(schema)
+    return {"message": f"Schema '{name}' atualizado"}
+
+
+@app.delete("/api/schemas/{name}")
+async def api_delete_schema(name: str):
+    """Deleta um schema."""
+    if name == "tiss-medico":
+        raise HTTPException(status_code=403, detail="Schema 'tiss-medico' nao pode ser deletado (seed)")
+
+    if not delete_schema(name):
+        raise HTTPException(status_code=404, detail=f"Schema '{name}' nao encontrado")
+    return {"message": f"Schema '{name}' deletado"}
+
+
+# ============================================================================
+# Health
+# ============================================================================
+
 @app.get("/health")
 async def health_check():
-    """
-    Endpoint de health check.
-    """
-    return {"status": "ok"}
+    connected, count = redis_healthy()
+    return {
+        "status": "ok",
+        "redis": "connected" if connected else "disconnected",
+        "schemas_count": count,
+    }
