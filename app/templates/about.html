@@ -1,0 +1,542 @@
+{% extends "base.html" %}
+{% block title %}Sobre - Document Extractor{% endblock %}
+{% block nav_about %}active{% endblock %}
+{% block page_title %}Sobre{% endblock %}
+
+{% block styles %}
+.about-wrap {
+  max-width: 1100px;
+}
+.about-hero {
+  background: var(--orizon-gradient);
+  color: #fff;
+  border-radius: var(--radius-lg);
+  padding: 32px 36px;
+  margin-bottom: 24px;
+  position: relative;
+  overflow: hidden;
+}
+.about-hero::before {
+  content: '';
+  position: absolute;
+  top: -60px; right: -60px;
+  width: 220px; height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,.12), transparent 70%);
+}
+.about-hero h2 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -.3px;
+  margin-bottom: 8px;
+  color: #fff;
+}
+.about-hero p {
+  font-size: 14px;
+  opacity: .92;
+  line-height: 1.6;
+  max-width: 780px;
+  position: relative;
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+  margin-bottom: 24px;
+}
+.feature-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+.feature-card .fc-icon {
+  width: 36px; height: 36px;
+  border-radius: 8px;
+  background: var(--accent-subtle);
+  color: var(--orizon-blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.feature-card h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+  color: var(--text-primary);
+}
+.feature-card p {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.section-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: .8px;
+  margin-bottom: 12px;
+}
+
+.arch-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  margin-bottom: 24px;
+}
+.arch-svg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+
+.tech-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.tech-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+}
+.tech-item .ti-icon {
+  width: 28px; height: 28px;
+  border-radius: 6px;
+  background: var(--accent-subtle);
+  color: var(--orizon-blue);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.tech-item .ti-text strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+.tech-item .ti-text span {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.flow-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  counter-reset: step;
+}
+.flow-step {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  position: relative;
+  counter-increment: step;
+}
+.flow-step::before {
+  content: counter(step);
+  position: absolute;
+  top: -10px; left: 14px;
+  width: 22px; height: 22px;
+  background: var(--orizon-blue);
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+.flow-step h4 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 6px 0 6px;
+}
+.flow-step p {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.origin-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--orizon-blue);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  margin-top: 24px;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.origin-card .oc-icon {
+  width: 38px; height: 38px;
+  border-radius: 8px;
+  background: var(--accent-subtle);
+  color: var(--orizon-blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.origin-card h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+.origin-card p {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.origin-card a {
+  color: var(--orizon-blue);
+  text-decoration: none;
+  font-weight: 500;
+}
+.origin-card a:hover {
+  text-decoration: underline;
+}
+.origin-card .license-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  color: var(--orizon-blue);
+  background: var(--accent-subtle);
+  border-radius: 10px;
+  vertical-align: middle;
+}
+{% endblock %}
+
+{% block content %}
+<div class="about-wrap">
+
+  <!-- Hero -->
+  <div class="about-hero">
+    <h2>Plataforma de Extração de Documentos</h2>
+    <p>
+      Serviço utilitário para extração automática de dados estruturados de documentos PDF
+      usando IA generativa. Converte guias TISS, laudos, solicitações e qualquer outro
+      documento não estruturado em JSON, seguindo schemas configuráveis — sem código,
+      sem retreinamento de modelos.
+    </p>
+  </div>
+
+  <!-- Features -->
+  <div class="about-grid">
+    <div class="feature-card">
+      <div class="fc-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+      </div>
+      <h3>Multi-schema</h3>
+      <p>Schemas configuráveis via Redis. Cadastre novos formatos de extração sem redeploy — basta definir prompt e estrutura JSON desejada.</p>
+    </div>
+    <div class="feature-card">
+      <div class="fc-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+        </svg>
+      </div>
+      <h3>OCR em cascata</h3>
+      <p>Document Intelligence como primário, Vision Read como fallback. Trata PDFs nativos e escaneados automaticamente.</p>
+    </div>
+    <div class="feature-card">
+      <div class="fc-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
+          <path d="M2 12h20"/>
+        </svg>
+      </div>
+      <h3>Contexto médico PT-BR</h3>
+      <p>Text Analytics for Health enriquece a extração com entidades médicas (medicamentos, diagnósticos, exames) em português nativo.</p>
+    </div>
+    <div class="feature-card">
+      <div class="fc-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2"/>
+          <line x1="8" y1="21" x2="16" y2="21"/>
+          <line x1="12" y1="17" x2="12" y2="21"/>
+        </svg>
+      </div>
+      <h3>API + UI</h3>
+      <p>Interface web com SSO para uso humano, e API REST exposta via Red Hat 3scale para integração com outros sistemas (rate limiting, throttling, autenticação OIDC).</p>
+    </div>
+  </div>
+
+  <!-- Architecture Diagram -->
+  <div class="arch-card">
+    <div class="section-title">Arquitetura Conceitual</div>
+    <svg class="arch-svg" viewBox="0 0 1200 500" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="gradBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#2874FC"/>
+          <stop offset="100%" stop-color="#020381"/>
+        </linearGradient>
+        <linearGradient id="gradLight" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="100%" stop-color="#f4f6fa"/>
+        </linearGradient>
+        <linearGradient id="grad3scale" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#e8f0ff"/>
+          <stop offset="100%" stop-color="#bdd3ff"/>
+        </linearGradient>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#8a92a6"/>
+        </marker>
+        <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#1769FF"/>
+        </marker>
+      </defs>
+
+      <!-- === Column 1: Clients === -->
+      <text x="100" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">CLIENTES</text>
+
+      <!-- Browser -->
+      <g>
+        <rect x="20" y="60" width="160" height="72" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
+        <text x="100" y="88" font-family="system-ui" font-size="13" font-weight="600" fill="#000029" text-anchor="middle">Navegador</text>
+        <text x="100" y="108" font-family="system-ui" font-size="11" fill="#4a5266" text-anchor="middle">Usuário final</text>
+        <text x="100" y="122" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">UI Web</text>
+      </g>
+
+      <!-- Other systems -->
+      <g>
+        <rect x="20" y="170" width="160" height="72" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
+        <text x="100" y="198" font-family="system-ui" font-size="13" font-weight="600" fill="#000029" text-anchor="middle">Outros Sistemas</text>
+        <text x="100" y="218" font-family="system-ui" font-size="11" fill="#4a5266" text-anchor="middle">M2M</text>
+        <text x="100" y="232" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">API REST Consumer</text>
+      </g>
+
+      <!-- === Column 2: API Gateway (3scale) === -->
+      <text x="310" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">API GATEWAY</text>
+
+      <g>
+        <rect x="230" y="145" width="160" height="130" rx="8" fill="url(#grad3scale)" stroke="#1769FF" stroke-width="2"/>
+        <circle cx="310" cy="175" r="18" fill="#fff" stroke="#1769FF" stroke-width="2"/>
+        <text x="310" y="180" font-family="system-ui" font-size="11" font-weight="700" fill="#1769FF" text-anchor="middle">3S</text>
+        <text x="310" y="215" font-family="system-ui" font-size="13" font-weight="700" fill="#000029" text-anchor="middle">Red Hat 3scale</text>
+        <text x="310" y="231" font-family="system-ui" font-size="10" fill="#4a5266" text-anchor="middle">API Management</text>
+        <text x="310" y="248" font-family="system-ui" font-size="9" fill="#020381" text-anchor="middle">• Rate limiting</text>
+        <text x="310" y="262" font-family="system-ui" font-size="9" fill="#020381" text-anchor="middle">• Throttling</text>
+      </g>
+
+      <!-- === Column 3: Auth === -->
+      <text x="520" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">AUTENTICAÇÃO</text>
+
+      <g>
+        <rect x="440" y="60" width="160" height="200" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
+        <circle cx="520" cy="100" r="20" fill="#e8f0ff" stroke="#1769FF" stroke-width="1.5"/>
+        <text x="520" y="105" font-family="system-ui" font-size="14" font-weight="700" fill="#1769FF" text-anchor="middle">SSO</text>
+        <text x="520" y="145" font-family="system-ui" font-size="13" font-weight="600" fill="#000029" text-anchor="middle">RHSSO / Keycloak</text>
+        <text x="520" y="162" font-family="system-ui" font-size="11" fill="#4a5266" text-anchor="middle">OpenID Connect</text>
+        <text x="520" y="185" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">Realm: {{ oidc_realm or 'n/d' }}</text>
+        <text x="520" y="205" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">• Auth Code (Web UI)</text>
+        <text x="520" y="220" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">• Client Credentials</text>
+        <text x="520" y="235" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">• JWT Bearer Token</text>
+      </g>
+
+      <!-- === Column 4: Core Service === -->
+      <text x="760" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">APLICAÇÃO</text>
+
+      <g>
+        <rect x="660" y="60" width="200" height="310" rx="10" fill="url(#gradBlue)" stroke="#020381" stroke-width="2"/>
+        <text x="760" y="90" font-family="system-ui" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Document Extractor</text>
+        <text x="760" y="108" font-family="system-ui" font-size="10" fill="#bdd3ff" text-anchor="middle">FastAPI · Python 3.12</text>
+
+        <line x1="675" y1="120" x2="845" y2="120" stroke="#bdd3ff" stroke-width="0.5" opacity="0.4"/>
+
+        <text x="675" y="142" font-family="system-ui" font-size="11" font-weight="600" fill="#fff">Web UI</text>
+        <text x="675" y="158" font-family="system-ui" font-size="10" fill="#bdd3ff">• Upload PDF</text>
+        <text x="675" y="172" font-family="system-ui" font-size="10" fill="#bdd3ff">• Gestão de schemas</text>
+
+        <text x="675" y="200" font-family="system-ui" font-size="11" font-weight="600" fill="#fff">API REST</text>
+        <text x="675" y="216" font-family="system-ui" font-size="10" fill="#bdd3ff">• POST /api/extract</text>
+        <text x="675" y="230" font-family="system-ui" font-size="10" fill="#bdd3ff">• CRUD /api/schemas</text>
+
+        <text x="675" y="258" font-family="system-ui" font-size="11" font-weight="600" fill="#fff">Pipeline</text>
+        <text x="675" y="274" font-family="system-ui" font-size="10" fill="#bdd3ff">1. OCR cascata</text>
+        <text x="675" y="288" font-family="system-ui" font-size="10" fill="#bdd3ff">2. Enriquecimento TA4H</text>
+        <text x="675" y="302" font-family="system-ui" font-size="10" fill="#bdd3ff">3. LLM estruturação</text>
+        <text x="675" y="316" font-family="system-ui" font-size="10" fill="#bdd3ff">4. Validação JSON</text>
+
+        <!-- Sidecar Redis -->
+        <rect x="675" y="337" width="170" height="22" rx="3" fill="rgba(255,255,255,0.1)" stroke="#bdd3ff" stroke-width="0.5"/>
+        <text x="760" y="352" font-family="system-ui" font-size="10" fill="#bdd3ff" text-anchor="middle">sidecar: Redis (PVC)</text>
+      </g>
+
+      <!-- === Column 5: Azure AI === -->
+      <text x="1040" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">AZURE AI</text>
+
+      <!-- Document Intelligence -->
+      <g>
+        <rect x="960" y="50" width="160" height="60" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
+        <text x="1040" y="74" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">Document</text>
+        <text x="1040" y="90" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">Intelligence</text>
+        <text x="1040" y="102" font-family="system-ui" font-size="9" fill="#8a92a6" text-anchor="middle">OCR · Layout</text>
+      </g>
+
+      <!-- Vision Read -->
+      <g>
+        <rect x="960" y="125" width="160" height="54" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
+        <text x="1040" y="149" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">Vision Read</text>
+        <text x="1040" y="167" font-family="system-ui" font-size="9" fill="#8a92a6" text-anchor="middle">OCR fallback</text>
+      </g>
+
+      <!-- TA4H -->
+      <g>
+        <rect x="960" y="194" width="160" height="54" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
+        <text x="1040" y="218" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">Text Analytics</text>
+        <text x="1040" y="230" font-family="system-ui" font-size="11" font-weight="600" fill="#000029" text-anchor="middle">for Health</text>
+      </g>
+
+      <!-- Foundry / LLM -->
+      <g>
+        <rect x="960" y="264" width="160" height="106" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
+        <text x="1040" y="288" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">AI Foundry (LLM)</text>
+        {% for model in models_pretty[:3] %}
+        <text x="1040" y="{{ 308 + loop.index0 * 16 }}" font-family="system-ui" font-size="10" fill="#4a5266" text-anchor="middle">{{ model }}</text>
+        {% endfor %}
+        <text x="1040" y="358" font-family="system-ui" font-size="9" fill="#8a92a6" text-anchor="middle">{% if models_pretty|length > 1 %}cascata com fallback{% else %}single model{% endif %}</text>
+      </g>
+
+      <!-- === Arrows === -->
+      <!-- Browser → SSO (direct, Auth Code) -->
+      <line x1="180" y1="96" x2="438" y2="100" stroke="#1769FF" stroke-width="2" marker-end="url(#arrowBlue)"/>
+      <text x="308" y="80" font-family="system-ui" font-size="9" fill="#1769FF" text-anchor="middle">Auth Code Flow</text>
+
+      <!-- Other Systems → 3scale -->
+      <line x1="180" y1="206" x2="228" y2="206" stroke="#1769FF" stroke-width="2" marker-end="url(#arrowBlue)"/>
+
+      <!-- 3scale → SSO (valida token) -->
+      <line x1="390" y1="180" x2="438" y2="180" stroke="#1769FF" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arrowBlue)"/>
+      <text x="414" y="172" font-family="system-ui" font-size="8" fill="#8a92a6" text-anchor="middle">valida JWT</text>
+
+      <!-- 3scale → App (proxied API) -->
+      <line x1="390" y1="230" x2="658" y2="230" stroke="#1769FF" stroke-width="2" marker-end="url(#arrowBlue)"/>
+      <text x="524" y="222" font-family="system-ui" font-size="9" fill="#1769FF" text-anchor="middle">API proxiada</text>
+
+      <!-- SSO → App (session / JWKS) -->
+      <line x1="600" y1="145" x2="658" y2="145" stroke="#1769FF" stroke-width="2" marker-end="url(#arrowBlue)"/>
+
+      <!-- App → Azure services -->
+      <line x1="862" y1="165" x2="958" y2="82" stroke="#1769FF" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+      <line x1="862" y1="180" x2="958" y2="152" stroke="#1769FF" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+      <line x1="862" y1="220" x2="958" y2="221" stroke="#1769FF" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+      <line x1="862" y1="285" x2="958" y2="315" stroke="#1769FF" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+
+      <!-- === Bottom: Infrastructure === -->
+      <line x1="20" y1="410" x2="1180" y2="410" stroke="#dfe3ec" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="600" y="428" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">INFRAESTRUTURA</text>
+      <text x="600" y="452" font-family="system-ui" font-size="12" fill="#4a5266" text-anchor="middle">
+        <tspan fill="#000029" font-weight="600">OpenShift</tspan>
+        <tspan fill="#8a92a6"> · {{ cluster_domain }} · </tspan>
+        <tspan fill="#000029" font-weight="600">namespace: {{ namespace }}</tspan>
+        <tspan fill="#8a92a6"> · </tspan>
+        <tspan fill="#000029" font-weight="600">Application Insights</tspan>
+      </text>
+    </svg>
+  </div>
+
+  <!-- Flow -->
+  <div class="section-title">Fluxo de Extração</div>
+  <div class="flow-steps" style="margin-bottom: 24px;">
+    <div class="flow-step">
+      <h4>Upload</h4>
+      <p>Usuário envia PDF e seleciona o schema de extração desejado.</p>
+    </div>
+    <div class="flow-step">
+      <h4>OCR</h4>
+      <p>Document Intelligence extrai texto em markdown; fallback para Vision Read em casos difíceis.</p>
+    </div>
+    <div class="flow-step">
+      <h4>Enriquecimento</h4>
+      <p>Text Analytics for Health identifica entidades médicas em PT-BR e anexa ao contexto.</p>
+    </div>
+    <div class="flow-step">
+      <h4>LLM</h4>
+      <p>Modelo (Mistral Large 3) interpreta o texto e preenche o JSON conforme o schema.</p>
+    </div>
+    <div class="flow-step">
+      <h4>Resposta</h4>
+      <p>JSON estruturado retornado ao cliente com o esquema solicitado.</p>
+    </div>
+  </div>
+
+  <!-- Tech Stack -->
+  <div class="section-title">Stack Tecnológico</div>
+  <div class="tech-list">
+    <div class="tech-item">
+      <div class="ti-icon">BE</div>
+      <div class="ti-text"><strong>FastAPI + Python 3.12</strong><span>Backend assíncrono</span></div>
+    </div>
+    <div class="tech-item">
+      <div class="ti-icon">AI</div>
+      <div class="ti-text"><strong>Azure AI Services</strong><span>DI, Vision Read, TA4H, Foundry</span></div>
+    </div>
+    <div class="tech-item">
+      <div class="ti-icon">DB</div>
+      <div class="ti-text"><strong>Redis (sidecar + PVC)</strong><span>Schema store persistente</span></div>
+    </div>
+    <div class="tech-item">
+      <div class="ti-icon">AU</div>
+      <div class="ti-text"><strong>RHSSO / Keycloak</strong><span>OIDC + JWT</span></div>
+    </div>
+    <div class="tech-item">
+      <div class="ti-icon">GW</div>
+      <div class="ti-text"><strong>Red Hat 3scale</strong><span>API Gateway para M2M</span></div>
+    </div>
+    <div class="tech-item">
+      <div class="ti-icon">OC</div>
+      <div class="ti-text"><strong>OpenShift</strong><span>Runtime on-prem</span></div>
+    </div>
+    <div class="tech-item">
+      <div class="ti-icon">OT</div>
+      <div class="ti-text"><strong>OpenTelemetry</strong><span>Application Insights</span></div>
+    </div>
+  </div>
+
+  <!-- Origem / Licença -->
+  <div class="origin-card">
+    <div class="oc-icon">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>
+      </svg>
+    </div>
+    <div>
+      <h3>Origem e Licença<span class="license-tag">MIT</span></h3>
+      <p>
+        Esta solução foi desenvolvida a partir do projeto open source
+        <a href="https://github.com/franciscojunqueira/bedrock-data-extractor" target="_blank" rel="noopener">franciscojunqueira/bedrock-data-extractor</a>,
+        originalmente concebido sobre AWS Bedrock e posteriormente migrado e estendido para
+        rodar sobre Azure AI Services no contexto Orizon. O repositório original é
+        distribuído sob licença <strong>MIT</strong>, o que permite uso, modificação e
+        redistribuição inclusive em contextos comerciais, desde que o aviso de copyright e
+        a licença sejam preservados.
+      </p>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

@@ -11,37 +11,63 @@
    ================================================================ */
 
 :root {
-  --bg-sidebar: #111118;
-  --bg-sidebar-hover: #1c1c27;
-  --bg-sidebar-active: #252533;
-  --bg-page: #f2f2f5;
+  /* Orizon brand palette */
+  --orizon-blue: #1769FF;
+  --orizon-blue-hover: #0d55d9;
+  --orizon-blue-light: #17B1FF;
+  --orizon-navy: #000029;
+  --orizon-navy-deep: #020381;
+  --orizon-gradient: linear-gradient(135deg, #020381 0%, #2874FC 100%);
+
+  /* Surfaces */
+  --bg-sidebar: #000029;
+  --bg-sidebar-hover: rgba(23, 105, 255, .10);
+  --bg-sidebar-active: rgba(23, 105, 255, .18);
+  --bg-page: #f4f6fa;
   --bg-card: #ffffff;
   --bg-header: #ffffff;
-  --bg-input: #f7f7f9;
-  --bg-code: #1e1e2a;
-  --border: #e2e2e8;
-  --border-subtle: #ebebf0;
-  --border-focus: #4f46e5;
-  --text-primary: #111118;
-  --text-secondary: #64647a;
-  --text-tertiary: #9494a8;
-  --text-inverse: #e4e4ec;
-  --text-sidebar: #8b8ba0;
+  --bg-input: #f7f9fc;
+  --bg-code: #0f1629;
+
+  /* Borders */
+  --border: #dfe3ec;
+  --border-subtle: #e9edf5;
+  --border-focus: var(--orizon-blue);
+
+  /* Text */
+  --text-primary: #000029;
+  --text-secondary: #4a5266;
+  --text-tertiary: #8a92a6;
+  --text-inverse: #ffffff;
+  --text-sidebar: #a9b4d0;
   --text-sidebar-active: #ffffff;
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-subtle: #eef2ff;
+
+  /* Accent (Orizon blue) */
+  --accent: var(--orizon-blue);
+  --accent-hover: var(--orizon-blue-hover);
+  --accent-subtle: #e8f0ff;
+  --accent-subtle-border: #bdd3ff;
+
+  /* Status */
   --success: #059669;
   --success-bg: #ecfdf5;
   --error: #dc2626;
   --error-bg: #fef2f2;
-  --sidebar-w: 224px;
-  --header-h: 52px;
+
+  /* Layout */
+  --sidebar-w: 260px;
+  --header-h: 56px;
+
+  /* Radius */
   --radius: 6px;
-  --radius-lg: 8px;
-  --shadow-sm: 0 1px 2px rgba(0,0,0,.04);
-  --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
-  --shadow-lg: 0 4px 12px rgba(0,0,0,.08);
+  --radius-lg: 10px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 41, .04);
+  --shadow: 0 1px 3px rgba(0, 0, 41, .06), 0 1px 2px rgba(0, 0, 41, .04);
+  --shadow-lg: 0 6px 16px rgba(0, 0, 41, .08);
+
+  /* Typography */
   --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'SF Mono', 'Cascadia Code', 'Fira Code', Menlo, monospace;
 }
@@ -63,65 +89,180 @@ body {
   width: var(--sidebar-w);
   min-width: var(--sidebar-w);
   background: var(--bg-sidebar);
+  background-image:
+    radial-gradient(circle at top left, rgba(23, 105, 255, .15), transparent 50%),
+    radial-gradient(circle at bottom right, rgba(40, 116, 252, .08), transparent 50%);
   display: flex;
   flex-direction: column;
   height: 100vh;
   position: fixed;
   left: 0; top: 0;
   z-index: 100;
+  border-right: 1px solid rgba(255, 255, 255, .04);
 }
 .sidebar-brand {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 10px;
-  padding: 16px 16px 12px;
-  border-bottom: 1px solid rgba(255,255,255,.06);
+  padding: 22px 20px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
 }
-.sidebar-brand .brand-icon {
-  width: 28px; height: 28px;
-  background: var(--accent);
-  border-radius: 6px;
+.sidebar-brand .brand-logo {
+  height: 30px;
+  width: auto;
+}
+.sidebar-brand .brand-text {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  flex-direction: column;
+  line-height: 1.25;
 }
-.sidebar-brand .brand-icon svg { width: 16px; height: 16px; color: #fff; }
-.sidebar-brand .brand-text { font-size: 13px; font-weight: 600; color: var(--text-inverse); letter-spacing: -.2px; }
-.sidebar-brand .brand-sub { font-size: 10px; color: var(--text-sidebar); font-weight: 400; letter-spacing: .2px; text-transform: uppercase; }
+.sidebar-brand .brand-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-inverse);
+  letter-spacing: -.1px;
+  white-space: nowrap;
+}
+.sidebar-brand .brand-sub {
+  font-size: 10px;
+  color: var(--orizon-blue-light);
+  font-weight: 700;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+  margin-top: 3px;
+}
 
-.sidebar-nav { padding: 8px; flex: 1; }
-.sidebar-nav .nav-section { font-size: 10px; font-weight: 600; color: var(--text-sidebar); text-transform: uppercase; letter-spacing: .8px; padding: 16px 8px 6px; }
+.sidebar-nav { padding: 12px 10px; flex: 1; }
+.sidebar-nav .nav-section {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-sidebar);
+  opacity: .6;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: 14px 12px 6px;
+}
 .nav-item {
-  display: flex; align-items: center; gap: 10px;
-  padding: 7px 10px; border-radius: var(--radius);
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 12px; border-radius: var(--radius);
   color: var(--text-sidebar); text-decoration: none;
   font-size: 13px; font-weight: 500;
-  transition: all .12s ease;
-  position: relative; margin-bottom: 1px;
+  transition: all .15s ease;
+  position: relative;
+  margin-bottom: 2px;
 }
-.nav-item:hover { background: var(--bg-sidebar-hover); color: var(--text-inverse); }
-.nav-item.active { background: var(--bg-sidebar-active); color: var(--text-sidebar-active); }
-.nav-item.active::before { content: ''; position: absolute; left: -8px; top: 4px; bottom: 4px; width: 3px; background: var(--accent); border-radius: 0 3px 3px 0; }
-.nav-item svg { width: 16px; height: 16px; flex-shrink: 0; opacity: .7; }
-.nav-item.active svg, .nav-item:hover svg { opacity: 1; }
+.nav-item:hover {
+  background: var(--bg-sidebar-hover);
+  color: var(--text-inverse);
+}
+.nav-item.active {
+  background: var(--bg-sidebar-active);
+  color: var(--text-sidebar-active);
+  font-weight: 600;
+}
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  background: var(--orizon-blue);
+  border-radius: 0 3px 3px 0;
+  box-shadow: 0 0 12px rgba(23, 105, 255, .6);
+}
+.nav-item svg { width: 17px; height: 17px; flex-shrink: 0; opacity: .7; }
+.nav-item.active svg { opacity: 1; color: var(--orizon-blue-light); }
+.nav-item:hover svg { opacity: 1; }
 
-.sidebar-footer { padding: 12px 16px; border-top: 1px solid rgba(255,255,255,.06); }
-.sidebar-footer .version { font-size: 11px; color: var(--text-sidebar); font-family: var(--font-mono); }
-.sidebar-footer .tech-badges { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
-.tech-badge { font-size: 10px; padding: 2px 6px; border-radius: 3px; background: rgba(255,255,255,.06); color: var(--text-sidebar); font-family: var(--font-mono); }
+.sidebar-footer {
+  padding: 14px 18px 16px;
+  border-top: 1px solid rgba(255, 255, 255, .06);
+}
+.sidebar-footer .version {
+  font-size: 10px;
+  color: var(--text-sidebar);
+  font-family: var(--font-mono);
+  opacity: .7;
+}
+.sidebar-footer .tech-badges {
+  display: flex; gap: 4px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.tech-badge {
+  font-size: 9px;
+  padding: 3px 7px;
+  border-radius: 3px;
+  background: rgba(23, 105, 255, .12);
+  color: var(--orizon-blue-light);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .3px;
+}
 
 /* ---- Main ---- */
 .main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; height: 100vh; }
 .header {
   height: var(--header-h); min-height: var(--header-h);
-  background: var(--bg-header); border-bottom: 1px solid var(--border);
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0 24px;
+  padding: 0 28px;
+  box-shadow: 0 1px 0 rgba(0, 0, 41, .03);
 }
-.header-left { display: flex; align-items: center; gap: 8px; }
-.header-left h1 { font-size: 15px; font-weight: 600; letter-spacing: -.2px; }
-.header-right { display: flex; align-items: center; gap: 12px; }
+.header-left { display: flex; align-items: center; gap: 12px; }
+.header-left h1 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -.3px;
+  color: var(--text-primary);
+}
+.env-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+.env-badge.env-production { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.env-badge.env-staging { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+.env-badge.env-development { background: var(--accent-subtle); color: var(--orizon-blue); border: 1px solid var(--accent-subtle-border); }
+.env-badge.env-local { background: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; }
+.header-right { display: flex; align-items: center; gap: 14px; }
+.header-divider {
+  width: 1px; height: 20px; background: var(--border);
+}
+.header-status-group { display: flex; gap: 6px; }
+.header-user {
+  display: flex; align-items: center; gap: 10px;
+}
+.header-user-avatar {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: var(--orizon-gradient);
+  color: #ffffff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700;
+  text-transform: uppercase;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(23, 105, 255, .25);
+  letter-spacing: .5px;
+}
+.header-user-info { display: flex; flex-direction: column; line-height: 1.2; }
+.header-user-name {
+  font-size: 12px; font-weight: 600; color: var(--text-primary);
+  max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.header-user-role {
+  font-size: 10px; color: var(--text-tertiary);
+  text-transform: uppercase; letter-spacing: .4px;
+}
 .status-badge {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 11px; font-weight: 500; padding: 3px 8px;
@@ -131,36 +272,87 @@ body {
 .status-badge.err { background: var(--error-bg); color: var(--error); }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-.content { flex: 1; overflow-y: auto; padding: 24px; }
+.content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px;
+}
 
 .footer {
-  height: 36px; min-height: 36px;
-  background: var(--bg-header); border-top: 1px solid var(--border-subtle);
+  height: 38px; min-height: 38px;
+  background: var(--bg-header);
+  border-top: 1px solid var(--border-subtle);
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0 24px; font-size: 11px; color: var(--text-tertiary);
+  padding: 0 28px;
+  font-size: 11px;
+  color: var(--text-tertiary);
 }
 
 /* ---- Components ---- */
-.card { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
-.card-header { padding: 14px 18px; border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; }
-.card-header h2 { font-size: 13px; font-weight: 600; letter-spacing: -.1px; }
-.card-body { padding: 18px; }
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.card-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.card-header h2 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -.1px;
+  color: var(--text-primary);
+}
+.card-body { padding: 20px; }
 
 .btn {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 7px 14px; border-radius: var(--radius);
-  font-size: 13px; font-weight: 500; border: none;
-  cursor: pointer; transition: all .12s ease;
+  padding: 8px 16px; border-radius: var(--radius);
+  font-size: 13px; font-weight: 600; border: none;
+  cursor: pointer; transition: all .15s ease;
   font-family: var(--font); line-height: 1;
+  letter-spacing: .1px;
 }
-.btn-primary { background: var(--accent); color: #fff; }
-.btn-primary:hover { background: var(--accent-hover); }
-.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
-.btn-secondary { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); }
-.btn-secondary:hover { background: var(--bg-input); }
+.btn-primary {
+  background: var(--orizon-blue);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(23, 105, 255, .2);
+}
+.btn-primary:hover {
+  background: var(--orizon-blue-hover);
+  box-shadow: 0 4px 10px rgba(23, 105, 255, .3);
+  transform: translateY(-1px);
+}
+.btn-primary:disabled {
+  background: var(--text-tertiary);
+  color: rgba(255,255,255,.85);
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+.btn-primary:disabled:hover {
+  background: var(--text-tertiary);
+  transform: none;
+  box-shadow: none;
+}
+.btn-secondary {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+.btn-secondary:hover {
+  background: var(--bg-input);
+  border-color: var(--orizon-blue);
+  color: var(--orizon-blue);
+}
 .btn-danger { background: var(--error); color: #fff; }
 .btn-danger:hover { opacity: .9; }
-.btn-sm { padding: 4px 10px; font-size: 12px; }
+.btn-sm { padding: 5px 11px; font-size: 12px; }
 
 .form-group { margin-bottom: 14px; }
 .form-group label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .4px; }
@@ -208,17 +400,10 @@ textarea.mono { font-family: var(--font-mono); font-size: 12px; line-height: 1.6
 
 <aside class="sidebar">
   <div class="sidebar-brand">
-    <div class="brand-icon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-        <polyline points="14 2 14 8 20 8"/>
-        <line x1="16" y1="13" x2="8" y2="13"/>
-        <line x1="16" y1="17" x2="8" y2="17"/>
-      </svg>
-    </div>
-    <div>
-      <div class="brand-text">Document Extractor</div>
-      <div class="brand-sub">Orizon</div>
+    <img src="/static/img/orizon-logo.png" alt="Orizon" class="brand-logo">
+    <div class="brand-text">
+      <div class="brand-title">Document Extractor</div>
+      <div class="brand-sub">{{ namespace_display or 'Local Dev' }}</div>
     </div>
   </div>
 
@@ -237,14 +422,18 @@ textarea.mono { font-family: var(--font-mono); font-size: 12px; line-height: 1.6
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
       Status
     </a>
+    <a href="/sobre" class="nav-item {% block nav_about %}{% endblock %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      Sobre
+    </a>
   </nav>
 
   <div class="sidebar-footer">
-    <div class="version">v4.0-multi-schema</div>
+    <div class="version">{{ app_version or 'dev' }}</div>
     <div class="tech-badges">
-      <span class="tech-badge">Azure AI</span>
-      <span class="tech-badge">Mistral</span>
-      <span class="tech-badge">Redis</span>
+      {% for badge in tech_badges %}
+      <span class="tech-badge">{{ badge }}</span>
+      {% endfor %}
     </div>
   </div>
 </aside>
@@ -253,8 +442,28 @@ textarea.mono { font-family: var(--font-mono); font-size: 12px; line-height: 1.6
   <header class="header">
     <div class="header-left">
       <h1>{% block page_title %}Document Extractor{% endblock %}</h1>
+      {% if app_environment and app_environment != 'local' %}
+      <span class="env-badge env-{{ app_environment }}">{{ app_environment }}</span>
+      {% elif app_environment == 'local' %}
+      <span class="env-badge env-local">local</span>
+      {% endif %}
     </div>
-    <div class="header-right" id="header-status"></div>
+    <div class="header-right">
+      <div class="header-status-group" id="header-status"></div>
+      {% if user %}
+      <div class="header-divider"></div>
+      <div class="header-user">
+        <div class="header-user-avatar">
+          {{ (user.name or user.email or 'U')[:2] }}
+        </div>
+        <div class="header-user-info">
+          <span class="header-user-name">{{ user.name or user.email or user.sub }}</span>
+          <span class="header-user-role">{{ user.email or '' }}</span>
+        </div>
+      </div>
+      <a href="/auth/logout" class="btn btn-secondary btn-sm" style="text-decoration:none;">Sair</a>
+      {% endif %}
+    </div>
   </header>
 
   <div class="content">
@@ -262,8 +471,8 @@ textarea.mono { font-family: var(--font-mono); font-size: 12px; line-height: 1.6
   </div>
 
   <footer class="footer">
-    <span>Document Extractor &mdash; Orizon Lab Arquitetura</span>
-    <span style="font-family:var(--font-mono)">DI + Mistral Large 3 + TA4H</span>
+    <span>Document Extractor &mdash; Orizon {{ namespace_display or 'Local Dev' }}</span>
+    <span style="font-family:var(--font-mono)">{{ footer_stack }}</span>
   </footer>
 </div>
 

@@ -1,5 +1,6 @@
 from fastapi import FastAPI, File, Form, UploadFile, Request, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 import json
@@ -23,14 +24,122 @@ from app.schema_store import (
     delete_schema,
     redis_healthy,
 )
+from app.auth import (
+    get_current_user,
+    require_web_auth,
+    require_api_auth,
+    handle_callback,
+    handle_logout,
+)
 
 app = FastAPI(title="Document Extractor API")
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
+
+
+def _app_context() -> dict:
+    """Contexto global injetado em todos os templates.
+
+    Valores dinamicos:
+    - namespace: via env NAMESPACE (Downward API → metadata.namespace)
+    - app_version: via env APP_VERSION (Downward API ou build tag)
+    - app_environment: inferido do namespace ou via env APP_ENVIRONMENT
+    - tech_badges: lista dinamica baseada nas feature flags ativas
+    - footer_stack: string do stack com modelos/providers ativos
+    """
+    namespace = os.getenv("NAMESPACE", "local-dev")
+    app_version = os.getenv("APP_VERSION", "dev")
+    app_env = os.getenv("APP_ENVIRONMENT", "")
+    if not app_env:
+        ns_lower = namespace.lower()
+        if "prd" in ns_lower or "prod" in ns_lower:
+            app_env = "production"
+        elif "hml" in ns_lower or "stag" in ns_lower:
+            app_env = "staging"
+        elif "local" in ns_lower:
+            app_env = "local"
+        else:
+            app_env = "development"
+
+    # Tech badges: montadas com base em feature flags / env vars ativos
+    tech_badges = []
+    if os.getenv("AZURE_FOUNDRY_ENDPOINT") or os.getenv("AZURE_DOC_INTEL_ENDPOINT"):
+        tech_badges.append("Azure AI")
+    # Primeiro modelo LLM configurado
+    models = [m.strip() for m in os.getenv("FOUNDRY_MODELS", "").split(",") if m.strip()]
+    if models:
+        primary = models[0]
+        if "mistral" in primary.lower():
+            tech_badges.append("Mistral")
+        elif "gpt" in primary.lower():
+            tech_badges.append("GPT")
+        elif "claude" in primary.lower():
+            tech_badges.append("Claude")
+    if os.getenv("REDIS_URL"):
+        tech_badges.append("Redis")
+
+    # Footer stack: OCR + LLM primario + (TA4H se ativo)
+    stack_parts = []
+    if os.getenv("USE_DOC_INTELLIGENCE", "true").lower() == "true":
+        stack_parts.append("DI")
+    if models:
+        # Formata nome legivel
+        primary = models[0]
+        pretty = {
+            "mistral-large-3": "Mistral Large 3",
+            "mistral-medium-2505": "Mistral Medium 2505",
+            "gpt-4-1": "GPT-4.1",
+            "gpt-5": "GPT-5",
+            "gpt-5-mini": "GPT-5-mini",
+        }.get(primary, primary)
+        stack_parts.append(pretty)
+    if os.getenv("USE_HEALTH_ANALYTICS", "false").lower() == "true":
+        stack_parts.append("TA4H")
+    footer_stack = " + ".join(stack_parts) if stack_parts else "document-extractor"
+
+    # Extrai realm do OIDC_ISSUER (ex: https://sso/auth/realms/lab-arquitetura)
+    oidc_issuer = os.getenv("OIDC_ISSUER", "")
+    realm = ""
+    if "/realms/" in oidc_issuer:
+        realm = oidc_issuer.rsplit("/realms/", 1)[-1].strip("/")
+
+    # Extrai cluster domain do APP_BASE_URL (ex: https://<route>.apps.ocpdh.orizon.local)
+    # -> "ocpdh.orizon.local"
+    app_base = os.getenv("APP_BASE_URL", "").rstrip("/")
+    cluster_domain = ""
+    if ".apps." in app_base:
+        cluster_domain = app_base.split(".apps.", 1)[-1]
+
+    # Models legiveis (para página Sobre)
+    models_pretty = []
+    for m in models:
+        pretty = {
+            "mistral-large-3": "Mistral Large 3",
+            "mistral-medium-2505": "Mistral Medium 2505",
+            "gpt-4-1": "GPT-4.1",
+            "gpt-5": "GPT-5",
+            "gpt-5-mini": "GPT-5-mini",
+        }.get(m, m)
+        models_pretty.append(pretty)
+
+    return {
+        "namespace": namespace,
+        "app_version": app_version,
+        "app_environment": app_env,
+        "namespace_display": namespace.replace("-", " ").upper(),
+        "tech_badges": tech_badges,
+        "footer_stack": footer_stack,
+        "oidc_realm": realm,
+        "cluster_domain": cluster_domain or "on-prem",
+        "models_pretty": models_pretty,
+        "use_doc_intelligence": os.getenv("USE_DOC_INTELLIGENCE", "true").lower() == "true",
+        "use_vision_ocr": os.getenv("USE_VISION_OCR", "true").lower() == "true",
+        "use_health_analytics": os.getenv("USE_HEALTH_ANALYTICS", "false").lower() == "true",
+    }
 
 
 @app.on_event("startup")
 async def startup():
-    """Seed do schema TISS no Redis na primeira execucao."""
     try:
         ensure_seed()
     except Exception as e:
@@ -67,29 +176,95 @@ def _build_medical_context(entities: dict) -> str:
 
 
 # ============================================================================
-# Pages
+# Auth routes
+# ============================================================================
+
+@app.get("/auth/callback")
+async def auth_callback(request: Request):
+    """Callback do Authorization Code flow (RHSSO redirect)."""
+    return await handle_callback(request)
+
+
+@app.get("/auth/logout")
+async def auth_logout(request: Request):
+    """Logout: limpa sessao + redirect para SSO logout."""
+    return await handle_logout(request)
+
+
+@app.get("/auth/me")
+async def auth_me(request: Request):
+    """Retorna o usuario atual (sessao web ou anonymous)."""
+    user = get_current_user(request)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Nao autenticado")
+    return user
+
+
+# ============================================================================
+# Pages (protected by web auth)
 # ============================================================================
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "index.html",
+        {"request": request, "user": user, **_app_context()},
+    )
 
 
 @app.get("/schemas", response_class=HTMLResponse)
 async def schemas_page(request: Request):
-    return templates.TemplateResponse("schemas.html", {"request": request})
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "schemas.html",
+        {"request": request, "user": user, **_app_context()},
+    )
+
+
+@app.get("/sobre", response_class=HTMLResponse)
+async def about_page(request: Request):
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "about.html",
+        {"request": request, "user": user, **_app_context()},
+    )
 
 
 # ============================================================================
-# Extraction API
+# Extraction API (protected by bearer token OR web session)
 # ============================================================================
+
+def _get_api_user(request: Request) -> dict:
+    """Aceita bearer token (API) ou sessao web (browser)."""
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        return require_api_auth(request)
+    # Fallback para sessao web (browser usando a API via fetch)
+    user = get_current_user(request)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Nao autenticado")
+    return user
+
 
 @app.post("/api/extract")
 async def extract_data(
+    request: Request,
     file: UploadFile = File(...),
     schema: str = Form("tiss-medico"),
 ):
     """Extrai dados estruturados de um PDF usando o schema selecionado."""
+    caller = _get_api_user(request)
+
     try:
         if not file.filename.lower().endswith('.pdf'):
             raise HTTPException(status_code=400, detail="Apenas arquivos PDF sao suportados")
@@ -124,7 +299,7 @@ async def extract_data(
 
 
 # ============================================================================
-# Schema CRUD API
+# Schema CRUD API (protected)
 # ============================================================================
 
 class SchemaCreate(BaseModel):
@@ -143,8 +318,8 @@ class SchemaUpdate(BaseModel):
 
 
 @app.get("/api/schemas")
-async def api_list_schemas():
-    """Lista todos os schemas disponveis."""
+async def api_list_schemas(request: Request):
+    _get_api_user(request)
     schemas = list_schemas()
     return [
         {
@@ -159,8 +334,8 @@ async def api_list_schemas():
 
 
 @app.get("/api/schemas/{name}")
-async def api_get_schema(name: str):
-    """Retorna um schema completo."""
+async def api_get_schema(request: Request, name: str):
+    _get_api_user(request)
     schema = get_schema(name)
     if schema is None:
         raise HTTPException(status_code=404, detail=f"Schema '{name}' nao encontrado")
@@ -176,8 +351,8 @@ async def api_get_schema(name: str):
 
 
 @app.post("/api/schemas", status_code=201)
-async def api_create_schema(body: SchemaCreate):
-    """Cria um novo schema."""
+async def api_create_schema(request: Request, body: SchemaCreate):
+    _get_api_user(request)
     if get_schema(body.name) is not None:
         raise HTTPException(status_code=409, detail=f"Schema '{body.name}' ja existe")
 
@@ -198,8 +373,8 @@ async def api_create_schema(body: SchemaCreate):
 
 
 @app.put("/api/schemas/{name}")
-async def api_update_schema(name: str, body: SchemaUpdate):
-    """Atualiza um schema existente."""
+async def api_update_schema(request: Request, name: str, body: SchemaUpdate):
+    _get_api_user(request)
     schema = get_schema(name)
     if schema is None:
         raise HTTPException(status_code=404, detail=f"Schema '{name}' nao encontrado")
@@ -222,8 +397,8 @@ async def api_update_schema(name: str, body: SchemaUpdate):
 
 
 @app.delete("/api/schemas/{name}")
-async def api_delete_schema(name: str):
-    """Deleta um schema."""
+async def api_delete_schema(request: Request, name: str):
+    _get_api_user(request)
     if name == "tiss-medico":
         raise HTTPException(status_code=403, detail="Schema 'tiss-medico' nao pode ser deletado (seed)")
 
@@ -233,7 +408,7 @@ async def api_delete_schema(name: str):
 
 
 # ============================================================================
-# Health
+# Health (public — sem auth)
 # ============================================================================
 
 @app.get("/health")
