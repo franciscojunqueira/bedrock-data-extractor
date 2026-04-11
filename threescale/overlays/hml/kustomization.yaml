@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ============================================================================
+# 3scale overlay HML — tenant lab-arquitetura-hml (placeholder, confirmar)
+# ============================================================================
+
+namespace: threescale-config-hml
+
+resources:
+  - ../../base
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/instance: pdf-extractor-hml
+      app.kubernetes.io/environment: homologation
+
+patches:
+  - target:
+      kind: Backend
+      name: pdf-extractor-backend
+    patch: |-
+      - op: replace
+        path: /spec/privateBaseURL
+        value: https://extract-documents-hml.apps.ocpdh.orizon.local:443
+
+  - path: patch-oidc-issuer.yaml
+    target:
+      kind: Product
+      name: pdf-extractor

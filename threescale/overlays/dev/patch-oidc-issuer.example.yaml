@@ -1,0 +1,11 @@
+# Copiar para patch-oidc-issuer.yaml (gitignored) e preencher as credenciais
+# reais do client Zync (3scale-admin) no RHSSO dev.
+#
+#   cp patch-oidc-issuer.example.yaml patch-oidc-issuer.yaml
+#   vim patch-oidc-issuer.yaml
+#
+# Alternativa produtiva: usar SealedSecret + ArgoCD Vault Plugin para injetar
+# o valor em tempo de sync, sem arquivo local.
+- op: replace
+  path: /spec/deployment/apicastHosted/authentication/oidc/issuerEndpoint
+  value: "https://3scale-admin:REPLACE_ME@sso-dev.orizon.com.br/auth/realms/lab-arquitetura"

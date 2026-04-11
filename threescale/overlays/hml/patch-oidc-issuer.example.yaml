@@ -1,0 +1,3 @@
+- op: replace
+  path: /spec/deployment/apicastHosted/authentication/oidc/issuerEndpoint
+  value: "https://3scale-admin:REPLACE_ME@sso-hml.orizon.com.br/auth/realms/lab-arquitetura-hml"

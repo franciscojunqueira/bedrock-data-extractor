@@ -1,0 +1,53 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: pdf-extractor-3scale
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: document-extractor
+spec:
+  description: "3scale API Product config for pdf-extractor (dev/hml/prd)"
+
+  # Fonte — monorepo do pdf-extractor
+  sourceRepos:
+    - http://gitlab.orizon.local/arquitetura/arquitetura-de-ia/pdf-health-data-extractor.git
+
+  # Destinos: namespaces dedicados para as CRs do 3scale Operator por ambiente
+  destinations:
+    - namespace: threescale-config-dev
+      server: https://kubernetes.default.svc
+    - namespace: threescale-config-hml
+      server: https://kubernetes.default.svc
+    - namespace: threescale-config-prd
+      server: https://kubernetes.default.svc
+
+  # Tipos de recurso permitidos
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: capabilities.3scale.net
+      kind: Product
+    - group: capabilities.3scale.net
+      kind: Backend
+    - group: capabilities.3scale.net
+      kind: ActiveDoc
+    - group: capabilities.3scale.net
+      kind: DeveloperAccount
+    - group: capabilities.3scale.net
+      kind: DeveloperUser
+    - group: capabilities.3scale.net
+      kind: Application
+    - group: ""
+      kind: Secret
+    - group: bitnami.com
+      kind: SealedSecret
+    - group: external-secrets.io
+      kind: ExternalSecret
+
+  # Sync windows — prd so sincroniza em janela manual
+  syncWindows:
+    - kind: deny
+      schedule: "0 0 * * *"
+      duration: 24h
+      applications:
+        - pdf-extractor-3scale-prd
+      manualSync: true

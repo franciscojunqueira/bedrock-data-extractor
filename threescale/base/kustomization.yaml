@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ============================================================================
+# 3scale — base manifests (Product + Backend via 3scale Operator CRDs)
+# ============================================================================
+#
+# Estes recursos sao reconciliados pelo 3scale Operator instalado no cluster
+# onde roda o 3scale (namespace tipicamente `3scale` ou `3scale-amp`).
+#
+# O Operator observa CRs `capabilities.3scale.net/v1beta1/{Product,Backend}`
+# em qualquer namespace e sincroniza com a tenant apontada pela Secret
+# referenciada em `providerAccountRef`.
+#
+# Overlays em ../overlays/{dev,hml,prd} aplicam:
+#   - patch do privateBaseURL do Backend (Route OpenShift por ambiente)
+#   - patch do issuerEndpoint do Product (RHSSO por ambiente)
+#   - labels de instance/environment
+# ============================================================================
+
+resources:
+  - backend.yaml
+  - product.yaml
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/name: pdf-extractor
+      app.kubernetes.io/part-of: document-extractor
+      app.kubernetes.io/managed-by: kustomize

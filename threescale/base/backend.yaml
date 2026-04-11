@@ -1,0 +1,22 @@
+apiVersion: capabilities.3scale.net/v1beta1
+kind: Backend
+metadata:
+  name: pdf-extractor-backend
+  labels:
+    app.kubernetes.io/name: pdf-extractor
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: document-extractor
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  name: pdf-extractor-backend
+  systemName: pdf_extractor_backend
+  description: "Upstream FastAPI extract-documents (OpenShift Route)"
+
+  # Overlays substituem privateBaseURL por ambiente
+  privateBaseURL: https://extract-documents-route-lab-arquitetura.apps.ocpdh.orizon.local:443
+
+  # Regras de hits no nível do Backend (opcional — mantidas no Product)
+  mappingRules: []
+
+  providerAccountRef:
+    name: threescale-provider-account

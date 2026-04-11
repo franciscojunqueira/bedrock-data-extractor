@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ============================================================================
+# 3scale overlay DEV — tenant lab-arquitetura-dev
+# ============================================================================
+#
+# Backend aponta para a Route OpenShift do namespace `lab-arquitetura`.
+# OIDC aponta para o realm `lab-arquitetura` do RHSSO dev.
+# ============================================================================
+
+namespace: threescale-config-dev
+
+resources:
+  - ../../base
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/instance: pdf-extractor-dev
+      app.kubernetes.io/environment: development
+
+patches:
+  # -- Backend: privateBaseURL para a Route dev --------------------------------
+  - target:
+      kind: Backend
+      name: pdf-extractor-backend
+    patch: |-
+      - op: replace
+        path: /spec/privateBaseURL
+        value: https://extract-documents-route-lab-arquitetura.apps.ocpdh.orizon.local:443
+
+  # -- Product: issuerEndpoint RHSSO dev ---------------------------------------
+  # O issuer contem credenciais do client Zync (3scale-admin).
+  # Em ambiente real, substituir por SealedSecret/ESO e usar ArgoCD Vault Plugin.
+  - path: patch-oidc-issuer.yaml
+    target:
+      kind: Product
+      name: pdf-extractor

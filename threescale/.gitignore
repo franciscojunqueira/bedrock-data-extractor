@@ -1,0 +1,4 @@
+# Arquivos com credenciais reais — nunca comitar
+**/patch-oidc-issuer.yaml
+**/provider-account-secret.yaml
+**/secret.env

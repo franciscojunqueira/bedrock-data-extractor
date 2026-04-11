@@ -1,0 +1,76 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: pdf-extractor-3scale
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: document-extractor
+spec:
+  # goTemplate permite usar .values.<campo> no template
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+
+  generators:
+    - list:
+        elements:
+          - env: dev
+            autoSync: true
+            selfHeal: true
+          - env: hml
+            autoSync: true
+            selfHeal: true
+          - env: prd
+            autoSync: false      # prd = sync manual (aprovacao humana)
+            selfHeal: false
+
+  template:
+    metadata:
+      name: pdf-extractor-3scale-{{ .env }}
+      labels:
+        app.kubernetes.io/name: pdf-extractor
+        app.kubernetes.io/component: 3scale-config
+        app.kubernetes.io/environment: "{{ .env }}"
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: pdf-extractor-3scale
+
+      source:
+        repoURL: http://gitlab.orizon.local/arquitetura/arquitetura-de-ia/pdf-health-data-extractor.git
+        targetRevision: HEAD
+        path: threescale/overlays/{{ .env }}
+
+        # ArgoCD Vault Plugin — injeta credenciais (token 3scale, issuer OIDC)
+        # em tempo de sync. Requer avp instalado no argocd-repo-server.
+        plugin:
+          name: argocd-vault-plugin-kustomize
+
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: threescale-config-{{ .env }}
+
+      syncPolicy:
+        automated:
+          prune: "{{ .autoSync }}"
+          selfHeal: "{{ .selfHeal }}"
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+          - PruneLast=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 30s
+            maxDuration: 5m
+            factor: 2
+
+      # Respeitar a reconciliacao do 3scale Operator (lock_version, etc.)
+      ignoreDifferences:
+        - group: capabilities.3scale.net
+          kind: Product
+          jsonPointers:
+            - /status
+        - group: capabilities.3scale.net
+          kind: Backend
+          jsonPointers:
+            - /status
