@@ -1,0 +1,56 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ============================================================================
+# Overlay HML (homologacao) — placeholder, ajustar namespace conforme Orizon
+# ============================================================================
+
+namespace: extract-documents-hml
+
+resources:
+  - ../../base
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/instance: extract-documents-hml
+      app.kubernetes.io/version: v4-multi-schema
+
+images:
+  - name: quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents
+    newTag: v4-multi-schema
+
+replicas:
+  - name: extract-documents
+    count: 2
+
+patches:
+  - target:
+      kind: Route
+      name: extract-documents-route
+    patch: |-
+      - op: add
+        path: /spec/host
+        value: extract-documents-hml.apps.ocpdh.orizon.local
+  # Recursos maiores em HML
+  - target:
+      kind: Deployment
+      name: extract-documents
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: "2"
+            memory: 2Gi
+
+secretGenerator:
+  - name: extract-documents
+    files:
+      - .env=secret.env
+    type: Opaque
+    options:
+      disableNameSuffixHash: true

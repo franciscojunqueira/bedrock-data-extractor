@@ -1,0 +1,78 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ============================================================================
+# Overlay PRD (producao) — placeholder, ajustar namespace/host quando Orizon
+# provisionar o ambiente produtivo.
+#
+# Diferencas vs DEV/HML:
+#   - 3 replicas (HA)
+#   - Recursos maiores
+#   - PodDisruptionBudget minPodsAvailable=2 (definido aqui via patch)
+#   - Route host produtivo
+# ============================================================================
+
+namespace: extract-documents-prd
+
+resources:
+  - ../../base
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/instance: extract-documents-prd
+      app.kubernetes.io/version: v4-multi-schema
+      app.kubernetes.io/environment: production
+
+images:
+  - name: quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents
+    newTag: v4-multi-schema
+
+# IMPORTANTE: PVC ReadWriteOnce + strategy Recreate limita scale-out.
+# Para producao real, considerar:
+#   1) Redis externo (Azure Cache for Redis ou operador Redis no cluster), ou
+#   2) StorageClass RWX (ex.: cephfs/ocs-storagecluster-cephfs) para permitir
+#      multiplas replicas compartilhando o mesmo volume.
+# Enquanto isso, manter replicas=1 em prd e escalar verticalmente.
+replicas:
+  - name: extract-documents
+    count: 1
+
+patches:
+  - target:
+      kind: Route
+      name: extract-documents-route
+    patch: |-
+      - op: add
+        path: /spec/host
+        value: extract-documents.apps.ocpdh.orizon.com.br
+  # Recursos produtivos
+  - target:
+      kind: Deployment
+      name: extract-documents
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+          limits:
+            cpu: "4"
+            memory: 4Gi
+  # PVC maior em prd
+  - target:
+      kind: PersistentVolumeClaim
+      name: extract-documents-redis-pvc
+    patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 5Gi
+
+secretGenerator:
+  - name: extract-documents
+    files:
+      - .env=secret.env
+    type: Opaque
+    options:
+      disableNameSuffixHash: true

@@ -1,0 +1,26 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: extract-documents-route
+  labels:
+    app.kubernetes.io/name: extract-documents
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: document-extractor
+    app.kubernetes.io/managed-by: kustomize
+  annotations:
+    # OCR + LLM podem levar ate 90s por documento — aumenta o timeout padrao
+    # do HAProxy (30s) para nao matar requests longas.
+    haproxy.router.openshift.io/timeout: 120s
+spec:
+  # Host omitido no base — overlays definem por ambiente
+  path: /
+  port:
+    targetPort: 8000
+  to:
+    kind: Service
+    name: extract-documents-service
+    weight: 100
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None

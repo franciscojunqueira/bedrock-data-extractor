@@ -30,6 +30,13 @@ wheels/
 .env.azure.staging
 .env.azure.prod
 
+# Kustomize secrets (per-environment, nao versionar)
+k8s/overlays/*/secret.env
+
+# Redis local dump
+dump.rdb
+*.rdb
+
 # Azure artifacts (parameters podem conter emails/identificadores internos)
 infra/azure/main.parameters.json
 infra/azure/foundry.parameters.json

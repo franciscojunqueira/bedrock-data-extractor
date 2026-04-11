@@ -1,0 +1,137 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: extract-documents
+  labels:
+    app.kubernetes.io/name: extract-documents
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: document-extractor
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  # Recreate obrigatorio: PVC redis-data e ReadWriteOnce, nao pode ser montado
+  # em 2 pods simultaneamente durante rolling update.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: extract-documents
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: extract-documents
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: document-extractor
+      annotations:
+        # Istio sidecar interfere com TLS outbound (conexao ao SSO).
+        # Ver autorize-conversacional que tambem desabilita.
+        sidecar.istio.io/inject: "false"
+    spec:
+      containers:
+        # ====================================================================
+        # Main application
+        # ====================================================================
+        - name: extract-documents
+          image: quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              protocol: TCP
+              name: http
+          env:
+            # Redis sidecar (localhost)
+            - name: REDIS_URL
+              value: redis://localhost:6379
+            # Downward API: namespace e nome do pod disponiveis na UI
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: APP_VERSION
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['app.kubernetes.io/version']
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 10
+          volumeMounts:
+            - name: env-config
+              mountPath: /app/.env
+              subPath: .env
+              readOnly: true
+
+        # ====================================================================
+        # Redis sidecar (schema store)
+        # ====================================================================
+        - name: redis
+          image: quay-corp.orizon.com.br/ocpdh_lab-arquitetura/redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 6379
+              protocol: TCP
+              name: redis
+          args:
+            - redis-server
+            - "--save"
+            - "60"
+            - "1"
+            - "--dir"
+            - /data
+            - "--appendonly"
+            - "no"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+
+      volumes:
+        - name: env-config
+          secret:
+            secretName: extract-documents
+            defaultMode: 0400
+        - name: redis-data
+          persistentVolumeClaim:
+            claimName: extract-documents-redis-pvc

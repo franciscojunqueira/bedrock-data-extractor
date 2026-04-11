@@ -1,0 +1,44 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ============================================================================
+# Overlay DEV — namespace lab-arquitetura (ocpdh)
+# ============================================================================
+
+namespace: lab-arquitetura
+
+resources:
+  - ../../base
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/instance: extract-documents-dev
+      app.kubernetes.io/version: v4-multi-schema
+
+images:
+  - name: quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents
+    newTag: v4-multi-schema
+
+# Patches especificos do ambiente
+patches:
+  # Injeta host na route
+  - target:
+      kind: Route
+      name: extract-documents-route
+    patch: |-
+      - op: add
+        path: /spec/host
+        value: extract-documents-route-lab-arquitetura.apps.ocpdh.orizon.local
+
+# Secret gerado a partir de secret.env (gitignored por seguranca)
+# Gere o arquivo copiando secret.env.example e preenchendo os valores reais:
+#   cp ../../base/secret.env.example ./secret.env
+#   vim ./secret.env
+secretGenerator:
+  - name: extract-documents
+    files:
+      - .env=secret.env
+    type: Opaque
+    options:
+      disableNameSuffixHash: true
