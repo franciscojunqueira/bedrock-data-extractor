@@ -152,6 +152,10 @@ class AzureProvider(ExtractorProvider):
     # Interface ExtractorProvider
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _is_pdf(data: bytes) -> bool:
+        return data[:5] == b'%PDF-'
+
     def extract_text(self, pdf_bytes: bytes) -> ExtractionResult:
         """Cascata OCR Azure-only: Document Intelligence → pypdf → Vision Read.
 
@@ -224,8 +228,8 @@ class AzureProvider(ExtractorProvider):
                         "tentando pypdf"
                     )
 
-            # Tentativa 2 — pypdf (fallback leve)
-            if extracted_text is None:
+            # Tentativa 2 — pypdf (fallback leve, PDF-only)
+            if extracted_text is None and self._is_pdf(pdf_bytes):
                 try:
                     reader = PdfReader(io.BytesIO(pdf_bytes))
                     text = ""

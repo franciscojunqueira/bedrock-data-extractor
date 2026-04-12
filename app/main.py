@@ -35,6 +35,8 @@ from app.auth import (
 )
 from app import jobs, stats, storage
 
+ALLOWED_EXTENSIONS = ('.pdf', '.jpg', '.jpeg', '.png', '.tiff', '.tif', '.bmp')
+
 app = FastAPI(title="Document Extractor API")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
@@ -413,8 +415,8 @@ async def extract_data(
     started_at = jobs._now_iso()
 
     try:
-        if not file.filename.lower().endswith('.pdf'):
-            raise HTTPException(status_code=400, detail="Apenas arquivos PDF sao suportados")
+        if not file.filename.lower().endswith(ALLOWED_EXTENSIONS):
+            raise HTTPException(status_code=400, detail="Formato nao suportado. Aceitos: PDF, JPG, PNG, TIFF, BMP")
 
         file_content = await file.read()
         from app.extraction import run_pipeline
@@ -495,16 +497,17 @@ async def extract_async(
     caller = _get_api_user(request)
     azp = _caller_azp(caller)
 
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Apenas arquivos PDF sao suportados")
+    if not file.filename.lower().endswith(ALLOWED_EXTENSIONS):
+        raise HTTPException(status_code=400, detail="Formato nao suportado. Aceitos: PDF, JPG, PNG, TIFF, BMP")
 
-    pdf_bytes = await file.read()
+    file_bytes = await file.read()
 
     try:
         state = await jobs.submit_job(
-            pdf_bytes=pdf_bytes,
+            file_bytes=file_bytes,
             schema_name=schema,
             azp=azp,
+            filename=file.filename or "document.pdf",
             callback_url=callback_url,
             callback_secret=callback_secret,
         )

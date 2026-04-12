@@ -1,8 +1,9 @@
 # PDF Health Data Extractor
 
-Extração automática de dados estruturados de documentos PDF (guias TISS, laudos,
-solicitações e outros) usando Azure AI + LLM. Plataforma multi-schema: cadastre
-novos formatos de extração em runtime, sem redeploy nem retreinamento.
+Extração automática de dados estruturados de documentos PDF e imagens
+(JPG, PNG, TIFF, BMP) — guias TISS, laudos, solicitações e outros — usando
+Azure AI + LLM. Plataforma multi-schema: cadastre novos formatos de extração
+em runtime, sem redeploy nem retreinamento.
 
 > **Origem:** esta solução é derivada do projeto open source
 > [`franciscojunqueira/bedrock-data-extractor`](https://github.com/franciscojunqueira/bedrock-data-extractor),

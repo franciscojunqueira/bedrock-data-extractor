@@ -296,15 +296,15 @@ MIN_SECRET_LEN = 16
 
 
 def _validate_submission(
-    pdf_bytes: bytes,
+    file_bytes: bytes,
     schema_name: str,
     callback_url: Optional[str],
     callback_secret: Optional[str],
 ) -> None:
-    if not pdf_bytes:
-        raise JobError("pdf vazio")
-    if len(pdf_bytes) > MAX_PDF_BYTES:
-        raise JobError(f"pdf excede o tamanho maximo ({MAX_PDF_BYTES} bytes)")
+    if not file_bytes:
+        raise JobError("arquivo vazio")
+    if len(file_bytes) > MAX_PDF_BYTES:
+        raise JobError(f"arquivo excede o tamanho maximo ({MAX_PDF_BYTES} bytes)")
     if schema_store.get_schema(schema_name) is None:
         raise JobError(f"schema '{schema_name}' nao existe")
     if callback_url:
@@ -329,19 +329,19 @@ def _validate_submission(
 # Submit + state update
 # ---------------------------------------------------------------------------
 async def submit_job(
-    pdf_bytes: bytes,
+    file_bytes: bytes,
     schema_name: str,
     azp: str,
+    filename: str = "document.pdf",
     callback_url: Optional[str] = None,
     callback_secret: Optional[str] = None,
 ) -> JobState:
-    """Validate, upload PDF to object storage, persist state, schedule worker."""
-    _validate_submission(pdf_bytes, schema_name, callback_url, callback_secret)
+    """Validate, upload file to object storage, persist state, schedule worker."""
+    _validate_submission(file_bytes, schema_name, callback_url, callback_secret)
 
     job_id = _gen_job_id()
 
-    # Upload to S3 in a thread so event loop is not blocked on large PDFs
-    pdf_key = await asyncio.to_thread(storage.upload_pdf, job_id, pdf_bytes)
+    pdf_key = await asyncio.to_thread(storage.upload_file, job_id, file_bytes, filename)
 
     state = JobState(
         job_id=job_id,
@@ -352,7 +352,7 @@ async def submit_job(
         created_at=_now_iso(),
         updated_at=_now_iso(),
         pdf_key=pdf_key,
-        pdf_size=len(pdf_bytes),
+        pdf_size=len(file_bytes),
         callback_status=CALLBACK_PENDING if callback_url else CALLBACK_SKIPPED,
         callback_attempts=0,
         callback_url=callback_url,
@@ -364,7 +364,7 @@ async def submit_job(
     # Launch worker task without awaiting (fire-and-forget)
     asyncio.create_task(_run_job(job_id))
 
-    log.info("job submitted id=%s azp=%s schema=%s size=%d", job_id, azp, schema_name, len(pdf_bytes))
+    log.info("job submitted id=%s azp=%s schema=%s size=%d", job_id, azp, schema_name, len(file_bytes))
     return state
 
 

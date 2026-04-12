@@ -125,32 +125,55 @@ def reset_client() -> None:
     _health_cache = None
 
 
-def _key_for(job_id: str) -> str:
-    return f"jobs/{job_id}.pdf"
+MIME_MAP = {
+    '.pdf': 'application/pdf',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.tiff': 'image/tiff', '.tif': 'image/tiff',
+    '.bmp': 'image/bmp',
+}
 
 
-def upload_pdf(job_id: str, pdf_bytes: bytes) -> str:
-    """Upload PDF bytes to the bucket under ``jobs/{job_id}.pdf``.
+def _key_for(job_id: str, filename: str = "") -> str:
+    ext = os.path.splitext(filename)[1].lower() if filename else ".pdf"
+    if not ext:
+        ext = ".pdf"
+    return f"jobs/{job_id}{ext}"
 
-    Returns the object key (relative to bucket).
-    Raises: botocore exceptions on failure (caller should convert to HTTP 500).
+
+def upload_file(job_id: str, file_bytes: bytes, filename: str = "") -> str:
+    """Upload file bytes to the bucket under ``jobs/{job_id}.{ext}``.
+
+    Detects the extension and content-type from ``filename``. Falls back
+    to ``.pdf`` / ``application/pdf`` when no filename is provided
+    (backward compatibility).
     """
-    key = _key_for(job_id)
+    key = _key_for(job_id, filename)
+    ext = os.path.splitext(filename)[1].lower() if filename else ".pdf"
+    content_type = MIME_MAP.get(ext, "application/octet-stream")
     get_s3_client().put_object(
         Bucket=_bucket_name(),
         Key=key,
-        Body=pdf_bytes,
-        ContentType="application/pdf",
+        Body=file_bytes,
+        ContentType=content_type,
         Metadata={"job-id": job_id},
     )
-    log.debug("uploaded pdf to s3: bucket=%s key=%s size=%d", _bucket_name(), key, len(pdf_bytes))
+    log.debug("uploaded file to s3: bucket=%s key=%s size=%d ct=%s", _bucket_name(), key, len(file_bytes), content_type)
     return key
 
 
-def download_pdf(key: str) -> bytes:
-    """Download a PDF by object key. Raises on 404."""
+# Backward compat alias — callers that still use the old name
+upload_pdf = upload_file
+
+
+def download_file(key: str) -> bytes:
+    """Download a file by object key. Raises on 404."""
     resp = get_s3_client().get_object(Bucket=_bucket_name(), Key=key)
     return resp["Body"].read()
+
+
+# Backward compat alias
+download_pdf = download_file
 
 
 def delete_pdf(key: str) -> None:

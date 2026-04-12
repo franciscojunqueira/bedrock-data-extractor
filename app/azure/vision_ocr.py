@@ -70,65 +70,77 @@ def _get_client():
         return _cached_client
 
 
-def extract_with_vision_read(pdf_bytes: bytes) -> str:
-    """Extrai texto de um PDF via Azure AI Vision Read (OCR).
+def _is_pdf(data: bytes) -> bool:
+    return data[:5] == b'%PDF-'
 
-    Renderiza cada página do PDF como PNG 300 DPI (via PyMuPDF) e envia cada
-    imagem para ``ImageAnalysisClient.analyze`` com ``visual_features=[READ]``.
-    Concatena as linhas extraídas de todas as páginas separando-as por
-    ``\\n\\n``.
+
+def _analyze_single_image(client, image_bytes: bytes) -> list[str]:
+    """Analyze one image via Vision Read and return extracted lines."""
+    from azure.ai.vision.imageanalysis.models import VisualFeatures
+
+    result = client.analyze(
+        image_data=image_bytes,
+        visual_features=[VisualFeatures.READ],
+    )
+    lines: list[str] = []
+    read_result = getattr(result, "read", None)
+    if read_result is not None:
+        for block in getattr(read_result, "blocks", []) or []:
+            for line in getattr(block, "lines", []) or []:
+                text = getattr(line, "text", None)
+                if text:
+                    lines.append(text)
+    return lines
+
+
+def extract_with_vision_read(file_bytes: bytes) -> str:
+    """Extrai texto de um PDF ou imagem via Azure AI Vision Read (OCR).
+
+    - **PDF**: renderiza cada página como PNG 300 DPI (via PyMuPDF) e
+      envia cada imagem pro Vision Read. Concatena o texto de todas as
+      páginas.
+    - **Imagem (JPG/PNG/TIFF/BMP)**: envia os bytes direto pro Vision
+      Read sem conversão — a API aceita esses formatos nativamente.
 
     Args:
-        pdf_bytes: Conteúdo binário do PDF.
+        file_bytes: Conteúdo binário do arquivo (PDF ou imagem).
 
     Returns:
-        Texto OCR concatenado de todas as páginas.
+        Texto OCR concatenado.
 
     Raises:
         Exception: Qualquer falha (render PyMuPDF, SDK Vision, auth) é
-            propagada com prefixo ``"Vision Read falhou: ..."`` para
-            facilitar log/triagem.
+            propagada com prefixo ``"Vision Read falhou: ..."``.
     """
-    import fitz  # PyMuPDF — já é dependência do projeto
-
-    from azure.ai.vision.imageanalysis.models import VisualFeatures
-
     print("🔄 Usando Vision Read como fallback OCR...")
 
     try:
         client = _get_client()
-        pdf_document = fitz.open(stream=pdf_bytes, filetype="pdf")
-        all_pages_text: list[str] = []
 
-        try:
-            for page_num in range(len(pdf_document)):
-                print(
-                    f"  📄 Processando página {page_num + 1}/{len(pdf_document)}"
-                )
-                page = pdf_document[page_num]
-                # 300 DPI, mesmo critério do fallback Rekognition (aws_fallback.py)
-                pix = page.get_pixmap(matrix=fitz.Matrix(300 / 72, 300 / 72))
-                png_bytes = pix.tobytes("png")
+        if _is_pdf(file_bytes):
+            import fitz
 
-                result = client.analyze(
-                    image_data=png_bytes,
-                    visual_features=[VisualFeatures.READ],
-                )
+            pdf_document = fitz.open(stream=file_bytes, filetype="pdf")
+            all_pages_text: list[str] = []
+            try:
+                for page_num in range(len(pdf_document)):
+                    print(
+                        f"  📄 Processando página {page_num + 1}/{len(pdf_document)}"
+                    )
+                    page = pdf_document[page_num]
+                    pix = page.get_pixmap(matrix=fitz.Matrix(300 / 72, 300 / 72))
+                    png_bytes = pix.tobytes("png")
+                    page_lines = _analyze_single_image(client, png_bytes)
+                    all_pages_text.append("\n".join(page_lines))
+            finally:
+                pdf_document.close()
+            full_text = "\n\n".join(all_pages_text)
+        else:
+            print("  🖼 Imagem direta — enviando pro Vision Read sem conversão")
+            lines = _analyze_single_image(client, file_bytes)
+            full_text = "\n".join(lines)
 
-                page_lines: list[str] = []
-                read_result = getattr(result, "read", None)
-                if read_result is not None:
-                    for block in getattr(read_result, "blocks", []) or []:
-                        for line in getattr(block, "lines", []) or []:
-                            text = getattr(line, "text", None)
-                            if text:
-                                page_lines.append(text)
-                all_pages_text.append("\n".join(page_lines))
-        finally:
-            pdf_document.close()
-
-        full_text = "\n\n".join(all_pages_text)
         print(f"✓ Vision Read extraiu {len(full_text)} caracteres")
         return full_text
-    except Exception as e:  # noqa: BLE001 — contextualiza e propaga
+    except Exception as e:  # noqa: BLE001
         raise Exception(f"Vision Read falhou: {e}") from e

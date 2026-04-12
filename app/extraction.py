@@ -166,7 +166,7 @@ def _build_medical_context(entities: dict) -> str:
 
 
 def run_pipeline(
-    pdf_bytes: bytes,
+    file_bytes: bytes,
     schema_name: str = "tiss-medico",
     progress: Optional[ProgressCallback] = None,
 ) -> dict:
@@ -178,21 +178,17 @@ def run_pipeline(
     parity comportamental.
 
     Args:
-        pdf_bytes: bytes do PDF (como recebido via UploadFile.read()).
+        file_bytes: bytes do arquivo (PDF ou imagem JPG/PNG/TIFF/BMP).
         schema_name: nome do ExtractionSchema a ser aplicado.
-        progress: callback opcional para reportar progresso. E invocado
-            com strings descritivas nos marcos:
-            ``"ocr"``, ``"ocr_done"``, ``"ta4h"`` (se enabled),
-            ``"llm_running"``, ``"validating"``, ``"done"``.
+        progress: callback opcional para reportar progresso.
 
     Returns:
         Dicionario JSON estruturado conforme o ``json_schema`` do
         ExtractionSchema selecionado.
 
     Raises:
-        ValueError: PDF vazio, sem texto extraivel, ou schema desconhecido.
-        RuntimeError: Falha na cascata de modelos LLM (todos os retries
-            esgotados).
+        ValueError: Arquivo vazio, sem texto extraivel, ou schema desconhecido.
+        RuntimeError: Falha na cascata de modelos LLM.
         Qualquer excecao do provider (boto/azure): propagada ao chamador.
     """
     # Importacao tardia para evitar custo de inicializacao em testes que
@@ -206,17 +202,17 @@ def run_pipeline(
             except Exception:  # noqa: BLE001 - progress nao deve quebrar o pipeline
                 pass
 
-    if not pdf_bytes:
-        raise ValueError("PDF vazio")
+    if not file_bytes:
+        raise ValueError("Arquivo vazio")
 
     provider = get_provider()
 
     _emit("ocr")
-    extraction = provider.extract_text(pdf_bytes)
+    extraction = provider.extract_text(file_bytes)
     _emit("ocr_done")
 
     if not extraction.text or len(extraction.text.strip()) < 10:
-        raise ValueError("Nao foi possivel extrair texto do PDF")
+        raise ValueError("Nao foi possivel extrair texto do documento")
 
     # Enriquecimento: anexa entidades medicas detectadas ao contexto.
     # TA4H so emite progress se o provider realmente chamou (entidades != None).

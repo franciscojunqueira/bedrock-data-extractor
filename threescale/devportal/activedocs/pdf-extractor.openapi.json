@@ -49,7 +49,7 @@
           "Extraction"
         ],
         "summary": "[Legado] Extrai dados sincronamente",
-        "description": "Endpoint sincrono legado. Processa o PDF na mesma request e devolve o JSON final. **Sujeito a HTTP 504 em PDFs grandes** por causa do timeout default de 30s do Route do OpenShift. Para producao, prefira `POST /api/extract/async`.",
+        "description": "Endpoint sincrono legado. Processa o PDF ou imagem (JPG, PNG, TIFF, BMP) na mesma request e devolve o JSON final. **Sujeito a HTTP 504 em PDFs grandes** por causa do timeout default de 30s do Route do OpenShift. Para producao, prefira `POST /api/extract/async`.",
         "operationId": "extractPdf",
         "requestBody": {
           "required": true,
@@ -117,7 +117,7 @@
           "Extraction (async)"
         ],
         "summary": "Submete extracao assincrona (recomendado)",
-        "description": "Recebe um PDF, persiste no bucket ODF e enfileira um job de processamento. Retorna **HTTP 202** imediatamente (<200ms) com `job_id`, `poll_url` e `expires_at`. O cliente recupera o resultado por UM dos dois caminhos:\n\n**(1) Polling** — faca `GET /api/extract/jobs/{job_id}` periodicamente (respeite o header `Retry-After`) ate `status=\"done\"`. Nesse ponto o `result` estara no corpo da resposta.\n\n**(2) Callback (webhook)** — passe `callback_url` (HTTPS) e `callback_secret` (min 16 chars) no form body. Quando o job termina, o backend envia um `POST` para essa URL com o resultado no body e assinatura HMAC-SHA256 no header `X-Signature` (formato `sha256=<hex>`). Cliente deve validar a assinatura antes de confiar no payload:\n\n```python\nimport hmac, hashlib\nsig = 'sha256=' + hmac.new(secret.encode(), body_bytes, hashlib.sha256).hexdigest()\nassert hmac.compare_digest(sig, request.headers['X-Signature'])\n```\n\nRetries de callback: 3 tentativas com backoff exponencial (1s, 2s, 4s). Jobs sao isolados por `azp` (client_id) — um cliente nao pode recuperar jobs de outro. TTL: 1h.",
+        "description": "Recebe um PDF ou imagem (JPG, PNG, TIFF, BMP), persiste no bucket ODF e enfileira um job de processamento. Retorna **HTTP 202** imediatamente (<200ms) com `job_id`, `poll_url` e `expires_at`. O cliente recupera o resultado por UM dos dois caminhos:\n\n**(1) Polling** — faca `GET /api/extract/jobs/{job_id}` periodicamente (respeite o header `Retry-After`) ate `status=\"done\"`. Nesse ponto o `result` estara no corpo da resposta.\n\n**(2) Callback (webhook)** — passe `callback_url` (HTTPS) e `callback_secret` (min 16 chars) no form body. Quando o job termina, o backend envia um `POST` para essa URL com o resultado no body e assinatura HMAC-SHA256 no header `X-Signature` (formato `sha256=<hex>`). Cliente deve validar a assinatura antes de confiar no payload:\n\n```python\nimport hmac, hashlib\nsig = 'sha256=' + hmac.new(secret.encode(), body_bytes, hashlib.sha256).hexdigest()\nassert hmac.compare_digest(sig, request.headers['X-Signature'])\n```\n\nRetries de callback: 3 tentativas com backoff exponencial (1s, 2s, 4s). Jobs sao isolados por `azp` (client_id) — um cliente nao pode recuperar jobs de outro. TTL: 1h.",
         "operationId": "extractPdfAsync",
         "requestBody": {
           "required": true,
