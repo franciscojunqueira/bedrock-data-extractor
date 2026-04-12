@@ -55,7 +55,7 @@ else
   export DEPLOY_FOUNDRY="false"
 fi
 
-export RG_NAME="rg-${APP_NAME}-extractor-${ENVIRONMENT}"
+export RG_NAME="rg-${APP_NAME}-${ENVIRONMENT}"
 export FOUNDRY_RG_NAME="${RG_NAME}-foundry"
 export DEPLOYMENT_NAME="deploy-$(date +%Y%m%d-%H%M%S)"
 

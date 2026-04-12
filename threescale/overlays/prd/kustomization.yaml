@@ -2,7 +2,9 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 # ============================================================================
-# 3scale overlay PRD — tenant producao (placeholder, confirmar com Orizon)
+# 3scale overlay PRD — tenant 3scale dedicada de producao (separada das
+# tenants dev e hml — confirmado com Orizon). Hostname da Route
+# `extract-documents` ainda provisorio — atualizar quando a Route existir.
 # ============================================================================
 
 namespace: threescale-config-prd

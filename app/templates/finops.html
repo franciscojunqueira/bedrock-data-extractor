@@ -1,0 +1,803 @@
+{% extends "base.html" %}
+{% block title %}FinOps - Document Extractor{% endblock %}
+{% block nav_finops %}active{% endblock %}
+{% block page_title %}FinOps{% endblock %}
+
+{% block styles %}
+.stats-wrap { max-width: 1280px; }
+
+.stats-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.stats-toolbar .title {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+.stats-toolbar .actions { display: flex; gap: 8px; }
+
+.filter-bar {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+}
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 130px;
+}
+.filter-group label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+.filter-group select,
+.filter-group input[type="date"] {
+  padding: 6px 9px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  font-family: var(--font);
+  color: var(--text-primary);
+}
+.filter-group input[type="date"] { font-family: var(--font-mono); }
+.filter-range { display: flex; gap: 6px; }
+.filter-range.hidden { display: none; }
+.filter-reset {
+  padding: 7px 12px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-weight: 600;
+}
+.filter-reset:hover { color: var(--orizon-blue); border-color: var(--orizon-blue); }
+.filter-summary {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  margin-left: auto;
+  padding-bottom: 6px;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.kpi-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-sm);
+}
+.kpi-label {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.kpi-value {
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--orizon-blue);
+  letter-spacing: -.5px;
+  line-height: 1.1;
+}
+.kpi-delta {
+  font-size: 11px;
+  margin-top: 6px;
+  color: var(--text-secondary);
+}
+.kpi-delta.pos { color: var(--success); }
+.kpi-delta.neg { color: var(--error); }
+.kpi-sub {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin-top: 4px;
+}
+.kpi-warning {
+  font-size: 10px;
+  color: #b45309; /* amber-700 */
+  background: #fef3c7; /* amber-100 */
+  border-radius: var(--radius);
+  padding: 3px 7px;
+  margin-top: 6px;
+  line-height: 1.35;
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.charts-grid.donuts { grid-template-columns: 1fr 1fr; }
+@media (max-width: 1000px) {
+  .charts-grid,
+  .charts-grid.donuts { grid-template-columns: 1fr; }
+}
+
+.chart-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-sm);
+  min-height: 260px;
+}
+.chart-card h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 14px;
+}
+.chart-wrap { position: relative; height: 260px; }
+.chart-wrap.tall { height: 300px; }
+.chart-wrap.short { height: 220px; }
+
+.table-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-sm);
+}
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.stats-table th {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  letter-spacing: .5px;
+}
+.stats-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+.badge-status {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  font-family: var(--font);
+}
+.badge-status.done { background: var(--success-bg); color: var(--success); }
+.badge-status.error { background: var(--error-bg); color: var(--error); }
+.badge-status.processing,
+.badge-status.queued { background: var(--accent-subtle); color: var(--orizon-blue); }
+
+.empty-state {
+  padding: 40px;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+{% endblock %}
+
+{% block content %}
+<div class="stats-wrap">
+  <div class="stats-toolbar">
+    <div class="title" id="stats-period">Carregando…</div>
+    <div class="actions">
+      <select id="export-month" class="btn-secondary btn-sm" style="padding:5px 11px;font-size:12px;"></select>
+      <button id="export-csv" class="btn btn-secondary btn-sm" type="button">📥 Exportar CSV</button>
+      <button id="export-json" class="btn btn-secondary btn-sm" type="button">📥 Exportar JSON</button>
+    </div>
+  </div>
+
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label for="f-preset">Período</label>
+      <select id="f-preset">
+        <option value="today">Hoje</option>
+        <option value="last24h">Últimas 24h</option>
+        <option value="7d">7 dias</option>
+        <option value="30d" selected>30 dias</option>
+        <option value="month">Mês corrente</option>
+        <option value="prev_month">Mês anterior</option>
+        <option value="custom">Personalizado</option>
+      </select>
+    </div>
+    <div class="filter-group filter-range hidden" id="f-range-wrap">
+      <label>Intervalo</label>
+      <div class="filter-range">
+        <input type="date" id="f-start">
+        <input type="date" id="f-end">
+      </div>
+    </div>
+    <div class="filter-group">
+      <label for="f-granularity">Granularidade</label>
+      <select id="f-granularity">
+        <option value="">Auto</option>
+        <option value="hour">Hora</option>
+        <option value="day">Dia</option>
+        <option value="week">Semana</option>
+        <option value="month">Mês</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label for="f-client">Cliente</label>
+      <select id="f-client"><option value="">Todos</option></select>
+    </div>
+    <div class="filter-group">
+      <label for="f-schema">Schema</label>
+      <select id="f-schema"><option value="">Todos</option></select>
+    </div>
+    <div class="filter-group">
+      <label for="f-status">Status</label>
+      <select id="f-status">
+        <option value="">Todos</option>
+        <option value="done">Done</option>
+        <option value="error">Error</option>
+      </select>
+    </div>
+    <button class="filter-reset" id="f-reset" type="button">Limpar filtros</button>
+    <div class="filter-summary" id="f-summary"></div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Documentos</div>
+      <div class="kpi-value" id="kpi-docs">—</div>
+      <div class="kpi-delta" id="kpi-docs-delta">vs janela anterior</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Taxa de sucesso</div>
+      <div class="kpi-value" id="kpi-success">—</div>
+      <div class="kpi-sub" id="kpi-success-sub">done / total</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Clientes ativos</div>
+      <div class="kpi-value" id="kpi-clients">—</div>
+      <div class="kpi-sub">na janela filtrada</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Custo estimado</div>
+      <div class="kpi-value" id="kpi-cost">—</div>
+      <div class="kpi-sub">fórmula estática · MVP</div>
+    </div>
+    <div class="kpi-card" id="kpi-card-real-cost" style="display:none">
+      <div class="kpi-label">Custo Azure real</div>
+      <div class="kpi-value" id="kpi-real-cost">—</div>
+      <div class="kpi-sub" id="kpi-real-cost-sub">Azure Cost Management</div>
+      <div class="kpi-warning" id="kpi-real-cost-warn" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-card" id="card-timeseries">
+      <h3>Volume de extrações — últimos 30 dias</h3>
+      <div class="chart-wrap tall"><canvas id="chart-timeseries"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Top clientes — mês corrente</h3>
+      <div class="chart-wrap tall"><canvas id="chart-topapps"></canvas></div>
+    </div>
+  </div>
+
+  <div class="charts-grid donuts" id="donuts-row">
+    <div class="chart-card" id="card-schemas">
+      <h3>Schemas mais usados</h3>
+      <div class="chart-wrap short"><canvas id="chart-schemas"></canvas></div>
+    </div>
+    <div class="chart-card" id="card-status">
+      <h3>Estado dos jobs (mês)</h3>
+      <div class="chart-wrap short"><canvas id="chart-status"></canvas></div>
+    </div>
+  </div>
+
+  <div class="table-card" id="real-cost-card" style="display:none">
+    <h3 style="font-size:13px;font-weight:600;margin-bottom:4px;">
+      Rateio de custo Azure por cliente
+    </h3>
+    <div class="kpi-sub" id="real-cost-disclaimer" style="margin-bottom:12px">
+      Proporcional a documentos processados · mês corrente · Azure Cost Management
+    </div>
+    <div class="charts-grid">
+      <div class="chart-wrap tall"><canvas id="chart-real-cost"></canvas></div>
+      <div>
+        <table class="stats-table" style="width:100%">
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Docs (mês)</th>
+              <th>Share</th>
+              <th>Custo Azure</th>
+            </tr>
+          </thead>
+          <tbody id="real-cost-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <h3 style="font-size:13px;font-weight:600;margin-bottom:12px;">Extrações recentes</h3>
+    <table class="stats-table">
+      <thead>
+        <tr>
+          <th>Job ID</th>
+          <th>Cliente</th>
+          <th>Schema</th>
+          <th>Status</th>
+          <th>Duração</th>
+          <th>Atualizado</th>
+        </tr>
+      </thead>
+      <tbody id="recent-jobs-body">
+        <tr><td colspan="6" class="empty-state">Carregando…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/chart.umd.min.js" defer></script>
+<script defer>
+(function() {
+  var charts = {};
+
+  function fmtInt(n) {
+    return (n == null ? 0 : n).toLocaleString('pt-BR');
+  }
+  function fmtBRL(n) {
+    return 'R$ ' + (Number(n || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function fmtDate(s) {
+    if (!s) return '';
+    try {
+      var d = new Date(s);
+      return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return s; }
+  }
+  function fmtDuration(s) {
+    if (s == null) return '—';
+    if (s < 60) return Math.round(s) + 's';
+    return Math.floor(s / 60) + 'm ' + Math.round(s % 60) + 's';
+  }
+
+  function clearChildren(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function populateMonthDropdown() {
+    var sel = document.getElementById('export-month');
+    var now = new Date();
+    for (var i = 0; i < 6; i++) {
+      var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      var yyyymm = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      var opt = document.createElement('option');
+      opt.value = yyyymm;
+      opt.textContent = yyyymm;
+      sel.appendChild(opt);
+    }
+  }
+
+  function fmtCurrency(n, currency) {
+    var amount = Number(n || 0).toLocaleString('pt-BR', {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+    if (!currency || currency === 'BRL') return 'R$ ' + amount;
+    return (currency || '') + ' ' + amount;
+  }
+
+  function renderKPIs(k) {
+    document.getElementById('kpi-docs').textContent = fmtInt(k.docs_total);
+    var delta = k.delta_vs_previous_window_pct || 0;
+    var dEl = document.getElementById('kpi-docs-delta');
+    dEl.textContent = (delta >= 0 ? '▲ +' : '▼ ') + delta.toFixed(1) + '% vs janela anterior';
+    dEl.className = 'kpi-delta ' + (delta >= 0 ? 'pos' : 'neg');
+    document.getElementById('kpi-success').textContent = (k.success_rate_pct || 0).toFixed(1) + '%';
+    document.getElementById('kpi-success-sub').textContent =
+      fmtInt(k.docs_done) + ' done · ' + fmtInt(k.docs_error) + ' error';
+    document.getElementById('kpi-clients').textContent = fmtInt(k.active_clients);
+    document.getElementById('kpi-cost').textContent = fmtBRL(k.estimated_cost_brl);
+
+    // Azure real cost KPI (optional — only shown when backend returns it)
+    var realCard = document.getElementById('kpi-card-real-cost');
+    var realVal = document.getElementById('kpi-real-cost');
+    var realSub = document.getElementById('kpi-real-cost-sub');
+    var realWarn = document.getElementById('kpi-real-cost-warn');
+    if (k.real_cost_total !== null && k.real_cost_total !== undefined) {
+      realCard.style.display = '';
+      realVal.textContent = fmtCurrency(k.real_cost_total, k.real_cost_currency);
+      realSub.textContent = k.real_cost_sub || (k.real_cost_source || '');
+      if (k.real_cost_period_warning) {
+        realWarn.style.display = '';
+        realWarn.textContent = '⚠ ' + k.real_cost_period_warning;
+      } else {
+        realWarn.style.display = 'none';
+      }
+    } else {
+      realCard.style.display = 'none';
+    }
+  }
+
+  function renderRealCostBreakdown(realCost) {
+    var card = document.getElementById('real-cost-card');
+    var tbody = document.getElementById('real-cost-tbody');
+    var byClient = (realCost && realCost.by_client) || [];
+    if (!realCost || realCost.total === null || !byClient.length) {
+      card.style.display = 'none';
+      if (charts.realCost) { charts.realCost.destroy(); charts.realCost = null; }
+      return;
+    }
+    card.style.display = '';
+
+    // Table
+    clearChildren(tbody);
+    byClient.forEach(function(row) {
+      var tr = document.createElement('tr');
+      var tdName = document.createElement('td');
+      tdName.textContent = row.client_name || row.client_id;
+      if (row.client_name && row.client_name !== row.client_id) {
+        tdName.title = row.client_id;
+      }
+      tr.appendChild(tdName);
+      var tdDocs = document.createElement('td');
+      tdDocs.textContent = fmtInt(row.docs_month);
+      tr.appendChild(tdDocs);
+      var tdShare = document.createElement('td');
+      tdShare.textContent = (row.share_pct || 0).toFixed(2) + '%';
+      tr.appendChild(tdShare);
+      var tdCost = document.createElement('td');
+      tdCost.textContent = fmtCurrency(row.cost_brl, realCost.currency);
+      tr.appendChild(tdCost);
+      tbody.appendChild(tr);
+    });
+
+    // Bar chart (horizontal, cost by client)
+    var ctx = document.getElementById('chart-real-cost').getContext('2d');
+    if (charts.realCost) charts.realCost.destroy();
+    charts.realCost = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: byClient.map(function(r) { return r.client_name || r.client_id; }),
+        datasets: [{
+          label: 'Custo (' + (realCost.currency || 'BRL') + ')',
+          data: byClient.map(function(r) { return r.cost_brl; }),
+          backgroundColor: '#1769FF',
+        }],
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { x: { beginAtZero: true } },
+      },
+    });
+  }
+
+  function tsShortLabel(p, granularity) {
+    var raw = p.label || p.date || '';
+    if (granularity === 'hour') return raw.slice(11, 16) || raw.slice(-5);
+    if (granularity === 'day') return raw.slice(5, 10);
+    return raw;
+  }
+
+  function renderTimeseries(ts, granularity) {
+    // Fonte: counters Redis stats:day:* / stats:hour:* / stats:month:*
+    // (escritos por app.jobs._increment_stats no final de cada job
+    // finalizado). Mesma política dos donuts: esconde o card quando
+    // não há nada processado no período — evita canvas em branco.
+    var card = document.getElementById('card-timeseries');
+    var total = (ts || []).reduce(function(sum, p) {
+      return sum + (p.done || 0) + (p.error || 0);
+    }, 0);
+    if (!ts || ts.length === 0 || total === 0) {
+      if (card) card.style.display = 'none';
+      if (charts.ts) { charts.ts.destroy(); charts.ts = null; }
+      return false;
+    }
+    if (card) card.style.display = '';
+
+    var ctx = document.getElementById('chart-timeseries').getContext('2d');
+    if (charts.ts) charts.ts.destroy();
+    charts.ts = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ts.map(function(p) { return tsShortLabel(p, granularity); }),
+        datasets: [
+          { label: 'Done', data: ts.map(function(p) { return p.done; }), backgroundColor: '#1769FF' },
+          { label: 'Error', data: ts.map(function(p) { return p.error; }), backgroundColor: '#f87171' },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { stacked: true, grid: { display: false } },
+          y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } },
+        },
+        plugins: { legend: { position: 'bottom' } },
+      },
+    });
+    return true;
+  }
+
+  function renderTopApps(apps, clients, labels) {
+    var data = (apps && apps.length) ? apps.map(function(a) {
+      return { label: a.name || a.application_id, value: a.hits };
+    }) : Object.keys(clients || {}).map(function(k) {
+      return { label: (labels && labels[k]) || k, value: clients[k] };
+    });
+    data.sort(function(a, b) { return b.value - a.value; });
+    data = data.slice(0, 10);
+    var ctx = document.getElementById('chart-topapps').getContext('2d');
+    if (charts.top) charts.top.destroy();
+    charts.top = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: data.map(function(d) { return d.label; }),
+        datasets: [{ label: apps && apps.length ? 'Hits 3scale' : 'Jobs', data: data.map(function(d) { return d.value; }), backgroundColor: '#2874FC' }],
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
+      },
+    });
+  }
+
+  function renderDonut(canvasId, dataObj, chartKey, cardId) {
+    // Hide the parent card when the data is empty or all zeros — the
+    // dimension (schema / status) genuinely has no data points. The
+    // same graceful-degrade pattern used by the Azure cost breakdown
+    // card. Returns true if the card was shown, false if hidden.
+    var labels = Object.keys(dataObj || {});
+    var values = labels.map(function(k) { return Number(dataObj[k]) || 0; });
+    var nonZero = values.reduce(function(a, b) { return a + b; }, 0);
+    var card = cardId ? document.getElementById(cardId) : null;
+    if (nonZero === 0 || labels.length === 0) {
+      if (card) card.style.display = 'none';
+      if (charts[chartKey]) { charts[chartKey].destroy(); charts[chartKey] = null; }
+      return false;
+    }
+    if (card) card.style.display = '';
+
+    var colors = ['#1769FF', '#17B1FF', '#2874FC', '#6ea8ff', '#a8cbff', '#d4e3ff'];
+    var ctx = document.getElementById(canvasId).getContext('2d');
+    if (charts[chartKey]) charts[chartKey].destroy();
+    charts[chartKey] = new Chart(ctx, {
+      type: 'doughnut',
+      data: { labels: labels, datasets: [{ data: values, backgroundColor: colors }] },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: 'bottom' } },
+      },
+    });
+    return true;
+  }
+
+  function renderRecent(jobs) {
+    var body = document.getElementById('recent-jobs-body');
+    clearChildren(body);
+    if (!jobs || !jobs.length) {
+      var tr = document.createElement('tr');
+      var td = document.createElement('td');
+      td.colSpan = 6;
+      td.className = 'empty-state';
+      td.textContent = 'Nenhuma extração recente (TTL do job é 1h).';
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    jobs.forEach(function(j) {
+      var tr = document.createElement('tr');
+      // Job ID
+      var tdId = document.createElement('td');
+      tdId.textContent = j.job_id || '—';
+      tr.appendChild(tdId);
+      // Cliente: mostra nome amigável; mostra ID como hint se for diferente
+      var tdClient = document.createElement('td');
+      var name = j.client_name || j.azp || '—';
+      tdClient.textContent = name;
+      if (j.azp && j.client_name && j.client_name !== j.azp) {
+        tdClient.title = j.azp;
+      }
+      tr.appendChild(tdClient);
+      // Schema
+      var tdSchema = document.createElement('td');
+      tdSchema.textContent = j.schema || '—';
+      tr.appendChild(tdSchema);
+      var tdStatus = document.createElement('td');
+      var b = document.createElement('span');
+      b.className = 'badge-status ' + (j.status || '');
+      b.textContent = j.status || '—';
+      tdStatus.appendChild(b);
+      tr.appendChild(tdStatus);
+      var tdDur = document.createElement('td');
+      tdDur.textContent = fmtDuration(j.duration_s);
+      tr.appendChild(tdDur);
+      var tdUp = document.createElement('td');
+      tdUp.textContent = fmtDate(j.updated_at);
+      tr.appendChild(tdUp);
+      body.appendChild(tr);
+    });
+  }
+
+  function getFilterState() {
+    return {
+      preset: document.getElementById('f-preset').value,
+      start: document.getElementById('f-start').value,
+      end: document.getElementById('f-end').value,
+      granularity: document.getElementById('f-granularity').value,
+      client: document.getElementById('f-client').value,
+      schema: document.getElementById('f-schema').value,
+      status: document.getElementById('f-status').value,
+    };
+  }
+
+  function buildStatsUrl() {
+    var f = getFilterState();
+    var params = new URLSearchParams();
+    params.set('preset', f.preset);
+    if (f.preset === 'custom') {
+      if (f.start) params.set('start', f.start);
+      if (f.end) params.set('end', f.end);
+    }
+    if (f.granularity) params.set('granularity', f.granularity);
+    if (f.client) params.set('client', f.client);
+    if (f.schema) params.set('schema', f.schema);
+    if (f.status) params.set('status', f.status);
+    return '/api/stats?' + params.toString();
+  }
+
+  function syncDimensionDropdowns(available, selectedClient, selectedSchema) {
+    var clientSel = document.getElementById('f-client');
+    var schemaSel = document.getElementById('f-schema');
+    // Preserve current selection
+    var preserveClient = clientSel.value || selectedClient || '';
+    var preserveSchema = schemaSel.value || selectedSchema || '';
+    clearChildren(clientSel);
+    clearChildren(schemaSel);
+    var allC = document.createElement('option'); allC.value = ''; allC.textContent = 'Todos';
+    clientSel.appendChild(allC);
+    // available.clients = [{id, label}, ...]
+    (available.clients || []).forEach(function(c) {
+      var o = document.createElement('option');
+      o.value = c.id;
+      // Mostra "nome (id)" só quando são diferentes (id hex → nome 3scale)
+      o.textContent = (c.label && c.label !== c.id) ? c.label + ' (' + c.id + ')' : c.id;
+      clientSel.appendChild(o);
+    });
+    clientSel.value = preserveClient;
+    var allS = document.createElement('option'); allS.value = ''; allS.textContent = 'Todos';
+    schemaSel.appendChild(allS);
+    (available.schemas || []).forEach(function(s) {
+      var o = document.createElement('option'); o.value = s; o.textContent = s;
+      schemaSel.appendChild(o);
+    });
+    schemaSel.value = preserveSchema;
+  }
+
+  function renderSummary(period, filters) {
+    var parts = [];
+    parts.push('granularidade: ' + (period.granularity || 'auto'));
+    if (filters.client) parts.push('cliente=' + filters.client);
+    if (filters.schema) parts.push('schema=' + filters.schema);
+    if (filters.status) parts.push('status=' + filters.status);
+    document.getElementById('f-summary').textContent = parts.join('  ·  ');
+  }
+
+  function load() {
+    fetch(buildStatsUrl()).then(function(r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(d) {
+      var p = d.period || {};
+      var startDate = (p.start || '').slice(0, 10);
+      var endDate = (p.end || '').slice(0, 10);
+      document.getElementById('stats-period').textContent =
+        'Período: ' + startDate + ' → ' + endDate + '  ·  fonte: ' + (d.source || 'n/a');
+      syncDimensionDropdowns(
+        (d.filters || {}).available_clients ? {
+          clients: d.filters.available_clients,
+          schemas: d.filters.available_schemas,
+        } : { clients: [], schemas: [] },
+        (d.filters || {}).client,
+        (d.filters || {}).schema
+      );
+      renderSummary(p, d.filters || {});
+      renderKPIs(d.kpis || {});
+      renderTimeseries(d.timeseries || [], p.granularity);
+      renderTopApps(d.top_applications || [], d.clients || {}, d.client_labels || {});
+      var schemasShown = renderDonut('chart-schemas', d.schemas || {}, 'schemas', 'card-schemas');
+      var statusShown = renderDonut('chart-status', d.status || {}, 'status', 'card-status');
+      // Hide the whole donuts row when both are empty — avoids leaving
+      // a visual gap in the grid layout.
+      var donutsRow = document.getElementById('donuts-row');
+      if (donutsRow) donutsRow.style.display = (schemasShown || statusShown) ? '' : 'none';
+      renderRealCostBreakdown(d.real_cost || null);
+      renderRecent(d.recent_jobs || []);
+    }).catch(function(err) {
+      showToast('Falha ao carregar estatísticas: ' + err, 'error');
+    });
+  }
+
+  function bindFilters() {
+    var presetSel = document.getElementById('f-preset');
+    var rangeWrap = document.getElementById('f-range-wrap');
+    function toggleRange() {
+      rangeWrap.classList.toggle('hidden', presetSel.value !== 'custom');
+    }
+    presetSel.addEventListener('change', function() { toggleRange(); load(); });
+    ['f-granularity', 'f-client', 'f-schema', 'f-status'].forEach(function(id) {
+      document.getElementById(id).addEventListener('change', load);
+    });
+    ['f-start', 'f-end'].forEach(function(id) {
+      document.getElementById(id).addEventListener('change', function() {
+        if (presetSel.value === 'custom') load();
+      });
+    });
+    document.getElementById('f-reset').addEventListener('click', function() {
+      presetSel.value = '30d';
+      document.getElementById('f-granularity').value = '';
+      document.getElementById('f-client').value = '';
+      document.getElementById('f-schema').value = '';
+      document.getElementById('f-status').value = '';
+      document.getElementById('f-start').value = '';
+      document.getElementById('f-end').value = '';
+      toggleRange();
+      load();
+    });
+    toggleRange();
+  }
+
+  function bindExport() {
+    function go(fmt) {
+      var month = document.getElementById('export-month').value;
+      window.location = '/api/stats/export?format=' + fmt + '&month=' + encodeURIComponent(month);
+    }
+    document.getElementById('export-csv').addEventListener('click', function() { go('csv'); });
+    document.getElementById('export-json').addEventListener('click', function() { go('json'); });
+  }
+
+  populateMonthDropdown();
+  bindExport();
+  bindFilters();
+  load();
+  setInterval(load, 30000);
+})();
+</script>
+{% endblock %}

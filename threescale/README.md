@@ -14,11 +14,11 @@ threescale/
 │   ├── provider-account-secret.example.yaml
 │   └── kustomization.yaml
 ├── overlays/
-│   ├── dev/                            # tenant lab-arquitetura-dev
+│   ├── dev/                            # tenant 3scale dev
 │   │   ├── kustomization.yaml
 │   │   └── patch-oidc-issuer.example.yaml
-│   ├── hml/                            # tenant hml (confirmar)
-│   └── prd/                            # tenant prd (confirmar)
+│   ├── hml/                            # tenant 3scale hml (separada)
+│   └── prd/                            # tenant 3scale prd (separada)
 └── argocd/
     ├── appproject.yaml                 # AppProject pdf-extractor-3scale
     └── applicationset.yaml             # ApplicationSet (dev/hml/prd via list)
@@ -137,10 +137,16 @@ Destruir (exige confirmacao explicita):
 | Credentials location | headers (`Authorization: Bearer <JWT>`)                                                                        |
 | JWT claim -> client  | `azp`                                                                                                          |
 
-Os overlays hml/prd sao placeholders — confirmar com a Orizon:
-1. Existem tenants 3scale separadas para hml/prd (ou e a mesma com outro namespace)?
-2. Qual o hostname da Route `extract-documents` por ambiente?
-3. Qual o realm RHSSO para hml/prd?
+**Tenants 3scale separadas por ambiente** — confirmado com a Orizon: existem
+3 tenants distintas (dev, hml e prd), cada uma com seu proprio `adminURL` e
+`token`. Cada overlay aponta para sua tenant via `providerAccountRef` +
+`Secret threescale-provider-account` no namespace `threescale-config-<env>`.
+
+Pendencias residuais nos overlays hml/prd (tecnicas, nao organizacionais):
+
+- Hostname definitivo da Route `extract-documents` em hml e prd (atualmente
+  placeholder — atualizar quando as Routes existirem).
+- Realm RHSSO para hml e prd (atualmente assume o mesmo padrao de `sso-<env>`).
 
 ## Gitignored
 

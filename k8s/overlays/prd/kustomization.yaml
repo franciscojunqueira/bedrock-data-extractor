@@ -2,14 +2,21 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 # ============================================================================
-# Overlay PRD (producao) — placeholder, ajustar namespace/host quando Orizon
-# provisionar o ambiente produtivo.
+# Overlay PRD (producao) — roda no cluster ocppr.
 #
 # Diferencas vs DEV/HML:
-#   - 3 replicas (HA)
 #   - Recursos maiores
-#   - PodDisruptionBudget minPodsAvailable=2 (definido aqui via patch)
 #   - Route host produtivo
+#   - Instrumentacao Datadog COMPLETA (labels, annotations, env vars,
+#     envFrom datadog-creds)
+#
+# IMPORTANTE — Datadog e prd-only:
+# O cluster ocpdh (dev/hml) NAO tem DD Agent DaemonSet nem Admission
+# Controller. Somente ocppr (producao) tem a stack DataDog corporativa
+# disponivel. Por isso toda a instrumentacao DD vive neste overlay e nao
+# no base — injetar DD em dev/hml gera warnings de conexao falha ao
+# :8126 sem valor operacional. O padrao replicado aqui bate 1:1 com o
+# stirling-pdf (pdf-corp-prd) que ja opera com a stack DD no ocppr.
 # ============================================================================
 
 namespace: extract-documents-prd
@@ -21,12 +28,12 @@ labels:
   - includeSelectors: false
     pairs:
       app.kubernetes.io/instance: extract-documents-prd
-      app.kubernetes.io/version: v4-multi-schema
+      app.kubernetes.io/version: v5-async-hybrid
       app.kubernetes.io/environment: production
 
 images:
   - name: quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents
-    newTag: v4-multi-schema
+    newTag: v5-async-hybrid
 
 # IMPORTANTE: PVC ReadWriteOnce + strategy Recreate limita scale-out.
 # Para producao real, considerar:
@@ -45,7 +52,8 @@ patches:
     patch: |-
       - op: add
         path: /spec/host
-        value: extract-documents.apps.ocpdh.orizon.com.br
+        value: extract-documents.apps.ocppr.orizon.com.br
+
   # Recursos produtivos
   - target:
       kind: Deployment
@@ -60,6 +68,7 @@ patches:
           limits:
             cpu: "4"
             memory: 4Gi
+
   # PVC maior em prd
   - target:
       kind: PersistentVolumeClaim
@@ -68,6 +77,121 @@ patches:
       - op: replace
         path: /spec/resources/requests/storage
         value: 5Gi
+
+  # ==========================================================================
+  # Datadog — labels de unified service tagging no pod template
+  # ==========================================================================
+  - target:
+      kind: Deployment
+      name: extract-documents
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/labels/admission.datadoghq.com~1enabled
+        value: "true"
+      - op: add
+        path: /spec/template/metadata/labels/tags.datadoghq.com~1env
+        value: prd
+      - op: add
+        path: /spec/template/metadata/labels/tags.datadoghq.com~1service
+        value: extract-documents
+      - op: add
+        path: /spec/template/metadata/labels/tags.datadoghq.com~1version
+        value: v5-async-hybrid
+      - op: add
+        path: /spec/template/metadata/labels/tags.datadoghq.com~1source
+        value: python
+
+  # ==========================================================================
+  # Datadog — annotations no pod template
+  # ==========================================================================
+  - target:
+      kind: Deployment
+      name: extract-documents
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/annotations/admission.datadoghq.com~1python-lib.version
+        value: v2.20.0
+      - op: add
+        path: /spec/template/metadata/annotations/ad.datadoghq.com~1extract-documents.logs
+        value: |
+          [{"source":"python","service":"extract-documents","log_processing_rules":[{"type":"multi_line","name":"python_traceback","pattern":"^(Traceback|[A-Z][a-zA-Z]*Error)"}]}]
+      - op: add
+        path: /spec/template/metadata/annotations/ad.datadoghq.com~1redis.logs
+        value: |
+          [{"source":"redis","service":"extract-documents-redis"}]
+
+  # ==========================================================================
+  # Datadog — env vars DD_* + envFrom datadog-creds
+  # Usa strategic merge patch (menos verboso que json-patch pra env vars)
+  # ==========================================================================
+  - target:
+      kind: Deployment
+      name: extract-documents
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: extract-documents
+      spec:
+        template:
+          spec:
+            containers:
+              - name: extract-documents
+                env:
+                  - name: DD_AGENT_HOST
+                    valueFrom:
+                      fieldRef:
+                        apiVersion: v1
+                        fieldPath: status.hostIP
+                  - name: DD_SITE
+                    value: "datadoghq.com"
+                  - name: DD_SERVICE
+                    valueFrom:
+                      fieldRef:
+                        fieldPath: metadata.labels['tags.datadoghq.com/service']
+                  - name: DD_ENV
+                    valueFrom:
+                      fieldRef:
+                        fieldPath: metadata.labels['tags.datadoghq.com/env']
+                  - name: DD_VERSION
+                    valueFrom:
+                      fieldRef:
+                        fieldPath: metadata.labels['tags.datadoghq.com/version']
+                  - name: DD_TRACE_ENABLED
+                    value: "true"
+                  - name: DD_LOGS_INJECTION
+                    value: "true"
+                  - name: DD_RUNTIME_METRICS_ENABLED
+                    value: "true"
+                  - name: DD_TRACE_STARTUP_LOGS
+                    value: "false"
+                  - name: DD_TRACE_DEBUG
+                    value: "false"
+                  - name: DD_TRACE_SAMPLE_RATE
+                    value: "1.0"
+                  - name: DD_PROFILING_ENABLED
+                    value: "false"
+                envFrom:
+                  - secretRef:
+                      name: extract-documents-pdfs
+                  - configMapRef:
+                      name: extract-documents-pdfs
+                  # DD_API_KEY — criada no cluster ocppr com:
+                  #   oc create secret generic datadog-creds \
+                  #     --from-literal=DD_API_KEY=$DATADOG_KEY
+                  # `optional: true` garante que o pod sobe mesmo se o
+                  # secret ainda nao foi criado (ex.: primeiro deploy).
+                  - secretRef:
+                      name: datadog-creds
+                      optional: true
+
+  # NOTA sobre S3_VERIFY_SSL em prd:
+  # O base seta S3_VERIFY_SSL=false (workaround pra CA self-signed do
+  # OpenShift service-ca). Para producao o caminho correto e injetar a
+  # CA bundle via ConfigMap com annotation
+  # service.beta.openshift.io/inject-cabundle=true e apontar AWS_CA_BUNDLE
+  # pro path montado. Fora do escopo desta entrega — criar issue de
+  # follow-up antes do primeiro deploy real em ocppr.
 
 secretGenerator:
   - name: extract-documents

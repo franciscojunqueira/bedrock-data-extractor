@@ -1,8 +1,9 @@
 from fastapi import FastAPI, File, Form, UploadFile, Request, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
+import asyncio
 import json
 import traceback
 import os
@@ -30,7 +31,9 @@ from app.auth import (
     require_api_auth,
     handle_callback,
     handle_logout,
+    warmup_oidc,
 )
+from app import jobs, stats, storage
 
 app = FastAPI(title="Document Extractor API")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -140,10 +143,24 @@ def _app_context() -> dict:
 
 @app.on_event("startup")
 async def startup():
+    # Seed Redis in a thread so a slow ping doesn't delay the event loop.
     try:
-        ensure_seed()
+        await asyncio.to_thread(ensure_seed)
     except Exception as e:
         print(f"AVISO: Redis indisponivel no startup — seed adiado: {e}")
+    # Pre-fetch OIDC discovery + JWKS so the first authed request doesn't
+    # pay for it. Runs in a thread: if SSO is slow, startup still completes
+    # and lazy-load takes over on first request.
+    try:
+        await asyncio.to_thread(warmup_oidc)
+    except Exception as e:
+        print(f"AVISO: OIDC warmup falhou: {e}")
+    # Inicializa o semaforo do worker async no mesmo event loop que o FastAPI
+    # vai usar pra aceitar requests — necessario pra asyncio.Semaphore funcionar.
+    try:
+        jobs.init_semaphore()
+    except Exception as e:
+        print(f"AVISO: falha ao inicializar semaforo de jobs: {e}")
 
 
 # ============================================================================
@@ -228,6 +245,108 @@ async def schemas_page(request: Request):
     )
 
 
+@app.get("/estatisticas", response_class=HTMLResponse, include_in_schema=False)
+async def estatisticas_redirect():
+    """Redirect legado — /estatisticas foi renomeado para /finops."""
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/finops", status_code=301)
+
+
+@app.get("/finops", response_class=HTMLResponse)
+async def finops_page(request: Request):
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "finops.html",
+        {"request": request, "user": user, **_app_context()},
+    )
+
+
+@app.get("/observability", response_class=HTMLResponse)
+async def observability_page(request: Request):
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "observability.html",
+        {"request": request, "user": user, **_app_context()},
+    )
+
+
+@app.get("/api/observability")
+async def api_observability(request: Request):
+    """Observability payload — latência, throughput, config do ambiente."""
+    _ = _get_api_user(request)
+    try:
+        payload = await stats.build_observability_payload()
+    except Exception as e:  # noqa: BLE001
+        print(f"ERRO build_observability_payload: {e}")
+        print(f"TRACEBACK: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"Falha ao montar observability: {e}")
+    return JSONResponse(content=payload)
+
+
+@app.get("/api/stats")
+async def api_stats(
+    request: Request,
+    preset: str = "30d",
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+    granularity: Optional[str] = None,
+    client: Optional[str] = None,
+    schema: Optional[str] = None,
+    status: Optional[str] = None,
+):
+    """Dashboard payload consumido pelo frontend de /estatisticas.
+
+    Query params aceitos:
+    - preset: today|last24h|7d|30d|month|prev_month|custom (default 30d)
+    - start, end: ISO date (obrigatorios quando preset=custom)
+    - granularity: hour|day|week|month (default: auto pelo span)
+    - client: filtra por azp (client_id)
+    - schema: filtra por schema name
+    - status: done|error
+    """
+    _ = _get_api_user(request)
+    try:
+        payload = await stats.build_dashboard_payload(
+            preset=preset,
+            start=start,
+            end=end,
+            granularity=granularity,
+            client_filter=client,
+            schema_filter=schema,
+            status_filter=status,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:  # noqa: BLE001
+        print(f"ERRO build_dashboard_payload: {e}")
+        print(f"TRACEBACK: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"Falha ao montar estatisticas: {e}")
+    return JSONResponse(content=payload)
+
+
+@app.get("/api/stats/export")
+async def api_stats_export(request: Request, format: str = "json", month: Optional[str] = None):
+    """Exporta o breakdown FinOps em CSV ou JSON para download."""
+    _ = _get_api_user(request)
+    try:
+        bundle = await stats.generate_export(month=month, fmt=format)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Falha ao gerar export: {e}")
+    return Response(
+        content=bundle.content,
+        media_type=bundle.mimetype,
+        headers={"Content-Disposition": f'attachment; filename="{bundle.filename}"'},
+    )
+
+
 @app.get("/sobre", response_class=HTMLResponse)
 async def about_page(request: Request):
     redirect = require_web_auth(request)
@@ -256,30 +375,58 @@ def _get_api_user(request: Request) -> dict:
     return user
 
 
+def _caller_azp(user: dict, request: Optional[Request] = None) -> str:
+    """Identificador estavel do caller para isolamento de jobs async.
+
+    Para tokens client_credentials do Keycloak, usa ``azp`` (authorized
+    party = client_id). Para sessoes web OIDC, cai de volta pro ``sub``
+    (user identifier). Anonimo local: ``anonymous``.
+
+    Dev override: when OIDC is disabled, accepts ``X-Test-Azp`` header
+    so load-test scripts can simulate multiple client_ids without a real
+    token. The header is ignored when OIDC is enabled.
+    """
+    if request and not os.getenv("OIDC_ISSUER") and request.headers.get("X-Test-Azp"):
+        return request.headers["X-Test-Azp"]
+    return user.get("azp") or user.get("sub") or "anonymous"
+
+
 @app.post("/api/extract")
 async def extract_data(
     request: Request,
     file: UploadFile = File(...),
     schema: str = Form("tiss-medico"),
 ):
-    """Extrai dados estruturados de um PDF usando o schema selecionado."""
+    """Extrai dados estruturados de um PDF usando o schema selecionado.
+
+    [LEGACY/SYNC] Este endpoint processa o PDF sincronamente e devolve o
+    JSON na mesma request. Pode levar 20-60s por PDF. Por causa do
+    timeout default de 30s do Route HAProxy do OpenShift, PDFs grandes
+    frequentemente retornam 504 Gateway Timeout ao cliente (mesmo quando
+    o backend completa com sucesso). Para uso em producao com PDFs
+    arbitrarios, prefira ``POST /api/extract/async`` que usa pattern
+    assincrono com polling ou callback.
+    """
     caller = _get_api_user(request)
+    azp = _caller_azp(caller, request)
+    status = jobs.STATUS_DONE
+    started_at = jobs._now_iso()
 
     try:
         if not file.filename.lower().endswith('.pdf'):
             raise HTTPException(status_code=400, detail="Apenas arquivos PDF sao suportados")
 
         file_content = await file.read()
-        provider = get_provider()
-
-        extraction = provider.extract_text(file_content)
-        medical_context = _build_medical_context(extraction.medical_entities)
-        document_text = extraction.text + medical_context
-
-        if not document_text or len(document_text.strip()) < 10:
-            raise HTTPException(status_code=400, detail="Nao foi possivel extrair texto do PDF")
-
-        extracted_data = provider.extract_structured_data(document_text, schema_name=schema)
+        from app.extraction import run_pipeline
+        try:
+            extracted_data = await asyncio.to_thread(
+                run_pipeline, file_content, schema
+            )
+        except ValueError as ve:
+            raise HTTPException(status_code=400, detail=str(ve))
+        except Exception:
+            status = jobs.STATUS_ERROR
+            raise
 
         return JSONResponse(content={
             "success": True,
@@ -290,12 +437,125 @@ async def extract_data(
     except HTTPException:
         raise
     except Exception as e:
+        status = jobs.STATUS_ERROR
         print(f"ERRO: {str(e)}")
         print(f"TRACEBACK: {traceback.format_exc()}")
         return JSONResponse(
             status_code=500,
             content={"success": False, "error": str(e)}
         )
+    finally:
+        # Increment the same Redis stats counters used by the dashboard,
+        # so sync extractions contribute to volume/cost metrics too.
+        try:
+            state = jobs.JobState(
+                job_id="sync",
+                status=status,
+                progress="done" if status == jobs.STATUS_DONE else "",
+                schema=schema,
+                azp=azp,
+                created_at=started_at,
+                updated_at=jobs._now_iso(),
+                pdf_key="",
+                pdf_size=len(file_content) if 'file_content' in dir() else 0,
+                callback_status=jobs.CALLBACK_SKIPPED,
+                callback_attempts=0,
+            )
+            await asyncio.to_thread(jobs._increment_stats, state)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+# ----------------------------------------------------------------------------
+# Async extraction API (hybrid polling + webhook callback)
+# ----------------------------------------------------------------------------
+
+@app.post("/api/extract/async", status_code=202)
+async def extract_async(
+    request: Request,
+    file: UploadFile = File(...),
+    schema: str = Form("tiss-medico"),
+    callback_url: Optional[str] = Form(None),
+    callback_secret: Optional[str] = Form(None),
+):
+    """Submete um job assincrono de extracao — retorna 202 imediatamente.
+
+    - Storage: PDF e salvo num bucket ODF dedicado; processamento roda
+      em background; estado do job fica em Redis com TTL de 1h.
+    - Resposta: 202 com ``job_id``, ``poll_url`` e ``expires_at``. Cliente
+      pode escolher entre:
+        1. **Polling** — fazer GET ``/api/extract/jobs/{job_id}``
+           periodicamente. Retry-After e fornecido no response header.
+        2. **Callback** — informar ``callback_url`` + ``callback_secret``
+           (min 16 chars) no submit. Quando o job termina, o backend faz
+           POST assinado com HMAC-SHA256 no header X-Signature.
+    - Isolamento: o job e associado ao ``azp`` do JWT; apenas o mesmo
+      caller pode recuperar o resultado via GET.
+    """
+    caller = _get_api_user(request)
+    azp = _caller_azp(caller)
+
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Apenas arquivos PDF sao suportados")
+
+    pdf_bytes = await file.read()
+
+    try:
+        state = await jobs.submit_job(
+            pdf_bytes=pdf_bytes,
+            schema_name=schema,
+            azp=azp,
+            callback_url=callback_url,
+            callback_secret=callback_secret,
+        )
+    except jobs.JobError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"ERRO submit_job: {e}")
+        print(f"TRACEBACK: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"Falha ao submeter job: {e}")
+
+    return JSONResponse(
+        status_code=202,
+        content={
+            "job_id": state.job_id,
+            "status": state.status,
+            "poll_url": f"/api/extract/jobs/{state.job_id}",
+            "expires_at": jobs._expires_at_iso(),  # noqa: SLF001
+            "callback": {"status": state.callback_status} if state.callback_url else None,
+        },
+        headers={
+            "Location": f"/api/extract/jobs/{state.job_id}",
+            "Retry-After": "5",
+        },
+    )
+
+
+@app.get("/api/extract/jobs/{job_id}")
+async def get_job(request: Request, job_id: str):
+    """Retorna o estado atual de um job de extracao assincrona.
+
+    - 200 + state (com ``result`` se ``status=done``, com ``error`` se
+      ``status=error``)
+    - 404 se o job nao existe ou expirou
+    - 403 se o caller nao e o azp dono do job
+    """
+    caller = _get_api_user(request)
+    azp = _caller_azp(caller)
+
+    try:
+        state = jobs.get_job_state(job_id, azp)
+    except jobs.JobNotFound:
+        raise HTTPException(status_code=404, detail="job nao encontrado ou expirado")
+    except jobs.JobForbidden:
+        raise HTTPException(status_code=403, detail="job pertence a outro caller")
+
+    # Retry-After dinamico: se ainda processando, pede pra esperar mais
+    headers = {}
+    if state.status in (jobs.STATUS_QUEUED, jobs.STATUS_PROCESSING):
+        headers["Retry-After"] = "5"
+
+    return JSONResponse(content=state.to_api_dict(), headers=headers)
 
 
 # ============================================================================
@@ -320,7 +580,7 @@ class SchemaUpdate(BaseModel):
 @app.get("/api/schemas")
 async def api_list_schemas(request: Request):
     _get_api_user(request)
-    schemas = list_schemas()
+    schemas = await asyncio.to_thread(list_schemas)
     return [
         {
             "name": s.name,
@@ -336,7 +596,7 @@ async def api_list_schemas(request: Request):
 @app.get("/api/schemas/{name}")
 async def api_get_schema(request: Request, name: str):
     _get_api_user(request)
-    schema = get_schema(name)
+    schema = await asyncio.to_thread(get_schema, name)
     if schema is None:
         raise HTTPException(status_code=404, detail=f"Schema '{name}' nao encontrado")
     return {
@@ -353,7 +613,7 @@ async def api_get_schema(request: Request, name: str):
 @app.post("/api/schemas", status_code=201)
 async def api_create_schema(request: Request, body: SchemaCreate):
     _get_api_user(request)
-    if get_schema(body.name) is not None:
+    if (await asyncio.to_thread(get_schema, body.name)) is not None:
         raise HTTPException(status_code=409, detail=f"Schema '{body.name}' ja existe")
 
     if "{DOCUMENT_TEXT}" not in body.prompt_template:
@@ -368,14 +628,14 @@ async def api_create_schema(request: Request, body: SchemaCreate):
         prompt_template=body.prompt_template,
         json_schema=body.json_schema,
     )
-    save_schema(schema)
+    await asyncio.to_thread(save_schema, schema)
     return {"message": f"Schema '{body.name}' criado", "name": body.name}
 
 
 @app.put("/api/schemas/{name}")
 async def api_update_schema(request: Request, name: str, body: SchemaUpdate):
     _get_api_user(request)
-    schema = get_schema(name)
+    schema = await asyncio.to_thread(get_schema, name)
     if schema is None:
         raise HTTPException(status_code=404, detail=f"Schema '{name}' nao encontrado")
 
@@ -392,7 +652,7 @@ async def api_update_schema(request: Request, name: str, body: SchemaUpdate):
     if body.json_schema is not None:
         schema.json_schema = body.json_schema
 
-    save_schema(schema)
+    await asyncio.to_thread(save_schema, schema)
     return {"message": f"Schema '{name}' atualizado"}
 
 
@@ -402,20 +662,151 @@ async def api_delete_schema(request: Request, name: str):
     if name == "tiss-medico":
         raise HTTPException(status_code=403, detail="Schema 'tiss-medico' nao pode ser deletado (seed)")
 
-    if not delete_schema(name):
+    if not await asyncio.to_thread(delete_schema, name):
         raise HTTPException(status_code=404, detail=f"Schema '{name}' nao encontrado")
     return {"message": f"Schema '{name}' deletado"}
 
 
 # ============================================================================
-# Health (public — sem auth)
+# Health endpoints (public — sem auth)
+#
+# Three distinct contracts, each with its own failure semantics:
+#
+#   /livez   — "is the process alive?" (liveness probe)
+#              No external I/O. Only fails if the event loop is dead.
+#              Kubernetes restarts the pod on failure.
+#
+#   /readyz  — "can this pod serve traffic?" (readiness probe)
+#              Checks critical dependencies (Redis always, bucket in
+#              production). Returns 503 when a dependency is down so
+#              Kubernetes removes the pod from LB rotation (NO restart).
+#
+#   /health  — "give me the detailed state of every dependency"
+#              Human/observability endpoint. Always returns 200 with a
+#              rich JSON payload. Used by the dashboard status badge
+#              and monitoring scrapes.
+#
+# Full rationale in docs/adr/ADR-002-statistics-dashboard.md.
 # ============================================================================
+
+
+def _storage_required_for_readiness() -> bool:
+    """Bucket criticality toggle.
+
+    Production (OpenShift): bucket is critical — async extract depends
+    on it, so readiness should drop the pod from rotation if the bucket
+    is unreachable. Local dev: bucket is typically a dangling MinIO
+    address, don't want readiness to fail.
+
+    Controlled by env ``STORAGE_REQUIRED_FOR_READINESS``:
+      - ``true``  → always critical (OpenShift prd/hml/dev)
+      - ``false`` → always optional (local dev, CI)
+      - unset     → auto-detect: critical when ``BUCKET_HOST`` is set
+    """
+    raw = os.getenv("STORAGE_REQUIRED_FOR_READINESS", "").strip().lower()
+    if raw in ("true", "1", "yes"):
+        return True
+    if raw in ("false", "0", "no"):
+        return False
+    return bool(os.getenv("BUCKET_HOST", "").strip())
+
+
+@app.get("/livez")
+async def livez():
+    """Liveness probe — processo vivo e event loop respondendo.
+
+    NAO verifica dependencias externas. Uma falha aqui significa que o
+    processo precisa ser reiniciado pelo Kubernetes; se o Redis cair,
+    reiniciar o pod nao conserta nada — por isso dependencias externas
+    ficam no /readyz.
+    """
+    return {"status": "alive"}
+
+
+@app.get("/readyz")
+async def readyz():
+    """Readiness probe — o pod pode receber trafego?
+
+    Verifica dependencias criticas em paralelo:
+    - Redis (sempre critico — schema store, jobs, sessoes, stats)
+    - Bucket S3/ODF (critico quando ``STORAGE_REQUIRED_FOR_READINESS``
+      esta ativo — async extract depende dele)
+
+    Retorna 200 com detalhes quando tudo ok, 503 com o mesmo payload
+    quando qualquer critico esta down. Kubernetes remove o pod do LB
+    sem reiniciar, permitindo recovery automatico quando a dependencia
+    voltar.
+
+    O 3scale Admin API nao e verificado: o dashboard degrada
+    graciosamente e a API transacional nao depende dele.
+    """
+    connected_task = asyncio.to_thread(redis_healthy)
+    bucket_task = asyncio.to_thread(storage.storage_healthy)
+    (connected, count), bucket_ok = await asyncio.gather(connected_task, bucket_task)
+
+    storage_required = _storage_required_for_readiness()
+    checks = {
+        "redis": {
+            "status": "ok" if connected else "down",
+            "critical": True,
+            "schemas_count": count,
+        },
+        "storage": {
+            "status": "ok" if bucket_ok else "down",
+            "critical": storage_required,
+        },
+    }
+    failed_critical = [
+        name for name, info in checks.items()
+        if info["critical"] and info["status"] != "ok"
+    ]
+    body = {
+        "status": "ready" if not failed_critical else "not_ready",
+        "failed": failed_critical,
+        "checks": checks,
+    }
+    if failed_critical:
+        return JSONResponse(status_code=503, content=body)
+    return body
+
 
 @app.get("/health")
 async def health_check():
-    connected, count = redis_healthy()
+    """Observability endpoint — detailed state of every dependency.
+
+    Always returns HTTP 200 regardless of dependency state (use /readyz
+    for a boolean ready/not-ready). Consumed by:
+    - Frontend status badge in the header (base.html)
+    - Human debugging via dev portal or curl
+    - External monitoring scrapes (optional)
+
+    The bucket check is NOT wrapped in a short cache here — the
+    storage_healthy() function already caches internally with separate
+    TTLs for success/failure (see app/storage.py).
+    """
+    connected_task = asyncio.to_thread(redis_healthy)
+    bucket_task = asyncio.to_thread(storage.storage_healthy)
+    (connected, count), bucket_ok = await asyncio.gather(connected_task, bucket_task)
+
+    storage_required = _storage_required_for_readiness()
+
+    # Overall status classification:
+    # - down: any critical dependency is down
+    # - degraded: a non-critical dependency is down
+    # - ok: everything green
+    critical_down = (not connected) or (storage_required and not bucket_ok)
+    any_down = (not connected) or (not bucket_ok)
+    if critical_down:
+        status = "down"
+    elif any_down:
+        status = "degraded"
+    else:
+        status = "ok"
+
     return {
-        "status": "ok",
+        "status": status,
         "redis": "connected" if connected else "disconnected",
         "schemas_count": count,
+        "bucket": "ready" if bucket_ok else "unavailable",
+        "storage_required_for_readiness": storage_required,
     }

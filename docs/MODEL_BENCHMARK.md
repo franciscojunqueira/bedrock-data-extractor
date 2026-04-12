@@ -1,6 +1,6 @@
 # Benchmark de Modelos LLM — Extração de Documentos Médicos
 
-**Projeto:** bedrock-data-extractor
+**Projeto:** pdf-health-data-extractor
 **Data:** 2026-04-10
 **Branch:** `feature/azure-migration`
 **Autor:** Francisco Junqueira + Claude Code

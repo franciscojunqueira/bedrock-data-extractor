@@ -288,173 +288,287 @@
   <!-- Architecture Diagram -->
   <div class="arch-card">
     <div class="section-title">Arquitetura Conceitual</div>
-    <svg class="arch-svg" viewBox="0 0 1200 500" xmlns="http://www.w3.org/2000/svg">
+    <svg class="arch-svg" viewBox="0 0 1560 780" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
       <defs>
-        <linearGradient id="gradBlue" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#2874FC"/>
-          <stop offset="100%" stop-color="#020381"/>
-        </linearGradient>
-        <linearGradient id="gradLight" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#ffffff"/>
-          <stop offset="100%" stop-color="#f4f6fa"/>
-        </linearGradient>
-        <linearGradient id="grad3scale" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#e8f0ff"/>
-          <stop offset="100%" stop-color="#bdd3ff"/>
-        </linearGradient>
-        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill="#8a92a6"/>
-        </marker>
-        <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill="#1769FF"/>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
         </marker>
       </defs>
+      <style>
+        .title{font-size:18px;font-weight:700;fill:#0f172a;letter-spacing:2px}
+        .col{font-size:13px;font-weight:600;fill:#64748b;letter-spacing:3px;text-anchor:middle}
+        .box{fill:#fff;stroke:#cbd5e1;stroke-width:1.5;rx:10;ry:10}
+        .boxA{fill:#eff6ff;stroke:#3b82f6;stroke-width:2;rx:10;ry:10}
+        .boxMain{fill:#1d4ed8;stroke:#1e40af;stroke-width:2;rx:12;ry:12}
+        .h{font-size:15px;font-weight:700;fill:#0f172a;text-anchor:middle}
+        .hW{font-size:16px;font-weight:700;fill:#fff;text-anchor:middle}
+        .s{font-size:12px;fill:#475569;text-anchor:middle}
+        .sW{font-size:11px;fill:#dbeafe;text-anchor:middle}
+        .lW{font-size:12px;fill:#fff}
+        .lWb{font-size:13px;font-weight:700;fill:#fff}
+        .line{stroke:#2563eb;stroke-width:2;fill:none}
+        .dash{stroke:#2563eb;stroke-width:1.5;stroke-dasharray:5,4;fill:none}
+        .lbl{font-size:12px;fill:#2563eb;font-weight:600}
+        .infra{font-size:13px;fill:#475569;text-anchor:middle}
+        .infraT{font-size:12px;font-weight:700;fill:#64748b;letter-spacing:3px;text-anchor:middle}
+      </style>
 
-      <!-- === Column 1: Clients === -->
-      <text x="100" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">CLIENTES</text>
+      <text x="40" y="40" class="title">ARQUITETURA CONCEITUAL</text>
 
-      <!-- Browser -->
-      <g>
-        <rect x="20" y="60" width="160" height="72" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
-        <text x="100" y="88" font-family="system-ui" font-size="13" font-weight="600" fill="#000029" text-anchor="middle">Navegador</text>
-        <text x="100" y="108" font-family="system-ui" font-size="11" fill="#4a5266" text-anchor="middle">Usuário final</text>
-        <text x="100" y="122" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">UI Web</text>
-      </g>
+      <text x="135" y="95" class="col">CLIENTES</text>
+      <text x="410" y="95" class="col">API GATEWAY</text>
+      <text x="700" y="95" class="col">AUTENTICAÇÃO</text>
+      <text x="1045" y="95" class="col">APLICAÇÃO</text>
+      <text x="1400" y="95" class="col">AZURE AI</text>
 
-      <!-- Other systems -->
-      <g>
-        <rect x="20" y="170" width="160" height="72" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
-        <text x="100" y="198" font-family="system-ui" font-size="13" font-weight="600" fill="#000029" text-anchor="middle">Outros Sistemas</text>
-        <text x="100" y="218" font-family="system-ui" font-size="11" fill="#4a5266" text-anchor="middle">M2M</text>
-        <text x="100" y="232" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">API REST Consumer</text>
-      </g>
+      <!-- Navegador (com logo do Edge) -->
+      <rect x="40" y="130" width="190" height="80" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" rx="10" ry="10"/>
+      <svg x="55" y="148" width="44" height="44" viewBox="0 0 256 256">
+        <defs>
+          <radialGradient id="eb" cx="161.8" cy="68.9" r="95.4" gradientTransform="matrix(1 0 0 -.95 0 248.8)" gradientUnits="userSpaceOnUse"><stop offset=".7" stop-opacity="0"/><stop offset=".9" stop-opacity=".5"/><stop offset="1"/></radialGradient>
+          <radialGradient id="ed" cx="-340.3" cy="63" r="143.2" gradientTransform="matrix(.15 -.99 -.8 -.12 176.6 -125.4)" gradientUnits="userSpaceOnUse"><stop offset=".8" stop-opacity="0"/><stop offset=".9" stop-opacity=".5"/><stop offset="1"/></radialGradient>
+          <radialGradient id="ee" cx="113.4" cy="570.2" r="202.4" gradientTransform="matrix(-.04 1 2.13 .08 -1179.5 -106.7)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#35c1f1"/><stop offset=".1" stop-color="#34c1ed"/><stop offset=".2" stop-color="#2fc2df"/><stop offset=".3" stop-color="#2bc3d2"/><stop offset=".7" stop-color="#36c752"/></radialGradient>
+          <radialGradient id="ef" cx="376.5" cy="568" r="97.3" gradientTransform="matrix(.28 .96 .78 -.23 -303.8 -148.5)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#66eb6e"/><stop offset="1" stop-color="#66eb6e" stop-opacity="0"/></radialGradient>
+          <linearGradient id="ea" x1="63.3" y1="84" x2="241.7" y2="84" gradientTransform="matrix(1 0 0 -1 0 266)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0c59a4"/><stop offset="1" stop-color="#114a8b"/></linearGradient>
+          <linearGradient id="ec" x1="157.3" y1="161.4" x2="46" y2="40.1" gradientTransform="matrix(1 0 0 -1 0 266)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1b9de2"/><stop offset=".2" stop-color="#1595df"/><stop offset=".7" stop-color="#0680d7"/><stop offset="1" stop-color="#0078d4"/></linearGradient>
+        </defs>
+        <path d="M235.7 195.5a93.7 93.7 0 0 1-10.6 4.7 101.9 101.9 0 0 1-35.9 6.4c-47.3 0-88.5-32.5-88.5-74.3a31.5 31.5 0 0 1 16.4-27.3c-42.8 1.8-53.8 46.4-53.8 72.5 0 74 68.1 81.4 82.8 81.4 7.9 0 19.8-2.3 27-4.6l1.3-.4a128.3 128.3 0 0 0 66.6-52.8 4 4 0 0 0-5.3-5.6Z" transform="translate(-4.6 -5)" style="fill:url(#ea)"/>
+        <path d="M235.7 195.5a93.7 93.7 0 0 1-10.6 4.7 101.9 101.9 0 0 1-35.9 6.4c-47.3 0-88.5-32.5-88.5-74.3a31.5 31.5 0 0 1 16.4-27.3c-42.8 1.8-53.8 46.4-53.8 72.5 0 74 68.1 81.4 82.8 81.4 7.9 0 19.8-2.3 27-4.6l1.3-.4a128.3 128.3 0 0 0 66.6-52.8 4 4 0 0 0-5.3-5.6Z" transform="translate(-4.6 -5)" style="isolation:isolate;opacity:.35;fill:url(#eb)"/>
+        <path d="M110.3 246.3A79.2 79.2 0 0 1 87.6 225a80.7 80.7 0 0 1 29.5-120c3.2-1.5 8.5-4.1 15.6-4a32.4 32.4 0 0 1 25.7 13 31.9 31.9 0 0 1 6.3 18.7c0-.2 24.5-79.6-80-79.6-43.9 0-80 41.6-80 78.2a130.2 130.2 0 0 0 12.1 56 128 128 0 0 0 156.4 67 75.5 75.5 0 0 1-62.8-8Z" transform="translate(-4.6 -5)" style="fill:url(#ec)"/>
+        <path d="M110.3 246.3A79.2 79.2 0 0 1 87.6 225a80.7 80.7 0 0 1 29.5-120c3.2-1.5 8.5-4.1 15.6-4a32.4 32.4 0 0 1 25.7 13 31.9 31.9 0 0 1 6.3 18.7c0-.2 24.5-79.6-80-79.6-43.9 0-80 41.6-80 78.2a130.2 130.2 0 0 0 12.1 56 128 128 0 0 0 156.4 67 75.5 75.5 0 0 1-62.8-8Z" transform="translate(-4.6 -5)" style="opacity:.41;fill:url(#ed);isolation:isolate"/>
+        <path d="M157 153.8c-.9 1-3.4 2.5-3.4 5.6 0 2.6 1.7 5.2 4.8 7.3 14.3 10 41.4 8.6 41.5 8.6a59.6 59.6 0 0 0 30.3-8.3 61.4 61.4 0 0 0 30.4-52.9c.3-22.4-8-37.3-11.3-43.9C228 28.8 182.3 5 132.6 5a128 128 0 0 0-128 126.2c.5-36.5 36.8-66 80-66 3.5 0 23.5.3 42 10a72.6 72.6 0 0 1 30.9 29.3c6.1 10.6 7.2 24.1 7.2 29.5s-2.7 13.3-7.8 19.9Z" transform="translate(-4.6 -5)" style="fill:url(#ee)"/>
+        <path d="M157 153.8c-.9 1-3.4 2.5-3.4 5.6 0 2.6 1.7 5.2 4.8 7.3 14.3 10 41.4 8.6 41.5 8.6a59.6 59.6 0 0 0 30.3-8.3 61.4 61.4 0 0 0 30.4-52.9c.3-22.4-8-37.3-11.3-43.9C228 28.8 182.3 5 132.6 5a128 128 0 0 0-128 126.2c.5-36.5 36.8-66 80-66 3.5 0 23.5.3 42 10a72.6 72.6 0 0 1 30.9 29.3c6.1 10.6 7.2 24.1 7.2 29.5s-2.7 13.3-7.8 19.9Z" transform="translate(-4.6 -5)" style="fill:url(#ef)"/>
+      </svg>
+      <text x="165" y="162" class="h">Navegador</text>
+      <text x="165" y="180" class="s">Usuário final</text>
+      <text x="165" y="196" class="s">UI Web</text>
 
-      <!-- === Column 2: API Gateway (3scale) === -->
-      <text x="310" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">API GATEWAY</text>
+      <!-- Outros Sistemas -->
+      <rect x="40" y="350" width="190" height="80" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" rx="10" ry="10"/>
+      <text x="135" y="382" class="h">Outros Sistemas</text>
+      <text x="135" y="400" class="s">M2M</text>
+      <text x="135" y="416" class="s">API REST Consumer</text>
 
-      <g>
-        <rect x="230" y="145" width="160" height="130" rx="8" fill="url(#grad3scale)" stroke="#1769FF" stroke-width="2"/>
-        <circle cx="310" cy="175" r="18" fill="#fff" stroke="#1769FF" stroke-width="2"/>
-        <text x="310" y="180" font-family="system-ui" font-size="11" font-weight="700" fill="#1769FF" text-anchor="middle">3S</text>
-        <text x="310" y="215" font-family="system-ui" font-size="13" font-weight="700" fill="#000029" text-anchor="middle">Red Hat 3scale</text>
-        <text x="310" y="231" font-family="system-ui" font-size="10" fill="#4a5266" text-anchor="middle">API Management</text>
-        <text x="310" y="248" font-family="system-ui" font-size="9" fill="#020381" text-anchor="middle">• Rate limiting</text>
-        <text x="310" y="262" font-family="system-ui" font-size="9" fill="#020381" text-anchor="middle">• Throttling</text>
-      </g>
+      <!-- Red Hat 3scale (com logo oficial Red Hat + wordmark 3scale) -->
+      <rect x="325" y="320" width="170" height="150" fill="#fee2e2" stroke="#ee0000" stroke-width="2" rx="10" ry="10"/>
+      <svg x="355" y="335" width="110" height="55" viewBox="0 0 120 60">
+        <path d="M54.05 32.766h1.613l.12 1.598c.13 1.008.56 1.442 1.553 1.512 1.536.16 3.086.138 4.618-.06a1.48 1.48 0 0 0 1.301-1.245c.175-.83.2-1.685.045-2.52-.15-.877-.66-1.3-1.648-1.36l-3.967-.257a15.01 15.01 0 0 1-1.27-.17 2.52 2.52 0 0 1-2.218-2.263 7.56 7.56 0 0 1 .121-3.136c.226-1.07 1.092-1.885 2.173-2.047a16.26 16.26 0 0 1 5.853-.04c1.538.267 2.294 1.25 2.395 2.9v1.008h-1.6L63 25.47a1.36 1.36 0 0 0-1.306-1.336 15.9 15.9 0 0 0-4.461.035c-1.008.16-1.376.565-1.457 1.573-.046.55-.036 1.105.03 1.653A1.66 1.66 0 0 0 57.497 29l2.717.136 2.52.252a2.41 2.41 0 0 1 2.142 2.132 9.04 9.04 0 0 1 0 3.423 2.67 2.67 0 0 1-2.374 2.289c-1.94.32-3.918.32-5.858 0-1.684-.297-2.45-1.23-2.566-2.95-.06-.514-.03-1.008-.03-1.517z"/>
+        <path d="M49.915 29.822c.1 0 .17.05.252.066l.504.08a2.09 2.09 0 0 1 1.79 1.875c.183 1.104.14 2.235-.126 3.322a2.68 2.68 0 0 1-2.717 2.122l-3.972.05a7.81 7.81 0 0 1-1.84-.297c-1.13-.274-1.938-1.268-1.976-2.43-.066-.58-.045-1.164-.07-1.75 0-.202.07-.282.272-.277q.504 0 1.033 0c.202 0 .272.07.272.277a14.81 14.81 0 0 0 .086 1.709c.1.887.55 1.27 1.462 1.32l3.438.116c.498-.012.995-.07 1.482-.176.525-.083.942-.486 1.044-1.008a6.92 6.92 0 0 0 .045-2.979c-.176-.842-.822-1.306-1.744-1.306s-1.835-.05-2.752-.05c-.262 0-.393-.06-.363-.348s-.07-.74.096-.923.585-.06.897-.076l2.248-.1c.907-.12 1.245-.504 1.386-1.386a6.93 6.93 0 0 0-.04-2.395c-.068-.56-.497-1-1.054-1.104-.462-.105-.933-.162-1.406-.17l-3.277.106c-.8.07-1.2.64-1.27 1.512l-.06 1.215c0 .176-.045.277-.247.272h-1.094c-.105-.024-.2-.1-.227-.202a6.84 6.84 0 0 1 .262-2.4 2.36 2.36 0 0 1 1.93-1.68 18.24 18.24 0 0 1 5.792-.035c1.152.12 2.063 1.027 2.188 2.178a8.28 8.28 0 0 1 0 2.954 2.09 2.09 0 0 1-2.016 1.79 1.9 1.9 0 0 0-.207.045s0 .03-.02.08z" fill="#f47721"/>
+        <path d="M91.877 37.298h-1.512c-.12-.028-.217-.1-.267-.222q-.504-1.296-.973-2.606c-.038-.186-.215-.3-.403-.282q-3.413 0-6.826 0c-.2-.027-.365.1-.398.287l-.923 2.556a.35.35 0 0 1-.403.283h-1.417l.575-1.588q2.32-6.372 4.633-12.744c.036-.196.22-.328.418-.297h1.66c.1-.024.227-.002.322.06a.42.42 0 0 1 .182.272q2.3 6.226 4.638 12.446zM85.36 24.1h-.086l-3.18 8.7h6.488zm-7.356 3.1H76.36v-.368a11.23 11.23 0 0 0-.111-1.371 1.58 1.58 0 0 0-1.628-1.411c-1.466-.16-2.947-.118-4.4.126-1.366.262-2 .978-2.016 2.425l.05 6.76a3.77 3.77 0 0 0 .136.832 2.02 2.02 0 0 0 2.087 1.72l4.2-.05a2.59 2.59 0 0 0 .817-.197 1.63 1.63 0 0 0 1.008-1.578c.035-.504.03-1.008.03-1.512 0-.202.06-.277.267-.272h1.376c0 1.114.1 2.203-.328 3.23-.418.966-1.348 1.612-2.4 1.664-1.144.13-2.3.146-3.463.176a11.55 11.55 0 0 1-2.092-.081c-1.774-.208-3.15-1.646-3.282-3.428-.043-.3-.066-.6-.07-.902v-6.105a6.71 6.71 0 0 1 .176-1.371c.353-1.573 1.4-2.4 2.94-2.697.697-.132 1.403-.204 2.112-.217a28.67 28.67 0 0 1 3.468.09c1.512.166 2.3.958 2.606 2.45a10.67 10.67 0 0 1 .146 1.306c.04.247.025.5.025.78zm25.734-4.5h9.346v1.4h-7.718v5h7.4v1.2c0 .05-.1.126-.15.146a.8.8 0 0 1-.247 0h-7.007v5.384h7.723v1.427h-9.346zm-8.63 13.16h7.44v1.427h-9.03V22.694h1.593z"/>
+        <path d="M25.784 36.287a2.96 2.96 0 0 1-2.975-2.958c0-1.063.567-2.046 1.487-2.577s2.055-.532 2.975 0 1.488 1.514 1.487 2.577a2.95 2.95 0 0 1-2.975 2.958zm-8.892-8.1a2.18 2.18 0 0 1-2.205-2.249 2.25 2.25 0 0 1 2.249-2.249 2.3 2.3 0 0 1 2.249 2.249 2.25 2.25 0 0 1-2.294 2.249z" fill="#f47721"/>
+        <path d="M8.603 27.992a1.66 1.66 0 0 1 1.631 1.683 1.66 1.66 0 0 1-1.679 1.635 1.66 1.66 0 0 1-1.638-1.676 1.69 1.69 0 0 1 1.687-1.642zm25.352 2.762a1.58 1.58 0 0 1 1.592-1.597 1.59 1.59 0 0 1 1.38.797c.284.493.285 1.1 0 1.594a1.59 1.59 0 0 1-1.38.797 1.58 1.58 0 0 1-1.13-.46c-.3-.298-.466-.707-.46-1.13zm.303 5.14c.848 0 1.535.687 1.535 1.535s-.687 1.535-1.535 1.535-1.535-.687-1.535-1.535.687-1.535 1.535-1.535zM18.973 33.8c-.83 0-1.504-.674-1.504-1.504s.674-1.504 1.504-1.504 1.504.674 1.504 1.504-.674 1.504-1.504 1.504zm7.53 7.363a1.44 1.44 0 0 1-1.394-1.482 1.44 1.44 0 0 1 1.48-1.396 1.44 1.44 0 0 1 1.398 1.478c-.024.796-.688 1.422-1.485 1.4zm-9.875-20.07a1.41 1.41 0 0 1 1.4-1.44c.576-.01 1.1.33 1.33.86a1.42 1.42 0 0 1-.286 1.556c-.4.413-1.012.543-1.547.33a1.42 1.42 0 0 1-.895-1.304zm4.555-6.165c.78-.003 1.42.625 1.428 1.406.07.545-.183 1.08-.646 1.375a1.42 1.42 0 0 1-1.52 0c-.465-.294-.715-.83-.646-1.375a1.41 1.41 0 0 1 1.383-1.406zm-9.048 6.586a1.41 1.41 0 1 1 1.285-1.406 1.41 1.41 0 0 1-1.286 1.406zM24.04 23.4c.047-.75.67-1.333 1.42-1.333s1.373.584 1.42 1.333a1.42 1.42 0 0 1-.683 1.306c-.453.274-1.02.274-1.474 0a1.42 1.42 0 0 1-.683-1.306zm6.136 1.315a1.38 1.38 0 0 1-1.389-1.4 1.41 1.41 0 0 1 .703-1.218c.435-.252.97-.25 1.406 0s.703.715.703 1.218a1.38 1.38 0 0 1-1.423 1.4z"/>
+        <path d="M29.4 26.7a1.35 1.35 0 0 1-1.367 1.338 1.39 1.39 0 0 1-1.35-1.367 1.41 1.41 0 0 1 1.367-1.367c.364.004.712.154.965.416s.392.614.384.98z" fill="#f47721"/>
+        <path d="M15.785 39.392c-.733-.012-1.318-.614-1.3-1.348s.607-1.322 1.34-1.318 1.325.6 1.325 1.333a1.32 1.32 0 0 1-1.355 1.333zm-5.18-5.174c-.006.718-.592 1.297-1.3 1.293s-1.3-.586-1.3-1.305.58-1.302 1.3-1.305a1.32 1.32 0 0 1 1.31 1.316zm7.13 8.1a1.3 1.3 0 0 1-1.303 1.288 1.3 1.3 0 0 1-1.295-1.295 1.3 1.3 0 0 1 1.288-1.303 1.31 1.31 0 0 1 1.31 1.31zm15.308-8.565c.01.72-.566 1.3-1.286 1.32s-1.312-.564-1.323-1.284.562-1.313 1.282-1.325c.348-.01.685.122.934.365s.4.575.393.923zm-20.75 3.94a1.29 1.29 0 0 1-1.265 1.293 1.31 1.31 0 0 1-1.299-1.288 1.29 1.29 0 0 1 1.288-1.282 1.27 1.27 0 0 1 1.277 1.277zM35.08 25.147a1.24 1.24 0 0 1-.883-.348c-.236-.228-.372-.543-.376-.872a1.25 1.25 0 0 1 1.215-1.277 1.26 1.26 0 0 1 1.265 1.26 1.25 1.25 0 0 1-1.22 1.237zM23.888 41.46c.003.328-.124.644-.354.878s-.543.367-.872.37c-.65-.044-1.154-.583-1.154-1.234a1.23 1.23 0 0 1 1.154-1.234c.67.01 1.214.55 1.226 1.22zm-3.706 3.612a1.23 1.23 0 0 1-1.232-1.215 1.24 1.24 0 0 1 .592-1.14c.395-.24.9-.24 1.285 0s.623.68.592 1.14a1.23 1.23 0 0 1-1.237 1.215zm-.776-7.716c.457-.03.893.195 1.13.586a1.23 1.23 0 0 1 0 1.274c-.238.392-.674.617-1.13.586-.457.03-.893-.195-1.13-.586a1.23 1.23 0 0 1 0-1.274c.238-.392.674-.617 1.13-.586zm6.102-9.302c-.001.318-.13.62-.357.843s-.534.344-.852.338c-.647-.02-1.16-.55-1.164-1.198a1.18 1.18 0 0 1 1.215-1.187 1.17 1.17 0 0 1 1.158 1.203zm4.33 14.426c-.018.608-.517 1.1-1.125 1.1a1.12 1.12 0 0 1-1.125-1.154c.027-.62.55-1.1 1.17-1.074a1.08 1.08 0 0 1 .782.338 1.09 1.09 0 0 1 .297.798zM34.1 21.148a1.12 1.12 0 0 1-.33.795 1.13 1.13 0 0 1-.795.33c-.62 0-1.125-.504-1.125-1.125s.504-1.125 1.125-1.125 1.125.504 1.125 1.125zm-10.116 17.12a1.091 1.091 0 1 1-1.074-1.125c.6.027 1.075.523 1.074 1.125zm-1.648-12.434a1.091 1.091 0 1 1-1.085-1.124c.606.02 1.086.52 1.085 1.125zm-11.022 3.003a1.05 1.05 0 1 1 2.103 0 1.05 1.05 0 1 1-2.103 0zm13.75-9.036a1.04 1.04 0 0 1-1.018-1.057 1.06 1.06 0 0 1 1.046-1.007 1.05 1.05 0 0 1 1.03 1.057 1.03 1.03 0 0 1-1.057 1.007zm3.4-2.623c0 .57-.463 1.035-1.035 1.035s-1.035-.463-1.035-1.035.463-1.035 1.035-1.035 1.035.463 1.035 1.035zm1.648 19.064a.96.96 0 0 1 .71.3 1 1 0 0 1 .286.71 1 1 0 0 1-.295.717 1.01 1.01 0 0 1-.717.295 1.03 1.03 0 0 1-.995-1.007c0-.268.107-.525.297-.714s.447-.294.715-.293zm.22-6.072a.99.99 0 1 1 1.485.857.99.99 0 0 1-1.485-.857zM13.75 17.92a.95.95 0 0 1 .284-.69c.184-.18.435-.282.695-.276a.97.97 0 0 1 .843.486c.173.3.174.672 0 .973a.97.97 0 0 1-.843.486.96.96 0 0 1-.979-.979zm1.472 15.252a.97.97 0 0 1 .843.486c.173.3.174.672 0 .973a.97.97 0 0 1-.843.486c-.537 0-.972-.436-.972-.973s.435-.972.972-.973zm1.192-2.56c.005.26-.094.5-.275.695a.98.98 0 0 1-.687.295.99.99 0 0 1-.99-.973c-.001-.26.1-.508.283-.692s.43-.287.7-.287a.96.96 0 0 1 .693.274c.185.18.287.43.286.688zm8.3 12.48a.91.91 0 0 1 .908.908.91.91 0 0 1-.908.908.91.91 0 0 1-.908-.908.91.91 0 0 1 .908-.908zM36.47 27.317c.005.242-.1.475-.262.646s-.407.262-.65.254a.9.9 0 0 1-.9-.883c-.003-.5.394-.913.894-.928a.91.91 0 0 1 .917.911zm-27.5-.7a.88.88 0 0 1-.626-.263.87.87 0 0 1-.25-.63c.003-.5.4-.885.9-.9a.91.91 0 0 1 .9.917.89.89 0 0 1-.91.866zm12.873-6.102a.88.88 0 0 1-.849-.899.88.88 0 0 1 .894-.855.88.88 0 0 1 .861.888c-.004.235-.102.46-.272.62a.9.9 0 0 1-.633.245zM32.7 26.5a.86.86 0 0 1-.242.617.88.88 0 0 1-.608.266.85.85 0 0 1-.9-.855.87.87 0 0 1 .872-.889.89.89 0 0 1 .877.86zm-12.36 3.645c-.006-.23.08-.452.24-.617a.85.85 0 0 1 .61-.26.88.88 0 0 1 .883.849.89.89 0 0 1-.86.877c-.474.003-.862-.375-.872-.85zM22.3 22.4c.005.232-.086.455-.25.618a.86.86 0 0 1-.62.243.87.87 0 0 1-.855-.872.89.89 0 0 1 .883-.855c.47.012.844.396.844.866zm-8.693 1.098c-.33-.005-.625-.208-.747-.515s-.046-.657.192-.887.6-.293.893-.16a.86.86 0 0 1 .5.764.83.83 0 0 1-.827.799zm3.943-6.202a.73.73 0 0 1-.53-.24c-.135-.15-.205-.35-.2-.552a.75.75 0 0 1 1.162-.653.75.75 0 0 1 .328.709.74.74 0 0 1-.77.737zm-4.684 24.26c-.3.002-.57-.176-.685-.452s-.053-.594.16-.805a.74.74 0 0 1 .805-.16c.275.114.454.386.452.685a.75.75 0 0 1-.731.731zm15.718-20.408a.74.74 0 0 1-.7-1.121c.146-.238.414-.37.7-.347a.74.74 0 0 1 .7 1.121c-.146.238-.414.37-.7.347zm1.53-2.103a.74.74 0 0 1-.715-1.104.74.74 0 0 1 .68-.364.74.74 0 0 1 .715 1.104.74.74 0 0 1-.68.364zm-19.43 3.825c.028.262-.094.518-.315.66s-.505.15-.732.015a.7.7 0 0 1-.342-.648c.024-.36.32-.643.682-.65s.67.263.707.622zm1.293 1.546c.188-.002.37.073.503.206s.207.314.206.503a.73.73 0 0 1-.709.692.7.7 0 0 1-.497-.212c-.13-.134-.203-.315-.2-.502a.68.68 0 0 1 .697-.686zM29.242 29.9a.67.67 0 0 1-.647.652.65.65 0 0 1-.647-.675.64.64 0 0 1 .658-.624.66.66 0 0 1 .635.647zm-7.822 6.22a.61.61 0 0 1-.18.45c-.12.12-.282.184-.45.18-.158.001-.3-.06-.423-.17s-.177-.262-.18-.42a.62.62 0 0 1 .602-.641.64.64 0 0 1 .63.602zm14.26-1.62c-.012.347-.3.62-.647.613a.62.62 0 0 1-.562-.613.61.61 0 0 1 .562-.63.63.63 0 0 1 .647.63zm-3.812 6.348a.61.61 0 0 1-.623.613c-.327-.015-.588-.28-.596-.607a.6.6 0 0 1 .172-.44.61.61 0 0 1 .436-.184c.166 0 .325.06.44.176a.59.59 0 0 1 .172.442zm-18.704-8.413c-.003.162-.07.316-.188.428a.61.61 0 0 1-.436.168.56.56 0 0 1-.562-.635.6.6 0 0 1 .613-.562.62.62 0 0 1 .574.602zm11.26-16.495a.56.56 0 1 1-1.124 0 .56.56 0 0 1 .562-.59c.314.018.56.276.562.6z"/>
+      </svg>
+      <text x="410" y="412" class="s" font-weight="700">API Management</text>
+      <text x="410" y="436" class="s">• Rate limiting</text>
+      <text x="410" y="456" class="s">• Throttling</text>
 
-      <!-- === Column 3: Auth === -->
-      <text x="520" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">AUTENTICAÇÃO</text>
+      <!-- RHSSO -->
+      <rect x="590" y="130" width="220" height="220" fill="#e0f2fe" stroke="#0284c7" stroke-width="2" rx="10" ry="10"/>
+      <svg x="670" y="148" width="60" height="48" viewBox="0 -31 256 256">
+        <g>
+          <path d="M170.758031,111.610687 C187.582343,111.610687 211.924474,108.140925 211.924474,88.1292728 C211.974775,86.5848226 211.834752,85.0400539 211.507565,83.5298204 L201.48829,40.009856 C199.175115,30.434388 197.144363,26.0904607 180.333499,17.6850288 C167.288269,11.014478 138.871184,0 130.465752,0 C122.638614,0 120.365785,10.0865183 111.032394,10.0865183 C102.048668,10.0865183 95.3781173,2.55525131 86.9726853,2.55525131 C78.9034707,2.55525131 73.6450325,8.05576597 69.5835277,19.3661152 C69.5835277,19.3661152 58.2731785,51.2664105 56.8207199,55.8927602 C56.5898643,56.7423115 56.4900906,57.6221338 56.5248487,58.5018063 C56.5248487,70.9014995 105.343597,111.556893 170.758031,111.556893 M214.506623,96.2522822 C216.833247,107.26676 216.833247,108.423348 216.833247,109.875806 C216.833247,128.703974 195.665007,139.153607 167.839665,139.153607 C104.953585,139.193953 49.8677466,102.344539 49.8677466,77.9889597 C49.8641113,74.5987697 50.555245,71.2437963 51.898499,68.1310691 C29.2778005,69.2607592 0,73.2953665 0,99.1437508 C0,141.48023 100.313787,193.661152 179.741757,193.661152 C240.63743,193.661152 255.995835,166.118232 255.995835,144.371699 C255.995835,127.264964 241.202275,107.845054 214.53352,96.2522822" fill="#EE0000"/>
+          <path d="M214.506623,96.2522822 C216.833247,107.26676 216.833247,108.423348 216.833247,109.875806 C216.833247,128.703974 195.665007,139.15364 167.839665,139.15364 C104.953585,139.193953 49.8677323,102.344539 49.8677323,77.9889597 C49.8641113,74.5987697 50.555245,71.2437963 51.898499,68.1310691 L56.8207199,55.946555 C56.5952566,56.7787916 56.4955298,57.6400686 56.5248487,58.5018063 C56.5248487,70.9014995 105.343597,111.556893 170.758031,111.556893 C187.582343,111.556893 211.924474,108.08713 211.924474,88.075478 C211.974775,86.5310279 211.834752,84.9862591 211.507565,83.4760257 L214.506623,96.2522822 Z" fill="#000000"/>
+        </g>
+      </svg>
+      <text x="700" y="215" class="h">RHSSO / Keycloak</text>
+      <text x="700" y="232" class="s">OpenID Connect</text>
+      <text x="700" y="260" class="s">Realm: {{ oidc_realm or 'n/d' }}</text>
+      <text x="700" y="285" class="s">• Auth Code (Web UI)</text>
+      <text x="700" y="303" class="s">• Client Credentials</text>
+      <text x="700" y="321" class="s">• JWT Bearer Token</text>
 
-      <g>
-        <rect x="440" y="60" width="160" height="200" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
-        <circle cx="520" cy="100" r="20" fill="#e8f0ff" stroke="#1769FF" stroke-width="1.5"/>
-        <text x="520" y="105" font-family="system-ui" font-size="14" font-weight="700" fill="#1769FF" text-anchor="middle">SSO</text>
-        <text x="520" y="145" font-family="system-ui" font-size="13" font-weight="600" fill="#000029" text-anchor="middle">RHSSO / Keycloak</text>
-        <text x="520" y="162" font-family="system-ui" font-size="11" fill="#4a5266" text-anchor="middle">OpenID Connect</text>
-        <text x="520" y="185" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">Realm: {{ oidc_realm or 'n/d' }}</text>
-        <text x="520" y="205" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">• Auth Code (Web UI)</text>
-        <text x="520" y="220" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">• Client Credentials</text>
-        <text x="520" y="235" font-family="system-ui" font-size="10" fill="#8a92a6" text-anchor="middle">• JWT Bearer Token</text>
-      </g>
+      <!-- Document Extractor -->
+      <rect x="905" y="130" width="280" height="430" class="boxMain"/>
+      <text x="1045" y="165" class="hW">Document Extractor</text>
+      <text x="1045" y="185" class="sW">FastAPI · Python 3.12</text>
+      <text x="925" y="218" class="lWb">Web UI</text>
+      <text x="925" y="236" class="lW">• Upload PDF</text>
+      <text x="925" y="252" class="lW">• Gestão de schemas</text>
+      <text x="925" y="280" class="lWb">API REST</text>
+      <text x="925" y="298" class="lW">• POST /api/extract (sync legado)</text>
+      <text x="925" y="314" class="lW">• POST /api/extract/async</text>
+      <text x="925" y="330" class="lW">• GET /api/extract/jobs/{id}</text>
+      <text x="925" y="346" class="lW">• CRUD /api/schemas</text>
+      <text x="925" y="374" class="lWb">Pipeline</text>
+      <text x="925" y="392" class="lW">1. OCR cascata</text>
+      <text x="925" y="408" class="lW">2. Enriquecimento TA4H</text>
+      <text x="925" y="424" class="lW">3. LLM estruturação</text>
+      <text x="925" y="440" class="lW">4. Validação JSON</text>
+      <rect x="935" y="456" width="220" height="28" rx="6" fill="#3b82f6"/>
+      <text x="1045" y="475" class="lW" text-anchor="middle">sidecar: Redis (schemas + jobs)</text>
+      <rect x="935" y="490" width="220" height="28" rx="6" fill="#0ea5e9"/>
+      <text x="1045" y="509" class="lW" text-anchor="middle">bucket ODF · PDFs async (24h TTL)</text>
+      <text x="1045" y="536" class="sW" font-style="italic">webhook callback assinado HMAC (opt-in)</text>
 
-      <!-- === Column 4: Core Service === -->
-      <text x="760" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">APLICAÇÃO</text>
-
-      <g>
-        <rect x="660" y="60" width="200" height="310" rx="10" fill="url(#gradBlue)" stroke="#020381" stroke-width="2"/>
-        <text x="760" y="90" font-family="system-ui" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Document Extractor</text>
-        <text x="760" y="108" font-family="system-ui" font-size="10" fill="#bdd3ff" text-anchor="middle">FastAPI · Python 3.12</text>
-
-        <line x1="675" y1="120" x2="845" y2="120" stroke="#bdd3ff" stroke-width="0.5" opacity="0.4"/>
-
-        <text x="675" y="142" font-family="system-ui" font-size="11" font-weight="600" fill="#fff">Web UI</text>
-        <text x="675" y="158" font-family="system-ui" font-size="10" fill="#bdd3ff">• Upload PDF</text>
-        <text x="675" y="172" font-family="system-ui" font-size="10" fill="#bdd3ff">• Gestão de schemas</text>
-
-        <text x="675" y="200" font-family="system-ui" font-size="11" font-weight="600" fill="#fff">API REST</text>
-        <text x="675" y="216" font-family="system-ui" font-size="10" fill="#bdd3ff">• POST /api/extract</text>
-        <text x="675" y="230" font-family="system-ui" font-size="10" fill="#bdd3ff">• CRUD /api/schemas</text>
-
-        <text x="675" y="258" font-family="system-ui" font-size="11" font-weight="600" fill="#fff">Pipeline</text>
-        <text x="675" y="274" font-family="system-ui" font-size="10" fill="#bdd3ff">1. OCR cascata</text>
-        <text x="675" y="288" font-family="system-ui" font-size="10" fill="#bdd3ff">2. Enriquecimento TA4H</text>
-        <text x="675" y="302" font-family="system-ui" font-size="10" fill="#bdd3ff">3. LLM estruturação</text>
-        <text x="675" y="316" font-family="system-ui" font-size="10" fill="#bdd3ff">4. Validação JSON</text>
-
-        <!-- Sidecar Redis -->
-        <rect x="675" y="337" width="170" height="22" rx="3" fill="rgba(255,255,255,0.1)" stroke="#bdd3ff" stroke-width="0.5"/>
-        <text x="760" y="352" font-family="system-ui" font-size="10" fill="#bdd3ff" text-anchor="middle">sidecar: Redis (PVC)</text>
-      </g>
-
-      <!-- === Column 5: Azure AI === -->
-      <text x="1040" y="32" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">AZURE AI</text>
+      <!-- Azure AI boxes (com icones oficiais Microsoft Azure) -->
 
       <!-- Document Intelligence -->
-      <g>
-        <rect x="960" y="50" width="160" height="60" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
-        <text x="1040" y="74" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">Document</text>
-        <text x="1040" y="90" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">Intelligence</text>
-        <text x="1040" y="102" font-family="system-ui" font-size="9" fill="#8a92a6" text-anchor="middle">OCR · Layout</text>
-      </g>
+      <rect x="1280" y="130" width="240" height="70" fill="#e8f1fb" stroke="#0078d4" stroke-width="2" rx="10" ry="10"/>
+      <svg x="1295" y="143" width="44" height="44" viewBox="0 0 18 18">
+        <defs>
+          <linearGradient id="di-grad" x1="7.822" y1="17.653" x2="7.822" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#0078d4"/>
+            <stop offset="0.817" stop-color="#5ea0ef"/>
+          </linearGradient>
+        </defs>
+        <g>
+          <path d="M8.824.132H1.311A.594.594,0,0,0,.718.726v16.2a.594.594,0,0,0,.593.594H14.332a.594.594,0,0,0,.593-.594V6.205a.594.594,0,0,0-.593-.594H10.01a.594.594,0,0,1-.593-.594V.726A.593.593,0,0,0,8.824.132Z" fill="#83b9f9"/>
+          <path d="M8.55.89V4.96a1.494,1.494,0,0,0,1.491,1.493h4.1v10.31H1.5V.89H8.55M8.837,0H1.215a.6.6,0,0,0-.6.6V17.05a.6.6,0,0,0,.6.6H14.428a.6.6,0,0,0,.6-.6V6.165a.6.6,0,0,0-.6-.6H10.041a.6.6,0,0,1-.6-.6V.6a.6.6,0,0,0-.6-.6Z" fill="url(#di-grad)"/>
+          <path d="M14.8,5.683,9.232.132V4.655a1.022,1.022,0,0,0,1.015,1.028Z" fill="#0078d4"/>
+        </g>
+        <rect x="2.686" y="8.329" width="9.713" height="1.36" rx="0.567" fill="#fff"/>
+        <rect x="2.686" y="11.083" width="9.713" height="1.36" rx="0.567" fill="#fff" opacity="0.8"/>
+        <rect x="2.686" y="13.838" width="9.713" height="1.36" rx="0.567" fill="#fff" opacity="0.6"/>
+        <g>
+          <path d="M12.71,17.787c-2.076,0-3.783-1.6-4.685-4.4A45.578,45.578,0,0,0,6.052,9.118c1.32.014,5.935.063,6.818.063,2.112,0,3.749,2.524,3.749,4.7A3.914,3.914,0,0,1,12.71,17.787Z" fill="#50e6ff"/>
+          <path d="M6.4,9.335c1.644.017,5.656.059,6.469.059,1.992,0,3.536,2.41,3.536,4.483a3.7,3.7,0,0,1-3.7,3.7c-1.977,0-3.611-1.55-4.483-4.253A41.272,41.272,0,0,0,6.4,9.335M5.7,8.9s1.739,3.366,2.121,4.55C8.7,16.174,10.433,18,12.71,18a4.123,4.123,0,0,0,4.123-4.123c0-2.277-1.685-4.91-3.963-4.91C11.837,8.967,5.7,8.9,5.7,8.9Z" fill="#50e6ff"/>
+        </g>
+        <g>
+          <circle cx="12.87" cy="13.484" r="4.516" fill="#fff"/>
+          <path d="M12.87,9.446a4.038,4.038,0,1,1-4.037,4.038A4.042,4.042,0,0,1,12.87,9.446m0-.479a4.517,4.517,0,1,0,4.517,4.517A4.516,4.516,0,0,0,12.87,8.967Z" fill="#50e6ff"/>
+        </g>
+        <path d="M12.324,12.9H10.866V11.44h1.458Zm2.551-1.458H13.417V12.9h1.458ZM12.324,14H10.866v1.458h1.458Zm2.551,0H13.417v1.458h1.458Z" fill="#50e6ff"/>
+      </svg>
+      <text x="1430" y="160" class="h">Document Intelligence</text>
+      <text x="1430" y="182" class="s">OCR · Layout</text>
 
       <!-- Vision Read -->
-      <g>
-        <rect x="960" y="125" width="160" height="54" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
-        <text x="1040" y="149" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">Vision Read</text>
-        <text x="1040" y="167" font-family="system-ui" font-size="9" fill="#8a92a6" text-anchor="middle">OCR fallback</text>
-      </g>
+      <rect x="1280" y="220" width="240" height="70" fill="#e8f1fb" stroke="#0078d4" stroke-width="2" rx="10" ry="10"/>
+      <svg x="1295" y="233" width="44" height="44" viewBox="0 0 18 18">
+        <defs>
+          <linearGradient id="vr-grad" x1="8.765" y1="15.265" x2="8.765" y2="2.901" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#5ea0ef"/>
+            <stop offset="1" stop-color="#0078d4"/>
+          </linearGradient>
+        </defs>
+        <path d="M.59,4.891a.563.563,0,0,1-.563-.563V.563A.563.563,0,0,1,.59,0H4.115a.563.563,0,0,1,0,1.126H1.153v3.2A.563.563,0,0,1,.59,4.891Zm17.383-.563V.563A.564.564,0,0,0,17.41,0H13.885a.563.563,0,1,0,0,1.126h2.962v3.2a.563.563,0,0,0,1.126,0ZM4.678,17.437a.563.563,0,0,0-.563-.563H1.153v-3.2a.563.563,0,0,0-1.126,0v3.765A.563.563,0,0,0,.59,18H4.115A.563.563,0,0,0,4.678,17.437Zm13.295,0V13.672a.563.563,0,0,0-1.126,0v3.2H13.885a.563.563,0,0,0,0,1.126H17.41A.564.564,0,0,0,17.973,17.437Z" fill="#50e6ff"/>
+        <circle cx="8.765" cy="8.946" r="7.154" fill="#0078d4"/>
+        <circle cx="8.765" cy="9.083" r="6.182" fill="url(#vr-grad)"/>
+        <circle cx="8.765" cy="8.98" r="5.047" fill="#5ea0ef"/>
+        <circle cx="8.765" cy="9.014" r="3.355" fill="#005ba1"/>
+        <circle cx="7.661" cy="7.778" r="1.008" fill="#fff"/>
+        <circle cx="8.765" cy="9.048" r="0.447" fill="#fff"/>
+      </svg>
+      <text x="1430" y="250" class="h">Vision Read</text>
+      <text x="1430" y="272" class="s">OCR fallback</text>
 
-      <!-- TA4H -->
-      <g>
-        <rect x="960" y="194" width="160" height="54" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
-        <text x="1040" y="218" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">Text Analytics</text>
-        <text x="1040" y="230" font-family="system-ui" font-size="11" font-weight="600" fill="#000029" text-anchor="middle">for Health</text>
-      </g>
+      <!-- Text Analytics for Health -->
+      <rect x="1280" y="310" width="240" height="70" fill="#e8f1fb" stroke="#0078d4" stroke-width="2" rx="10" ry="10"/>
+      <svg x="1295" y="323" width="44" height="44" viewBox="0 0 18 18">
+        <defs>
+          <linearGradient id="ta4h-a" x1="11.841" y1="2.17" x2="11.841" y2="13.446" gradientUnits="userSpaceOnUse">
+            <stop offset="0.001" stop-color="#ffb34d"/>
+            <stop offset="1" stop-color="#faa21d"/>
+          </linearGradient>
+          <linearGradient id="ta4h-b" x1="-2018.213" y1="1017.927" x2="-2018.213" y2="1009.817" gradientTransform="translate(-2013.007 1025.516) rotate(180)" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#50e6ff"/>
+            <stop offset="1" stop-color="#32bedd"/>
+          </linearGradient>
+        </defs>
+        <g>
+          <path d="M.362,3.138A.362.362,0,0,1,0,2.777V.361A.362.362,0,0,1,.362,0H2.628a.361.361,0,0,1,0,.722H.724V2.775a.363.363,0,0,1-.361.363ZM18,2.777V.361A.362.362,0,0,0,17.638,0H15.372a.361.361,0,1,0,0,.722h1.9V2.775a.362.362,0,0,0,.724,0ZM2.99,17.639a.361.361,0,0,0-.362-.361H.724V15.225a.362.362,0,0,0-.724,0V17.64A.362.362,0,0,0,.362,18H2.628A.362.362,0,0,0,2.99,17.639Zm15.01,0V15.225a.362.362,0,0,0-.724,0v2.053h-1.9a.361.361,0,1,0,0,.722h2.266A.362.362,0,0,0,18,17.64Z" fill="#faa21d"/>
+          <path d="M16.684,2.666V13.129a.318.318,0,0,1-.3.329H10.628a.281.281,0,0,1-.281-.281V8.266A.945.945,0,0,0,9.415,7.4H7.279A.281.281,0,0,1,7,7.12V2.666a.316.316,0,0,1,.3-.33h9.08A.318.318,0,0,1,16.684,2.666Z" fill="url(#ta4h-a)"/>
+          <path d="M15.118,6.405h-1.79a.327.327,0,0,1-.285-.356.328.328,0,0,1,.285-.357h1.79a.328.328,0,0,1,.286.357A.327.327,0,0,1,15.118,6.405Z" fill="#f78d1e"/>
+          <path d="M9.414,7.823H1A.53.53,0,0,0,.489,8.3v5.687A.524.524,0,0,0,1,14.463H3.784a.08.08,0,0,1,.081.079V15.5a.191.191,0,0,0,.208.164.181.181,0,0,0,.086-.035l.278-.181.77-.51.7-.466a.11.11,0,0,1,.052-.017H9.414a.509.509,0,0,0,.511-.468V8.3A.523.523,0,0,0,9.414,7.823Z" fill="url(#ta4h-b)"/>
+          <path d="M3.3,12.412H1.929c-.158,0-.285-.17-.285-.38s.127-.379.285-.379H3.3c.158,0,.286.17.286.379S3.461,12.412,3.3,12.412Z" fill="#9cebff"/>
+        </g>
+        <path d="M12.12,6.405H8.563a.357.357,0,1,1,0-.713H12.12a.357.357,0,1,1,0,.713Zm3.355,1.55a.357.357,0,0,0-.357-.356h-3.4a.357.357,0,1,0,0,.713h3.4A.357.357,0,0,0,15.475,7.955ZM5.843,10.149a.356.356,0,0,0-.357-.356H1.929a.356.356,0,1,0,0,.712H5.486A.356.356,0,0,0,5.843,10.149Zm3,1.906a.357.357,0,0,0-.357-.356H4.512a.357.357,0,1,0,0,.713H8.485A.357.357,0,0,0,8.842,12.055Z" fill="#f2f2f2"/>
+      </svg>
+      <text x="1430" y="335" class="h">Text Analytics</text>
+      <text x="1430" y="355" class="h">for Health</text>
 
-      <!-- Foundry / LLM -->
-      <g>
-        <rect x="960" y="264" width="160" height="106" rx="8" fill="url(#gradLight)" stroke="#dfe3ec" stroke-width="1.5"/>
-        <text x="1040" y="288" font-family="system-ui" font-size="12" font-weight="600" fill="#000029" text-anchor="middle">AI Foundry (LLM)</text>
-        {% for model in models_pretty[:3] %}
-        <text x="1040" y="{{ 308 + loop.index0 * 16 }}" font-family="system-ui" font-size="10" fill="#4a5266" text-anchor="middle">{{ model }}</text>
-        {% endfor %}
-        <text x="1040" y="358" font-family="system-ui" font-size="9" fill="#8a92a6" text-anchor="middle">{% if models_pretty|length > 1 %}cascata com fallback{% else %}single model{% endif %}</text>
-      </g>
+      <!-- AI Foundry (LLM) -->
+      <rect x="1280" y="400" width="240" height="120" fill="#e8f1fb" stroke="#0078d4" stroke-width="2" rx="10" ry="10"/>
+      <svg x="1295" y="415" width="44" height="44" viewBox="0 0 18 18">
+        <defs>
+          <linearGradient id="af-a" x1="-603.563" y1="-218.378" x2="-606.6" y2="-206.22" gradientTransform="translate(617.126 -205.758) scale(1 -1)" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#712575"/>
+            <stop offset=".09" stop-color="#9a2884"/>
+            <stop offset=".18" stop-color="#bf2c92"/>
+            <stop offset=".27" stop-color="#da2e9c"/>
+            <stop offset=".34" stop-color="#eb30a2"/>
+            <stop offset=".4" stop-color="#f131a5"/>
+            <stop offset=".5" stop-color="#ec30a3"/>
+            <stop offset=".61" stop-color="#df2f9e"/>
+            <stop offset=".72" stop-color="#c92d96"/>
+            <stop offset=".83" stop-color="#aa2a8a"/>
+            <stop offset=".95" stop-color="#83267c"/>
+            <stop offset="1" stop-color="#712575"/>
+          </linearGradient>
+          <linearGradient id="af-b" x1="-602.412" y1="-206.025" x2="-602.412" y2="-223.175" gradientTransform="translate(617.126 -205.758) scale(1 -1)" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#da7ed0"/>
+            <stop offset=".08" stop-color="#b17bd5"/>
+            <stop offset=".19" stop-color="#8778db"/>
+            <stop offset=".3" stop-color="#6276e1"/>
+            <stop offset=".41" stop-color="#4574e5"/>
+            <stop offset=".54" stop-color="#2e72e8"/>
+            <stop offset=".67" stop-color="#1d71eb"/>
+            <stop offset=".81" stop-color="#1471ec"/>
+            <stop offset="1" stop-color="#1171ed"/>
+          </linearGradient>
+          <linearGradient id="af-c" x1="-603.438" y1="-206.414" x2="-614.807" y2="-224.644" gradientTransform="translate(617.126 -205.758) scale(1 -1)" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#da7ed0"/>
+            <stop offset=".05" stop-color="#b77bd4"/>
+            <stop offset=".11" stop-color="#9079da"/>
+            <stop offset=".18" stop-color="#6e77df"/>
+            <stop offset=".25" stop-color="#5175e3"/>
+            <stop offset=".33" stop-color="#3973e7"/>
+            <stop offset=".42" stop-color="#2772e9"/>
+            <stop offset=".54" stop-color="#1a71eb"/>
+            <stop offset=".68" stop-color="#1371ec"/>
+            <stop offset="1" stop-color="#1171ed"/>
+          </linearGradient>
+        </defs>
+        <path d="m12.061.012c.534,0,1.008.401,1.178.984s1.166,4.19,1.166,4.19v7.166h-3.607l.073-12.352h1.19v.012Z" fill="url(#af-a)" fill-rule="evenodd"/>
+        <path d="m17.356,5.611c0-.255-.206-.449-.449-.449h-2.126c-1.494,0-2.709,1.215-2.709,2.709v4.494h2.575c1.494,0,2.709-1.215,2.709-2.709v-4.045Z" fill="url(#af-b)"/>
+        <path d="m12.061.012c-.413,0-.741.328-.741.741l-.073,13.64c0,1.992-1.615,3.607-3.607,3.607H1.093c-.316,0-.522-.304-.425-.595L5.915,2.429C6.425.984,7.785.012,9.316.012h2.757-.012Z" fill="url(#af-c)" fill-rule="evenodd"/>
+      </svg>
+      <text x="1430" y="430" class="h">AI Foundry (LLM)</text>
+      {% for model in models_pretty[:3] %}
+      <text x="1430" y="{{ 452 + loop.index0 * 18 }}" class="s">{{ model }}</text>
+      {% endfor %}
+      <text x="1430" y="508" class="s" font-style="italic">{% if models_pretty|length > 1 %}cascata com fallback{% else %}single model{% endif %}</text>
 
-      <!-- === Arrows === -->
-      <!-- Browser → SSO (direct, Auth Code) -->
-      <line x1="180" y1="96" x2="438" y2="100" stroke="#1769FF" stroke-width="2" marker-end="url(#arrowBlue)"/>
-      <text x="308" y="80" font-family="system-ui" font-size="9" fill="#1769FF" text-anchor="middle">Auth Code Flow</text>
+      <!-- Setas -->
+      <!-- Navegador -> RHSSO -->
+      <path d="M230,170 L590,170" class="line" marker-end="url(#arr)"/>
+      <text x="360" y="160" class="lbl">Auth Code Flow</text>
 
-      <!-- Other Systems → 3scale -->
-      <line x1="180" y1="206" x2="228" y2="206" stroke="#1769FF" stroke-width="2" marker-end="url(#arrowBlue)"/>
+      <!-- Outros Sistemas -> 3scale -->
+      <path d="M230,390 L325,390" class="line" marker-end="url(#arr)"/>
 
-      <!-- 3scale → SSO (valida token) -->
-      <line x1="390" y1="180" x2="438" y2="180" stroke="#1769FF" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arrowBlue)"/>
-      <text x="414" y="172" font-family="system-ui" font-size="8" fill="#8a92a6" text-anchor="middle">valida JWT</text>
+      <!-- 3scale -> RHSSO (valida JWT, tracejado) -->
+      <path d="M495,355 L590,285" class="dash" marker-end="url(#arr)"/>
+      <text x="510" y="305" class="lbl">valida JWT</text>
 
-      <!-- 3scale → App (proxied API) -->
-      <line x1="390" y1="230" x2="658" y2="230" stroke="#1769FF" stroke-width="2" marker-end="url(#arrowBlue)"/>
-      <text x="524" y="222" font-family="system-ui" font-size="9" fill="#1769FF" text-anchor="middle">API proxiada</text>
+      <!-- 3scale -> Document Extractor -->
+      <path d="M495,420 L905,420" class="line" marker-end="url(#arr)"/>
 
-      <!-- SSO → App (session / JWKS) -->
-      <line x1="600" y1="145" x2="658" y2="145" stroke="#1769FF" stroke-width="2" marker-end="url(#arrowBlue)"/>
+      <!-- RHSSO -> Document Extractor -->
+      <path d="M810,240 L905,240" class="line" marker-end="url(#arr)"/>
 
-      <!-- App → Azure services -->
-      <line x1="862" y1="165" x2="958" y2="82" stroke="#1769FF" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
-      <line x1="862" y1="180" x2="958" y2="152" stroke="#1769FF" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
-      <line x1="862" y1="220" x2="958" y2="221" stroke="#1769FF" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
-      <line x1="862" y1="285" x2="958" y2="315" stroke="#1769FF" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+      <!-- Document Extractor -> Azure AI -->
+      <path d="M1185,200 L1280,165" class="line" marker-end="url(#arr)"/>
+      <path d="M1185,260 L1280,255" class="line" marker-end="url(#arr)"/>
+      <path d="M1185,340 L1280,345" class="line" marker-end="url(#arr)"/>
+      <path d="M1185,430 L1280,455" class="line" marker-end="url(#arr)"/>
 
-      <!-- === Bottom: Infrastructure === -->
-      <line x1="20" y1="410" x2="1180" y2="410" stroke="#dfe3ec" stroke-width="1" stroke-dasharray="3 3"/>
-      <text x="600" y="428" font-family="system-ui" font-size="11" font-weight="700" fill="#8a92a6" text-anchor="middle" letter-spacing="1.5">INFRAESTRUTURA</text>
-      <text x="600" y="452" font-family="system-ui" font-size="12" fill="#4a5266" text-anchor="middle">
-        <tspan fill="#000029" font-weight="600">OpenShift</tspan>
-        <tspan fill="#8a92a6"> · {{ cluster_domain }} · </tspan>
-        <tspan fill="#000029" font-weight="600">namespace: {{ namespace }}</tspan>
-        <tspan fill="#8a92a6"> · </tspan>
-        <tspan fill="#000029" font-weight="600">Application Insights</tspan>
+      <!-- Callback opt-in: Document Extractor -> Outros Sistemas (tracejado, curva por baixo) -->
+      <path d="M905,540 Q560,640 230,410" class="dash" marker-end="url(#arr)"/>
+      <text x="560" y="630" class="lbl" text-anchor="middle">callback HMAC (opt-in, async)</text>
+
+      <!-- Infra footer -->
+      <line x1="40" y1="690" x2="1520" y2="690" stroke="#cbd5e1" stroke-dasharray="3,4"/>
+      <text x="780" y="720" class="infraT">INFRAESTRUTURA</text>
+      <text x="780" y="745" class="infra">
+        <tspan font-weight="700" fill="#0f172a">OpenShift</tspan>
+        <tspan> · {{ cluster_domain }} · </tspan>
+        <tspan font-weight="700" fill="#0f172a">namespace: {{ namespace }}</tspan>
+        <tspan> · ODF Ceph RGW · </tspan>
+        <tspan font-weight="700" fill="#0f172a">Observability:</tspan>
+        <tspan> Application Insights (dev/hml) · Datadog (prd)</tspan>
       </text>
     </svg>
   </div>

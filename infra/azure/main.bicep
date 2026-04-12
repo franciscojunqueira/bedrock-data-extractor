@@ -1,10 +1,19 @@
 // ============================================================================
-// Bedrock Data Extractor — Azure Infrastructure (primary region)
+// PDF Health Data Extractor — Azure Infrastructure (primary region)
 // ============================================================================
 // Provisiona: Document Intelligence, Language Service, Vision, Key Vault,
-// Storage, Managed Identity, Log Analytics, App Insights, ACR, Container Apps.
-// Foundry (Claude) é provisionado separadamente em foundry.bicep por conta
-// da disponibilidade regional (East US 2 / Sweden Central).
+// Storage, Managed Identity, Log Analytics, App Insights.
+//
+// Foundry (GPT / Mistral) é provisionado separadamente em foundry.bicep por
+// conta da disponibilidade regional (East US 2 / Sweden Central).
+//
+// NOTA: Azure Container Registry e Container Apps Environment foram
+// REMOVIDOS deste template em 2026-04. O caminho original do plano Fase 5
+// previa deploy da aplicação em Container Apps consumindo imagens do ACR,
+// mas a decisão operacional foi rodar no OpenShift lab-arquitetura usando
+// a imagem em quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents.
+// Se futuramente a app voltar a ser empacotada em Container Apps, restaurar
+// os recursos removidos via git history.
 // ============================================================================
 
 targetScope = 'resourceGroup'
@@ -28,12 +37,6 @@ param department string = 'Arquitetura de TI'
 @description('Dias de retenção do Log Analytics.')
 param logRetentionDays int = 30
 
-@description('Min de réplicas do Container App.')
-param containerAppMinReplicas int = 1
-
-@description('Max de réplicas do Container App.')
-param containerAppMaxReplicas int = 5
-
 // ============================================================================
 // Variables
 // ============================================================================
@@ -45,7 +48,7 @@ var commonTags = {
   owner: ownerEmail
   department: department
   managedBy: 'bicep'
-  project: 'bedrock-data-extractor'
+  project: 'pdf-health-data-extractor'
 }
 
 var names = {
@@ -58,9 +61,6 @@ var names = {
   vision: 'vis-${appName}-${environment}-${shortSuffix}'
   logAnalytics: 'log-${appName}-${environment}'
   appInsights: 'appi-${appName}-${environment}'
-  containerRegistry: 'cr${appName}${environment}${shortSuffix}'
-  containerAppEnv: 'cae-${appName}-${environment}'
-  containerApp: 'ca-${appName}-${environment}'
 }
 
 // ============================================================================
@@ -225,46 +225,12 @@ resource vision 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
 }
 
 // ============================================================================
-// Azure Container Registry
-// ============================================================================
-resource acr 'Microsoft.ContainerRegistry/registries@2023-11-01-preview' = {
-  name: names.containerRegistry
-  location: primaryRegion
-  tags: commonTags
-  sku: { name: 'Basic' }
-  properties: {
-    adminUserEnabled: false
-    publicNetworkAccess: 'Enabled'
-  }
-}
-
-// ============================================================================
-// Container Apps Environment
-// ============================================================================
-resource containerAppEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
-  name: names.containerAppEnv
-  location: primaryRegion
-  tags: commonTags
-  properties: {
-    appLogsConfiguration: {
-      destination: 'log-analytics'
-      logAnalyticsConfiguration: {
-        customerId: logAnalytics.properties.customerId
-        sharedKey: logAnalytics.listKeys().primarySharedKey
-      }
-    }
-    zoneRedundant: false
-  }
-}
-
-// ============================================================================
 // Role Assignments (Managed Identity → Cognitive / KV / Storage)
 // ============================================================================
 var roleIds = {
   cognitiveServicesUser: '3f0f4b0a-b7e3-49df-9e82-9c4b1e2d3a2c'
   keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
   storageBlobDataContributor: 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
-  acrPull: '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 }
 
 // NOTA: o GUID real de "Cognitive Services User" é:
@@ -322,13 +288,21 @@ resource miStorageRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
-resource miAcrRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(acr.id, managedIdentity.id, roleIds.acrPull)
-  scope: acr
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleIds.acrPull)
-    principalId: managedIdentity.properties.principalId
-    principalType: 'ServicePrincipal'
+// ============================================================================
+// Cost Management Reader (subscription-scoped) — via module
+// ============================================================================
+// Habilita o KPI "Custo Azure real" no dashboard /estatisticas. A Managed
+// Identity precisa de leitura nos dados de custo da subscription. Esta role
+// NAO pode ser scoped a RG (requer subscription/management group), por isso
+// vai num modulo separado com targetScope='subscription'.
+//
+// Requer que quem aplicar o template tenha 'User Access Administrator' ou
+// 'Owner' na subscription. Contributors falham aqui.
+module costMgmtRbac 'cost_mgmt_rbac.bicep' = {
+  name: 'cost-mgmt-rbac-${appName}-${environment}'
+  scope: subscription()
+  params: {
+    managedIdentityPrincipalId: managedIdentity.properties.principalId
   }
 }
 
@@ -362,6 +336,7 @@ resource secretAppInsightsConn 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = 
 // ============================================================================
 // Outputs
 // ============================================================================
+output subscriptionId string = subscription().subscriptionId
 output managedIdentityId string = managedIdentity.id
 output managedIdentityClientId string = managedIdentity.properties.clientId
 output managedIdentityPrincipalId string = managedIdentity.properties.principalId
@@ -372,10 +347,6 @@ output keyVaultUri string = keyVault.properties.vaultUri
 output keyVaultName string = keyVault.name
 output storageAccountName string = storage.name
 output blobContainerName string = names.blobContainer
-output acrLoginServer string = acr.properties.loginServer
-output acrName string = acr.name
-output containerAppEnvId string = containerAppEnv.id
-output containerAppEnvName string = containerAppEnv.name
 output logAnalyticsWorkspaceId string = logAnalytics.id
 output appInsightsConnectionString string = appInsights.properties.ConnectionString
 output appInsightsInstrumentationKey string = appInsights.properties.InstrumentationKey

@@ -31,7 +31,7 @@ from opentelemetry import metrics, trace
 
 logger = logging.getLogger(__name__)
 
-_SERVICE_NAME_DEFAULT = "bedrock-data-extractor"
+_SERVICE_NAME_DEFAULT = "pdf-health-data-extractor"
 
 # Flag para detecção de chamada dupla — configurar o Azure Monitor duas
 # vezes na mesma process leva a warnings e instrumentação redundante.

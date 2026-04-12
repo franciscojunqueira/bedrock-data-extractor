@@ -13,9 +13,11 @@ Resource Group (Brazil South)
 ├── Storage Account (+ container textract-temp)
 ├── User-Assigned Managed Identity
 ├── Log Analytics Workspace
-├── Application Insights
-├── Azure Container Registry
-└── Azure Container App Environment
+└── Application Insights
+
+# NOTA: Azure Container Registry e Container Apps Environment foram
+# removidos do Bicep em 2026-04. A aplicacao roda no OpenShift
+# lab-arquitetura e consome imagens de quay-corp.orizon.com.br.
 
 Resource Group (East US 2)  [opcional, só se usar Foundry Claude]
 └── Microsoft Foundry Hub + Project
@@ -128,11 +130,9 @@ Com os SKUs default:
 | Storage LRS | Standard | ~$0.05 |
 | Log Analytics | Pay-as-you-go | ~$2 (5 GB) |
 | App Insights | Workspace-based | incluso no Log Analytics |
-| Container Registry | Basic | ~$5 |
-| Container App Env | Consumption | $0 idle |
 | Foundry Hub | — | $0 base |
 
-**Total idle:** ~$7-10/mês. Custo variável domina conforme uso: ~$10/1000 páginas em `prebuilt-layout`, ~$0.003/1K tokens Claude Sonnet.
+**Total idle:** ~$2-3/mês. Custo variável domina conforme uso: ~$10/1000 páginas em `prebuilt-layout`, ~$2.50/1M tokens GPT-4.1 input.
 
 ## Troubleshooting comum
 

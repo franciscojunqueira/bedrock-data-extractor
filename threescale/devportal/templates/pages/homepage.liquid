@@ -1,0 +1,102 @@
+{% disable_client_cache %}
+
+<section class="hero">
+  <div class="container">
+    <span class="badge-governance">ACESSO COM APROVACAO</span>
+    <h1>APIs da Arquitetura de TI Orizon</h1>
+    <p class="lead">
+      Portal de auto-atendimento para consumo das APIs internas expostas
+      pela area de Arquitetura. Equipes de produtos Orizon e parceiros Advice
+      podem solicitar credenciais em poucos passos — cada solicitacao e
+      analisada e aprovada por um administrador antes de ser liberada.
+    </p>
+    {% if current_user %}
+      <a class="btn-cta" href="/admin/applications">Minhas aplicacoes</a>
+    {% else %}
+      <a class="btn-cta" href="/signup">Solicitar acesso</a>
+    {% endif %}
+  </div>
+</section>
+
+<div class="container">
+  <div class="row">
+    <div class="col-md-8">
+      <div class="card">
+        <h3>APIs disponiveis</h3>
+
+        <!-- Itera pelos services publicados na tenant e mostra so os api products OIDC -->
+        {% assign services = provider.services %}
+        {% for service in services %}
+          {% if service.system_name == 'pdf_extractor' %}
+            <div style="padding: 16px 0; border-top: 1px solid var(--orizon-border);">
+              <h4 style="margin-top: 0;">
+                <a href="/docs">{{ service.name }}</a>
+              </h4>
+              <p style="color: var(--orizon-text-muted); margin-bottom: 8px;">
+                {{ service.description | default: 'Extracao de dados estruturados de PDFs clinicos (TISS, laudos) via Azure Document Intelligence + LLM.' }}
+              </p>
+              <span class="label label-default">OIDC / RHSSO</span>
+              <span class="label label-default">Client Credentials</span>
+              <span class="label label-default">JSON</span>
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+
+      <div class="card">
+        <h3>Como funciona</h3>
+        <ol>
+          <li>
+            <strong>Cadastre sua equipe</strong> em
+            <a href="/signup">Solicitar acesso</a>. Use o e-mail corporativo
+            Orizon ou Advice.
+          </li>
+          <li>
+            <strong>Crie uma Aplicacao</strong> apontando para a API desejada
+            (ex: <em>PDF Extractor</em>) e escolha o plano
+            <strong>API Access</strong>.
+          </li>
+          <li>
+            <strong>Aguarde aprovacao</strong> de um administrador da
+            Arquitetura (SLA tipico: 1 dia util). Voce recebe e-mail quando
+            for aprovado.
+          </li>
+          <li>
+            <strong>Use suas credenciais</strong> (<code>client_id</code> e
+            <code>client_secret</code>) para obter um JWT no RHSSO e chamar
+            a API com <code>Authorization: Bearer &lt;token&gt;</code>.
+          </li>
+        </ol>
+        <p style="margin-top: 16px;">
+          <a class="btn btn-default" href="/guia">Ver guia completo de integracao</a>
+        </p>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card">
+        <h3>Governanca</h3>
+        <p style="color: var(--orizon-text-muted); font-size: 14px;">
+          Todas as solicitacoes de credenciais passam por aprovacao manual
+          para garantir:
+        </p>
+        <ul style="color: var(--orizon-text-muted); font-size: 14px;">
+          <li>Rastreabilidade de consumidores por equipe</li>
+          <li>Revogacao imediata em incidentes</li>
+          <li>Escopo alinhado com politicas da Arquitetura</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>Suporte</h3>
+        <p style="font-size: 14px;">
+          Duvidas sobre as APIs, politicas de uso ou problemas de acesso:
+          <br><br>
+          <a href="mailto:arquiteturadeti@orizon.com.br">
+            <i class="fa fa-envelope"></i> arquiteturadeti@orizon.com.br
+          </a>
+        </p>
+      </div>
+    </div>
+  </div>
+</div>

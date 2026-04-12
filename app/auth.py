@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from typing import Optional
 from urllib.parse import urlencode
@@ -37,6 +38,11 @@ COOKIE_SECURE = APP_BASE_URL.startswith("https://") if APP_BASE_URL else True
 
 _oidc_config: Optional[dict] = None
 _jwks: Optional[dict] = None
+# Guards against multiple threads racing to fetch OIDC discovery / JWKS.
+# Without this, every concurrent request that hits a cold cache fires its
+# own httpx.get, each blocking for up to 10s.
+_oidc_lock = threading.Lock()
+_jwks_lock = threading.Lock()
 _serializer = URLSafeTimedSerializer(SESSION_SECRET)
 
 
@@ -51,29 +57,66 @@ def _is_auth_enabled() -> bool:
 
 
 def _get_oidc_config() -> dict:
+    """Fetch (and cache forever) the OIDC discovery document.
+
+    Uses a short-lived httpx Client with aggressive timeouts so a slow SSO
+    can't hang the caller for 10s. Thread-safe via ``_oidc_lock`` so a
+    burst of concurrent requests fires a single HTTP call.
+    """
     global _oidc_config
-    if _oidc_config is None:
+    if _oidc_config is not None:
+        return _oidc_config
+    with _oidc_lock:
+        if _oidc_config is not None:
+            return _oidc_config
         url = f"{OIDC_ISSUER}/.well-known/openid-configuration"
-        resp = httpx.get(url, verify=False, timeout=10)
+        with httpx.Client(verify=False, timeout=httpx.Timeout(connect=2.0, read=3.0, write=3.0, pool=3.0)) as client:
+            resp = client.get(url)
         resp.raise_for_status()
         _oidc_config = resp.json()
-    return _oidc_config
+        return _oidc_config
 
 
 def _get_jwks() -> dict:
+    """Fetch (and cache) the JWKS. Thread-safe via ``_jwks_lock``."""
     global _jwks
-    if _jwks is None:
+    if _jwks is not None:
+        return _jwks
+    with _jwks_lock:
+        if _jwks is not None:
+            return _jwks
         cfg = _get_oidc_config()
-        resp = httpx.get(cfg["jwks_uri"], verify=False, timeout=10)
+        with httpx.Client(verify=False, timeout=httpx.Timeout(connect=2.0, read=3.0, write=3.0, pool=3.0)) as client:
+            resp = client.get(cfg["jwks_uri"])
         resp.raise_for_status()
         _jwks = resp.json()
-    return _jwks
+        return _jwks
 
 
 def _refresh_jwks() -> dict:
+    """Force a JWKS refresh (key rotation). Thread-safe."""
     global _jwks
-    _jwks = None
+    with _jwks_lock:
+        _jwks = None
     return _get_jwks()
+
+
+def warmup_oidc() -> bool:
+    """Pre-fetch OIDC discovery + JWKS so the first request doesn't pay for it.
+
+    Called from the FastAPI startup hook inside a worker thread. Returns
+    True on success, False if SSO is unreachable — auth still works on
+    the lazy path, this is just a warm cache. No exceptions leak.
+    """
+    if not _is_auth_enabled():
+        return True
+    try:
+        _get_oidc_config()
+        _get_jwks()
+        return True
+    except Exception as e:  # noqa: BLE001
+        print(f"[AUTH] warmup failed (will lazy-load on first request): {e}")
+        return False
 
 
 def _validate_jwt(token: str) -> dict:

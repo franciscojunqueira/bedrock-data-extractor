@@ -1,6 +1,6 @@
 # Relatório de Paridade — AWS vs Azure
 
-**Projeto:** bedrock-data-extractor
+**Projeto:** pdf-health-data-extractor
 **Data:** 2026-04-10 (atualizado com resultados de TA4H e benchmark de modelos)
 **Fase:** 10 — Execução paralela e validação
 **Branch:** `feature/azure-migration`

@@ -1,6 +1,6 @@
 # Plano de Migração — AWS → Azure
 
-**Projeto:** bedrock-data-extractor
+**Projeto:** pdf-health-data-extractor
 **Data:** 2026-04-07
 **Documento base:** [AZURE_PORTABILITY_ANALYSIS.md](AZURE_PORTABILITY_ANALYSIS.md)
 **Branch:** `feature/azure-migration`
@@ -144,7 +144,7 @@ Quotas Claude em subscriptions DevTest = **0 por design**, não via quota reques
 
 | Recurso | SKU/Tier | Região | Finalidade |
 |---|---|---|---|
-| Resource Group `rg-bedrock-extractor-azure` | — | Brazil South (infra) + East US 2 (Foundry) | Contêiner lógico |
+| Resource Group `rg-pdfhealth-dev` (+ `rg-pdfhealth-dev-foundry`) | — | Brazil South (infra) + East US 2 (Foundry) | Contêiner lógico |
 | Microsoft Foundry project | Standard | East US 2 | Deploy Claude Sonnet 4.6, Haiku 4.5 |
 | Azure AI Document Intelligence | S0 | Brazil South | OCR principal |
 | Azure AI Language (Text Analytics) | S | Brazil South | Text Analytics for Health |
@@ -185,7 +185,7 @@ Quotas Claude em subscriptions DevTest = **0 por design**, não via quota reques
 
 **Objetivo:** ter todos os recursos Azure criados e acessíveis.
 
-- [ ] 1.1. Criar Resource Group `rg-bedrock-extractor-azure`
+- [ ] 1.1. Criar Resource Group `rg-pdfhealth-dev` (e `rg-pdfhealth-dev-foundry`)
 - [ ] 1.2. Provisionar Document Intelligence, Language, Vision em Brazil South
 - [ ] 1.3. Criar Foundry project em East US 2 e deploy dos modelos: `claude-sonnet-4-6`, `claude-haiku-4-5` (como fallback), `gpt-4.1` (backup GA)
 - [ ] 1.4. Criar Storage Account + container `textract-temp` (lifecycle: expirar blobs após 1 hora)

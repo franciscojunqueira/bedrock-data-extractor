@@ -1,0 +1,54 @@
+{% disable_client_cache %}
+
+{% comment %}
+  Resolve a spec do Product pdf-extractor. Usa loop explicito porque o
+  filter `where` do Liquid nao funciona de forma consistente no 3scale
+  (retorna vazio mesmo quando o spec existe).
+{% endcomment %}
+{% assign spec = nil %}
+{% for s in provider.api_specs %}
+  {% if s.system_name == 'pdf-extractor' %}
+    {% assign spec = s %}
+    {% break %}
+  {% endif %}
+{% endfor %}
+
+{% content_for javascripts %}
+  {{ 'active_docs.js' | javascript_include_tag }}
+  {% if spec %}
+    <script type="text/javascript">
+      (function () {
+        var url = "{{ spec.url }}";
+        var serviceEndpoint = "{{ spec.api_product_production_public_base_url }}";
+        SwaggerUI({ url: url, dom_id: "#swagger-ui-container" }, serviceEndpoint);
+      }());
+    </script>
+  {% endif %}
+{% endcontent_for %}
+
+<div class="container" style="margin-top: 32px;">
+  <h1>API Reference — PDF Health Data Extractor</h1>
+  <p class="lead" style="color: var(--orizon-text-muted);">
+    Documentacao interativa gerada a partir do OpenAPI 3.0 do Product
+    <strong>pdf-extractor</strong>.
+  </p>
+
+  {% unless current_user %}
+    <div class="alert alert-info">
+      <i class="fa fa-info-circle"></i>
+      Voce pode navegar a documentacao livremente, mas para testar chamadas
+      e preciso <a href="/signup">solicitar uma credencial</a>.
+    </div>
+  {% endunless %}
+
+  {% if spec %}
+    <div class="swagger-section">
+      <div id="message-bar" class="swagger-ui-wrap">&nbsp;</div>
+      <div id="swagger-ui-container" class="swagger-ui-wrap"></div>
+    </div>
+  {% else %}
+    <div class="alert alert-warning">
+      Nenhuma spec de API encontrada nesta tenant. Contate o time de Arquitetura.
+    </div>
+  {% endif %}
+</div>

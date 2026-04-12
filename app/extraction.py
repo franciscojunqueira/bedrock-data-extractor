@@ -1,14 +1,17 @@
-"""Prompt templates, JSON schema defaults e parser de respostas LLM.
+"""Prompt templates, JSON schema defaults, parser de respostas LLM e
+pipeline reutilizavel de extracao.
 
-Este modulo nao tem dependencia de cloud. Contem:
-- O seed do schema TISS medico (prompt + JSON schema)
-- O builder de prompt dinamico a partir de ExtractionSchema
-- O parser que lida com respostas LLM em markdown ou JSON puro
+Este modulo encapsula o fluxo sincrono OCR → contexto medico → LLM em uma
+funcao pura ``run_pipeline`` que e chamada tanto pelo endpoint sync legacy
+``POST /api/extract`` quanto pelo worker assincrono do modulo
+``app.jobs``. Manter esse codigo num so lugar garante que os dois caminhos
+tem o MESMO comportamento.
 """
 
 from __future__ import annotations
 
 import json
+from typing import Callable, Optional
 
 
 # ============================================================================
@@ -128,3 +131,110 @@ def extract_json(text: str) -> dict:
         json_end = text.find("```", json_start)
         text = text[json_start:json_end].strip()
     return json.loads(text)
+
+
+# ============================================================================
+# Pipeline reutilizavel
+# ============================================================================
+
+ProgressCallback = Callable[[str], None]
+
+
+def _build_medical_context(entities: dict) -> str:
+    """Constroi um bloco de texto com as entidades medicas detectadas.
+
+    Duplicado intencionalmente de ``app.main._build_medical_context`` para
+    manter ``extraction.py`` sem dependencia do main.py (evita import
+    circular quando o worker async importa extraction).
+    """
+    if not entities:
+        return ""
+    medical_context = "\n\n=== ENTIDADES MEDICAS DETECTADAS ==="
+    for key, label in [
+        ("medications", "Medicamentos"),
+        ("diagnoses", "Diagnosticos"),
+        ("procedures", "Procedimentos"),
+        ("test_results", "Exames"),
+        ("anatomy", "Estruturas anatomicas"),
+        ("time_expressions", "Expressoes temporais"),
+    ]:
+        items = entities.get(key, [])
+        if items:
+            unique = list(set(items))[:20]
+            medical_context += f"\n{label}: {', '.join(unique)}"
+    return medical_context
+
+
+def run_pipeline(
+    pdf_bytes: bytes,
+    schema_name: str = "tiss-medico",
+    progress: Optional[ProgressCallback] = None,
+) -> dict:
+    """Executa a cadeia sincrona completa: OCR -> enriquecimento -> LLM.
+
+    Esta e a funcao de UNICA fonte da verdade para extracao. Tanto o
+    endpoint sync legacy ``POST /api/extract`` quanto o worker
+    assincrono em ``app.jobs._run_job`` chamam esta funcao — garantindo
+    parity comportamental.
+
+    Args:
+        pdf_bytes: bytes do PDF (como recebido via UploadFile.read()).
+        schema_name: nome do ExtractionSchema a ser aplicado.
+        progress: callback opcional para reportar progresso. E invocado
+            com strings descritivas nos marcos:
+            ``"ocr"``, ``"ocr_done"``, ``"ta4h"`` (se enabled),
+            ``"llm_running"``, ``"validating"``, ``"done"``.
+
+    Returns:
+        Dicionario JSON estruturado conforme o ``json_schema`` do
+        ExtractionSchema selecionado.
+
+    Raises:
+        ValueError: PDF vazio, sem texto extraivel, ou schema desconhecido.
+        RuntimeError: Falha na cascata de modelos LLM (todos os retries
+            esgotados).
+        Qualquer excecao do provider (boto/azure): propagada ao chamador.
+    """
+    # Importacao tardia para evitar custo de inicializacao em testes que
+    # fakeiam o pipeline inteiro.
+    from app.providers import get_provider  # noqa: WPS433
+
+    def _emit(stage: str) -> None:
+        if progress is not None:
+            try:
+                progress(stage)
+            except Exception:  # noqa: BLE001 - progress nao deve quebrar o pipeline
+                pass
+
+    if not pdf_bytes:
+        raise ValueError("PDF vazio")
+
+    provider = get_provider()
+
+    _emit("ocr")
+    extraction = provider.extract_text(pdf_bytes)
+    _emit("ocr_done")
+
+    if not extraction.text or len(extraction.text.strip()) < 10:
+        raise ValueError("Nao foi possivel extrair texto do PDF")
+
+    # Enriquecimento: anexa entidades medicas detectadas ao contexto.
+    # TA4H so emite progress se o provider realmente chamou (entidades != None).
+    if extraction.medical_entities:
+        _emit("ta4h")
+    medical_context = _build_medical_context(extraction.medical_entities)
+    document_text = extraction.text + medical_context
+
+    _emit("llm_running")
+    extracted_data = provider.extract_structured_data(
+        document_text, schema_name=schema_name
+    )
+
+    _emit("validating")
+    # validacao: o provider ja valida que o retorno e JSON; aqui so
+    # garantimos que nao e None.
+    if extracted_data is None:
+        raise RuntimeError("LLM retornou resultado vazio")
+
+    _emit("done")
+    return extracted_data

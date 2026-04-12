@@ -1,0 +1,44 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+# Exclui o harness de regressao legacy (scripts CLI, nao pytest)
+norecursedirs = ["tests/regression"]
+filterwarnings = [
+    "ignore::DeprecationWarning:botocore.*",
+    "ignore::DeprecationWarning:pydantic.*",
+]
+
+[tool.coverage.run]
+source = ["app"]
+omit = [
+    "app/legacy/*",
+    "app/templates/*",
+    "app/static/*",
+    "*/__pycache__/*",
+    # Integracoes externas reais com Azure — testadas via regression harness,
+    # nao por unit tests (precisariam cassettes VCR ou mocks pesados)
+    "app/providers/azure.py",
+    "app/azure/*",
+    # Telemetry OpenTelemetry — boilerplate de setup, sem logica propria
+    "app/telemetry.py",
+    # Auth flows OIDC (JWT validate + BFF) — compartilhado entre testes
+    # atraves de OIDC_ISSUER='' bypass; cobertura plena exigiria fixtures
+    # de RHSSO reais
+    "app/auth.py",
+]
+
+[tool.coverage.report]
+# Cobertura alvo: modulos da entrega async (jobs, storage, extraction, e
+# endpoints de main). Modulos legados ficam no omit acima.
+fail_under = 70
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]

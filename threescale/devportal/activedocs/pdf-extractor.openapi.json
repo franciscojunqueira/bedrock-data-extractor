@@ -1,0 +1,726 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PDF Health Data Extractor",
+    "version": "1.0.0",
+    "description": "Extracao de dados estruturados (JSON) a partir de PDFs clinicos usando Azure Document Intelligence + LLM (cascade Mistral / GPT / Claude).  Pensada para guias TISS, laudos e documentos de saude.",
+    "contact": {
+      "name": "Arquitetura de TI — Orizon",
+      "email": "arquiteturadeti@orizon.com.br"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://pdf-extractor-lab-arquitetura-dev-apicast-production.api.ocpdh.orizon.com.br",
+      "description": "dev (APIcast production)"
+    },
+    {
+      "url": "https://pdf-extractor-lab-arquitetura-dev-apicast-staging.api.ocpdh.orizon.com.br",
+      "description": "dev (APIcast staging)"
+    }
+  ],
+  "security": [
+    {
+      "oidcBearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Extraction (async)",
+      "description": "Recomendado. Submete um PDF e retorna 202 com job_id; recupera resultado via polling ou callback HTTP assinado (HMAC-SHA256). Evita timeouts de infraestrutura em pipelines >30s."
+    },
+    {
+      "name": "Extraction",
+      "description": "Legado sincrono. Devolve JSON na mesma request; sujeito a 504 Gateway Timeout em PDFs grandes. Use /api/extract/async para producao."
+    },
+    {
+      "name": "Schemas",
+      "description": "CRUD de schemas de extracao"
+    },
+    {
+      "name": "observability",
+      "description": "Endpoints de observabilidade humana. Probes do Kubernetes (/livez e /readyz) existem mas nao estao publicadas aqui porque sao destinadas apenas ao cluster."
+    }
+  ],
+  "paths": {
+    "/api/extract": {
+      "post": {
+        "tags": [
+          "Extraction"
+        ],
+        "summary": "[Legado] Extrai dados sincronamente",
+        "description": "Endpoint sincrono legado. Processa o PDF na mesma request e devolve o JSON final. **Sujeito a HTTP 504 em PDFs grandes** por causa do timeout default de 30s do Route do OpenShift. Para producao, prefira `POST /api/extract/async`.",
+        "operationId": "extractPdf",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Arquivo PDF a ser processado"
+                  },
+                  "schema": {
+                    "type": "string",
+                    "default": "tiss-medico",
+                    "description": "System name do schema (ver GET /api/schemas)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Extracao concluida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "schema": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "Objeto conforme o JSON Schema do schema selecionado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "PDF invalido ou schema inexistente"
+          },
+          "401": {
+            "description": "Token OIDC ausente ou invalido"
+          },
+          "500": {
+            "description": "Erro interno"
+          }
+        }
+      }
+    },
+    "/api/extract/async": {
+      "post": {
+        "tags": [
+          "Extraction (async)"
+        ],
+        "summary": "Submete extracao assincrona (recomendado)",
+        "description": "Recebe um PDF, persiste no bucket ODF e enfileira um job de processamento. Retorna **HTTP 202** imediatamente (<200ms) com `job_id`, `poll_url` e `expires_at`. O cliente recupera o resultado por UM dos dois caminhos:\n\n**(1) Polling** — faca `GET /api/extract/jobs/{job_id}` periodicamente (respeite o header `Retry-After`) ate `status=\"done\"`. Nesse ponto o `result` estara no corpo da resposta.\n\n**(2) Callback (webhook)** — passe `callback_url` (HTTPS) e `callback_secret` (min 16 chars) no form body. Quando o job termina, o backend envia um `POST` para essa URL com o resultado no body e assinatura HMAC-SHA256 no header `X-Signature` (formato `sha256=<hex>`). Cliente deve validar a assinatura antes de confiar no payload:\n\n```python\nimport hmac, hashlib\nsig = 'sha256=' + hmac.new(secret.encode(), body_bytes, hashlib.sha256).hexdigest()\nassert hmac.compare_digest(sig, request.headers['X-Signature'])\n```\n\nRetries de callback: 3 tentativas com backoff exponencial (1s, 2s, 4s). Jobs sao isolados por `azp` (client_id) — um cliente nao pode recuperar jobs de outro. TTL: 1h.",
+        "operationId": "extractPdfAsync",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Arquivo PDF a ser processado (max 20MB)"
+                  },
+                  "schema": {
+                    "type": "string",
+                    "default": "tiss-medico",
+                    "description": "System name do schema (ver GET /api/schemas)"
+                  },
+                  "callback_url": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "URL HTTPS para entrega do resultado via POST (opcional). Se omitido, use polling."
+                  },
+                  "callback_secret": {
+                    "type": "string",
+                    "minLength": 16,
+                    "description": "Segredo HMAC-SHA256 para assinar o callback (obrigatorio se callback_url fornecido, min 16 chars)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job aceito e enfileirado",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "URL para polling do job"
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Segundos sugeridos antes do primeiro poll"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "PDF invalido, schema inexistente, callback_url invalida ou callback_secret muito curto"
+          },
+          "401": {
+            "description": "Token OIDC ausente ou invalido"
+          },
+          "413": {
+            "description": "PDF excede o tamanho maximo"
+          }
+        }
+      }
+    },
+    "/api/extract/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "Extraction (async)"
+        ],
+        "summary": "Consulta o estado de um job assincrono",
+        "description": "Retorna o estado corrente do job. Valores possiveis de `status`:\n- `queued` — aceito, aguardando semaforo do worker\n- `processing` — executando (veja `progress` para o estagio atual)\n- `done` — concluido, `result` presente no body\n- `error` — falha irrecuperavel, `error` presente no body\n\nDurante `queued`/`processing`, a resposta inclui o header `Retry-After: 5` para sinalizar ao cliente quanto esperar antes do proximo poll.\n\nIsolamento: apenas o `azp` (client_id) que submeteu o job pode recupera-lo. Tentativa cross-client retorna 403.",
+        "operationId": "getExtractJob",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador do job retornado em POST /api/extract/async"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado atual do job",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Presente apenas se status=queued|processing"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token OIDC ausente ou invalido"
+          },
+          "403": {
+            "description": "Job pertence a outro client"
+          },
+          "404": {
+            "description": "Job nao encontrado ou expirado (TTL)"
+          }
+        }
+      }
+    },
+    "/api/schemas": {
+      "get": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Lista schemas disponiveis",
+        "operationId": "listSchemas",
+        "responses": {
+          "200": {
+            "description": "Lista de schemas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SchemaSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Cria um novo schema de extracao",
+        "operationId": "createSchema",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemaCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Schema criado"
+          },
+          "400": {
+            "description": "prompt_template deve conter {DOCUMENT_TEXT} e {JSON_SCHEMA}"
+          },
+          "409": {
+            "description": "Schema ja existe"
+          }
+        }
+      }
+    },
+    "/api/schemas/{name}": {
+      "parameters": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Retorna um schema pelo system name",
+        "operationId": "getSchema",
+        "responses": {
+          "200": {
+            "description": "Schema encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Schema nao encontrado"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Atualiza um schema existente",
+        "operationId": "updateSchema",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemaUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Atualizado"
+          },
+          "404": {
+            "description": "Schema nao encontrado"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Remove um schema",
+        "operationId": "deleteSchema",
+        "responses": {
+          "200": {
+            "description": "Removido"
+          },
+          "403": {
+            "description": "Schema seed nao pode ser deletado"
+          },
+          "404": {
+            "description": "Schema nao encontrado"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "observability"
+        ],
+        "summary": "Estado agregado das dependencias (observability)",
+        "description": "Retorna o estado detalhado das dependencias (Redis, bucket ODF/S3, 3scale Admin) para observabilidade humana ou monitoramento externo. **Sempre retorna HTTP 200** independente do estado das dependencias; use o campo `status` (`ok` | `degraded` | `down`) para classificacao. Para checks booleanos em CI/probes, use `/readyz`.\n\nEste endpoint e publico (nao exige auth OIDC) e nao passa pelo 3scale na rota interna de cluster. Consumido pelo frontend para renderizar o badge de status no header.",
+        "operationId": "health",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Payload com estado das dependencias",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "degraded",
+                        "down"
+                      ],
+                      "description": "Classificacao geral. `ok`=tudo verde. `degraded`=dep nao-critica down. `down`=dep critica down."
+                    },
+                    "redis": {
+                      "type": "string",
+                      "enum": [
+                        "connected",
+                        "disconnected"
+                      ]
+                    },
+                    "schemas_count": {
+                      "type": "integer",
+                      "description": "Numero de schemas carregados"
+                    },
+                    "bucket": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "unavailable"
+                      ]
+                    },
+                    "storage_required_for_readiness": {
+                      "type": "boolean",
+                      "description": "Se o bucket e critico para readiness neste ambiente (true em OpenShift prd/hml/dev, false em dev local)"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "redis",
+                    "bucket"
+                  ]
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Tudo saudavel",
+                    "value": {
+                      "status": "ok",
+                      "redis": "connected",
+                      "schemas_count": 3,
+                      "bucket": "ready",
+                      "storage_required_for_readiness": true
+                    }
+                  },
+                  "degraded_bucket_optional": {
+                    "summary": "Bucket down em dev local (nao-critico)",
+                    "value": {
+                      "status": "degraded",
+                      "redis": "connected",
+                      "schemas_count": 1,
+                      "bucket": "unavailable",
+                      "storage_required_for_readiness": false
+                    }
+                  },
+                  "down_redis": {
+                    "summary": "Redis down (sempre critico)",
+                    "value": {
+                      "status": "down",
+                      "redis": "disconnected",
+                      "schemas_count": 0,
+                      "bucket": "ready",
+                      "storage_required_for_readiness": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "oidcBearer": {
+        "type": "oauth2",
+        "description": "JWT emitido pelo RHSSO (lab-arquitetura realm) via client_credentials grant. A credencial (client_id + client_secret) e provisionada automaticamente ao aprovar uma Application neste dev portal. Cole client_id/client_secret no botao Authorize acima.",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "https://sso-dev.orizon.com.br/auth/realms/lab-arquitetura/protocol/openid-connect/token",
+            "scopes": {}
+          }
+        }
+      }
+    },
+    "schemas": {
+      "JobAccepted": {
+        "type": "object",
+        "description": "Resposta HTTP 202 de POST /api/extract/async",
+        "required": [
+          "job_id",
+          "status",
+          "poll_url",
+          "expires_at"
+        ],
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "example": "j_a1b2c3d4e5f6",
+            "description": "Identificador opaco do job"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued"
+            ],
+            "description": "Estado inicial (sempre queued no 202)"
+          },
+          "poll_url": {
+            "type": "string",
+            "example": "/api/extract/jobs/j_a1b2c3d4e5f6",
+            "description": "URL relativa para polling"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Momento em que o job expira no Redis (TTL)"
+          },
+          "callback": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "JobState": {
+        "type": "object",
+        "description": "Resposta de GET /api/extract/jobs/{job_id}",
+        "required": [
+          "job_id",
+          "status",
+          "schema",
+          "created_at",
+          "updated_at",
+          "pdf_size"
+        ],
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "processing",
+              "done",
+              "error"
+            ]
+          },
+          "progress": {
+            "type": "string",
+            "description": "Estagio atual quando status=processing (ocr, ocr_done, ta4h, llm_running, validating, done)"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pdf_size": {
+            "type": "integer",
+            "description": "Tamanho do PDF original em bytes"
+          },
+          "result": {
+            "type": "object",
+            "description": "Presente SO quando status=done. Formato conforme json_schema do schema selecionado.",
+            "additionalProperties": true
+          },
+          "error": {
+            "type": "string",
+            "description": "Presente SO quando status=error."
+          },
+          "callback": {
+            "type": "object",
+            "description": "Presente SO se o job foi submetido com callback_url",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "delivered",
+                  "failed"
+                ]
+              },
+              "attempts": {
+                "type": "integer",
+                "description": "Tentativas de entrega ja realizadas"
+              }
+            }
+          }
+        }
+      },
+      "CallbackPayload": {
+        "type": "object",
+        "description": "Body recebido pelo `callback_url` do cliente quando o job termina. O header `X-Signature` contem o HMAC-SHA256 do body assinado com o `callback_secret` fornecido no submit. Cliente DEVE validar a assinatura antes de confiar no payload.",
+        "required": [
+          "job_id",
+          "status",
+          "schema",
+          "completed_at"
+        ],
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "error"
+            ]
+          },
+          "schema": {
+            "type": "string"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "type": "object",
+            "description": "Presente SO quando status=done",
+            "additionalProperties": true
+          },
+          "error": {
+            "type": "string",
+            "description": "Presente SO quando status=error"
+          }
+        }
+      },
+      "SchemaSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Schema": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SchemaSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "prompt_template": {
+                "type": "string",
+                "description": "Template Jinja com {DOCUMENT_TEXT} e {JSON_SCHEMA}"
+              },
+              "json_schema": {
+                "type": "object",
+                "description": "JSON Schema (draft-07)"
+              }
+            }
+          }
+        ]
+      },
+      "SchemaCreate": {
+        "type": "object",
+        "required": [
+          "name",
+          "display_name",
+          "prompt_template",
+          "json_schema"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "laudo-radiologico"
+          },
+          "display_name": {
+            "type": "string",
+            "example": "Laudo Radiologico"
+          },
+          "description": {
+            "type": "string"
+          },
+          "prompt_template": {
+            "type": "string"
+          },
+          "json_schema": {
+            "type": "object"
+          }
+        }
+      },
+      "SchemaUpdate": {
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "prompt_template": {
+            "type": "string"
+          },
+          "json_schema": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

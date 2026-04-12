@@ -53,7 +53,85 @@ curl -X POST http://localhost:8000/api/extract \
   -F "schema=tiss-medico"
 ```
 
-Interface web: `http://localhost:8000/` · UI de schemas: `/schemas` · Sobre: `/sobre`
+Interface web: `http://localhost:8000/` · UI de schemas: `/schemas` · Sobre: `/sobre` · Estatísticas: `/estatisticas`
+
+---
+
+## Health endpoints
+
+Três endpoints com contratos distintos — cada um serve um propósito
+diferente e **não devem ser intercambiáveis**:
+
+| Endpoint | Propósito | Probe externo | Status HTTP | Caching |
+| --- | --- | --- | --- | --- |
+| `GET /livez` | Processo vivo (event loop respondendo) | Kubernetes livenessProbe | sempre 200 | sem cache |
+| `GET /readyz` | Pode receber tráfego? (Redis + bucket críticos) | Kubernetes readinessProbe | 200 ok · **503** not_ready | bucket: 30s ok / 10s fail |
+| `GET /health` | Estado detalhado das dependências (observabilidade humana) | Dashboard, monitoring | sempre 200 + `status` ∈ `{ok, degraded, down}` | idem `storage_healthy` |
+
+**`/livez`** faz **zero I/O externo** — só valida que o processo Python
+está respondendo. Falha aqui reinicia o pod. Timeouts agressivos (3s) são
+seguros porque o caminho transacional bloqueante (sync extract, OIDC
+cold start, Redis CRUD) foi movido para worker threads via
+`asyncio.to_thread`.
+
+**`/readyz`** verifica **Redis (sempre crítico)** + **Storage**
+(crítico quando `STORAGE_REQUIRED_FOR_READINESS=true`). Retorna 503 com
+payload explicando qual dependência falhou; K8s remove o pod do LB
+rotation **sem reiniciar**, permitindo recovery automático.
+
+**`/health`** é o endpoint rico consumido pelo status badge do frontend
+(`base.html` fetch) e por monitoring scrapes. Sempre 200 para evitar
+toggling de alertas — use o campo `status` do JSON pra classificação.
+
+### Bucket criticality por ambiente
+
+| Ambiente | `STORAGE_REQUIRED_FOR_READINESS` | Efeito no `/readyz` |
+| --- | --- | --- |
+| Local dev (sem `BUCKET_HOST`) | auto-detect → `false` | bucket down ⇒ `degraded`, HTTP 200 |
+| OpenShift dev/hml/prd | `"true"` (set em `k8s/base/deployment.yaml`) | bucket down ⇒ `not_ready`, HTTP 503 |
+
+Racional: async extract depende do bucket; se o Ceph RGW cair em prd,
+queremos o pod fora do LB até a dependência voltar. Em dev local o
+bucket típico é um endpoint dangling (ex: `localhost:9000` sem MinIO),
+não deve derrubar `/readyz` aí.
+
+Decisão completa em
+[`docs/adr/ADR-002-statistics-dashboard.md`](docs/adr/ADR-002-statistics-dashboard.md)
+(seção "Health endpoints e probes Kubernetes").
+
+**Nota sobre async-safety**: os probes agressivos só são seguros porque
+todo sync I/O (boto3, redis-py, httpx sync, OIDC discovery) está
+envolvido em `asyncio.to_thread` nos handlers. A regra geral para
+contribuidores está em
+[`docs/adr/ADR-003-async-safety-rules.md`](docs/adr/ADR-003-async-safety-rules.md)
+— leitura **obrigatória** antes de adicionar ou modificar qualquer
+handler FastAPI.
+
+---
+
+## Dashboard de Estatísticas
+
+Página `/estatisticas` mostra KPIs, time series (done/error), top
+clientes, rateio de custo Azure real e exportação FinOps (CSV/JSON).
+Fontes: counters Redis (escritos por `_increment_stats` no final de
+cada job), 3scale Admin API (per-Application hits) e Azure Cost
+Management REST API (custo real mensal). Filtros: período, granularidade,
+cliente, schema, status.
+
+**Custo Azure real (opcional)**: habilitado via
+`AZURE_COST_MANAGEMENT_ENABLED=true` + `AZURE_SUBSCRIPTION_ID` +
+role `Cost Management Reader` na Managed Identity. Mostra custo total
+mensal dos RGs `rg-pdfhealth-dev` + `rg-pdfhealth-dev-foundry` com
+rateio proporcional por cliente (via docs processados). Fallback
+gracioso: sem a flag, o KPI fica oculto e o "Custo estimado" (fórmula
+estática) continua exibido.
+
+Widgets sem dados no período selecionado (donuts, time series, rateio)
+ficam ocultos automaticamente — reaparecem conforme jobs reais
+populam os counters Redis.
+
+Arquitetura, camadas de cache e gatilhos de revisão: ver
+[`docs/adr/ADR-002-statistics-dashboard.md`](docs/adr/ADR-002-statistics-dashboard.md).
 
 ---
 
@@ -61,8 +139,10 @@ Interface web: `http://localhost:8000/` · UI de schemas: `/schemas` · Sobre: `
 
 ```text
 app/                  # Código FastAPI (providers, auth, extraction, schema store)
-  templates/          # Jinja2 (base, index, schemas, about)
-  static/             # Assets estáticos (logo Orizon)
+  templates/          # Jinja2 (base, index, schemas, about, statistics)
+  static/             # Assets estáticos
+    img/              # Logo Orizon
+    js/               # Chart.js vendored (ver nota abaixo)
   providers/          # AzureProvider + factory
 k8s/                  # Kustomize para deploy no OpenShift
   base/               # Deployment, Service, Route, PVC, Secret template
@@ -73,7 +153,24 @@ threescale/           # CRs do Red Hat 3scale (Backend, Product, AppPlan)
   argocd/             # AppProject + ApplicationSet (multi-env)
 scripts/3scale/       # apply.sh + env templates
 docs/                 # Documentação técnica, benchmarks, migração
+  adr/                # Architecture Decision Records
+  plans/              # Planos aprovados aguardando execução
 ```
+
+### Assets vendored
+
+- **`app/static/js/chart.umd.min.js`** — Chart.js 4.4.7 UMD minified
+  (~206KB), servido pelo próprio pod. Não é carregado via CDN por
+  questões de air-gap, egress policy corporativa, CSP e pinning
+  imutável. Para atualizar:
+
+  ```bash
+  scripts/update-chart.sh           # versão padrão no script
+  scripts/update-chart.sh 4.5.0     # versão específica
+  ```
+
+  Decisão documentada em
+  [`docs/adr/ADR-002-statistics-dashboard.md`](docs/adr/ADR-002-statistics-dashboard.md).
 
 ---
 

@@ -18,6 +18,7 @@ resources:
   - service.yaml
   - route.yaml
   - pvc-redis.yaml
+  - objectbucketclaim.yaml
 
 labels:
   - includeSelectors: true

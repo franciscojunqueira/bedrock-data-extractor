@@ -1,0 +1,32 @@
+# =============================================================================
+# ObjectBucketClaim — PDF blob storage para extracao assincrona
+# =============================================================================
+#
+# Cria um bucket S3-compativel via OpenShift Data Foundation (Ceph RGW).
+# Usado pelo pipeline async para armazenar PDFs durante o processamento do
+# job — evita manter blobs em Redis (que tem memoria cara) ou em /tmp do
+# pod (que e efemero e nao compartilhado entre workers).
+#
+# Ao entrar em Bound, o ODF provisiona automaticamente no mesmo namespace:
+#   - Secret  'extract-documents-pdfs' com:
+#       AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+#   - ConfigMap 'extract-documents-pdfs' com:
+#       BUCKET_HOST, BUCKET_PORT, BUCKET_NAME, BUCKET_REGION, BUCKET_SUBREGION
+#
+# O deployment consome ambos via envFrom. Veja app/storage.py para o cliente
+# boto3 que le essas variaveis.
+#
+# StorageClass: ocs-storagecluster-ceph-rgw — padrao usado por outros OBCs
+# no cluster (verificado via `oc get obc -A`).
+# =============================================================================
+apiVersion: objectbucket.io/v1alpha1
+kind: ObjectBucketClaim
+metadata:
+  name: extract-documents-pdfs
+  labels:
+    app.kubernetes.io/name: extract-documents
+    app.kubernetes.io/component: storage
+    app.kubernetes.io/part-of: document-extractor
+spec:
+  generateBucketName: extract-documents-pdfs
+  storageClassName: ocs-storagecluster-ceph-rgw

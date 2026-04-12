@@ -120,6 +120,7 @@ MAIN_OUTPUT=$(deploy_bicep \
 
 log_ok "Infra primária deployada"
 
+SUBSCRIPTION_ID=$(echo "$MAIN_OUTPUT"      | jq -r '.subscriptionId.value')
 MI_CLIENT_ID=$(echo "$MAIN_OUTPUT"         | jq -r '.managedIdentityClientId.value')
 MI_PRINCIPAL_ID=$(echo "$MAIN_OUTPUT"      | jq -r '.managedIdentityPrincipalId.value')
 MI_RESOURCE_ID=$(echo "$MAIN_OUTPUT"       | jq -r '.managedIdentityId.value')
@@ -130,8 +131,6 @@ KV_URI=$(echo "$MAIN_OUTPUT"               | jq -r '.keyVaultUri.value')
 KV_NAME=$(echo "$MAIN_OUTPUT"              | jq -r '.keyVaultName.value')
 STORAGE_ACCOUNT=$(echo "$MAIN_OUTPUT"      | jq -r '.storageAccountName.value')
 BLOB_CONTAINER=$(echo "$MAIN_OUTPUT"       | jq -r '.blobContainerName.value')
-ACR_LOGIN_SERVER=$(echo "$MAIN_OUTPUT"     | jq -r '.acrLoginServer.value')
-ACR_NAME=$(echo "$MAIN_OUTPUT"             | jq -r '.acrName.value')
 APPINSIGHTS_CONN=$(echo "$MAIN_OUTPUT"     | jq -r '.appInsightsConnectionString.value')
 
 # ------------------------------------------------------------ 5. Deploy Foundry
@@ -172,6 +171,9 @@ cat > "$ENV_FILE" <<EOF
 
 PROVIDER=azure
 
+# Subscription (usado por integracoes como Azure Cost Management)
+AZURE_SUBSCRIPTION_ID=$SUBSCRIPTION_ID
+
 # Managed Identity
 AZURE_CLIENT_ID=$MI_CLIENT_ID
 AZURE_MANAGED_IDENTITY_RESOURCE_ID=$MI_RESOURCE_ID
@@ -189,10 +191,6 @@ AZURE_BLOB_CONTAINER=$BLOB_CONTAINER
 AZURE_KEY_VAULT_URI=$KV_URI
 AZURE_KEY_VAULT_NAME=$KV_NAME
 
-# Container Registry
-AZURE_ACR_LOGIN_SERVER=$ACR_LOGIN_SERVER
-AZURE_ACR_NAME=$ACR_NAME
-
 # Application Insights
 APPLICATIONINSIGHTS_CONNECTION_STRING=$APPINSIGHTS_CONN
 
@@ -203,8 +201,8 @@ APPLICATIONINSIGHTS_CONNECTION_STRING=$APPINSIGHTS_CONN
 #   gpt-5-mini = fallback  (meio-termo de custo/latência)
 AZURE_FOUNDRY_RESOURCE=$FOUNDRY_ACCOUNT
 AZURE_FOUNDRY_ENDPOINT=$FOUNDRY_ENDPOINT
-FOUNDRY_MODELS=gpt-4-1,gpt-5,gpt-5-mini
-FOUNDRY_PRIMARY_MODEL=gpt-4-1
+FOUNDRY_MODELS=mistral-large-3,gpt-4-1,mistral-medium-2505
+FOUNDRY_PRIMARY_MODEL=mistral-large-3
 
 # Compat (legado)
 ANTHROPIC_FOUNDRY_RESOURCE=$FOUNDRY_ACCOUNT
@@ -212,7 +210,16 @@ ANTHROPIC_FOUNDRY_RESOURCE=$FOUNDRY_ACCOUNT
 # Feature flags
 USE_DOC_INTELLIGENCE=true
 USE_VISION_OCR=true
-USE_HEALTH_ANALYTICS=false
+USE_HEALTH_ANALYTICS=true
+
+# Azure Cost Management (opcional — Fase 2 do dashboard)
+# Habilita o KPI "Custo Azure real" + rateio por cliente no /estatisticas.
+# RBAC ja aplicado pelo main.bicep (Cost Management Reader na subscription).
+# Basta setar AZURE_COST_MANAGEMENT_ENABLED=true apos validar o deploy.
+AZURE_COST_MANAGEMENT_ENABLED=false
+AZURE_COST_RESOURCE_GROUPS=$RG_NAME,$FOUNDRY_RG_NAME
+AZURE_COST_CACHE_SECONDS=21600
+AZURE_COST_STALE_SECONDS=43200
 EOF
 
 log_ok "$ENV_FILE escrito"
@@ -238,7 +245,6 @@ ${GREEN}════════════════════════
   Vision:               $VISION_ENDPOINT
   Key Vault:            $KV_URI
   Storage:              $STORAGE_ACCOUNT
-  ACR:                  $ACR_LOGIN_SERVER
   Foundry:              ${FOUNDRY_ENDPOINT:-<pendente>}
 
   Próximos passos:

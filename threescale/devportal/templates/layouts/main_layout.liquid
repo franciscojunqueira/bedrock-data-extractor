@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+  <head>
+    <title>
+      {% if page.title %}{{ page.title }} — {% endif %}{{ provider.name }} — Orizon Arquitetura
+    </title>
+
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex,nofollow">
+    <meta name="description" content="API Developer Portal da area de Arquitetura de TI da Orizon. Auto-atendimento de credenciais para APIs internas.">
+
+    {% csrf %}
+    {{ '/css/bootstrap.css' | stylesheet_link_tag }}
+    {% cdn_asset /font-awesome/4.3.0/css/font-awesome.css %}
+
+    {% cdn_asset /jquery/3.5.0/jquery.min.js %}
+    {{ '/javascripts/bootstrap.min.js' | javascript_include_tag }}
+    {{ '/javascripts/3scale_v2.js' | javascript_include_tag }}
+
+    {{ content_of.stylesheets | html_safe }}
+
+    <style>
+      :root {
+        --orizon-navy: #000029;
+        --orizon-blue: #1769FF;
+        --orizon-blue-2: #2874FC;
+        --orizon-blue-dark: #020381;
+        --orizon-surface: #f4f6fa;
+        --orizon-border: #dfe3ec;
+        --orizon-text: #000029;
+        --orizon-text-muted: #4a5266;
+      }
+      html, body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: var(--orizon-text);
+        background: var(--orizon-surface);
+      }
+      a { color: var(--orizon-blue); }
+      a:hover { color: var(--orizon-blue-dark); }
+
+      .navbar-orizon {
+        background: var(--orizon-navy);
+        border: 0;
+        border-radius: 0;
+        margin: 0;
+      }
+      .navbar-orizon .navbar-brand,
+      .navbar-orizon .navbar-nav > li > a {
+        color: #ffffff;
+      }
+      .navbar-orizon .navbar-nav > li > a:hover,
+      .navbar-orizon .navbar-nav > li.active > a {
+        color: #ffffff;
+        background: var(--orizon-blue);
+      }
+      .navbar-brand { font-weight: 600; letter-spacing: 0.5px; }
+      .navbar-brand small { opacity: 0.7; font-weight: 400; font-size: 0.8em; }
+
+      /* Bloco de identificacao do usuario no navbar direito.
+         Override do padding padrao do Bootstrap para centralizar
+         verticalmente duas linhas (username + email) na altura da navbar. */
+      .navbar-orizon .navbar-nav > li.user-info > a {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        line-height: 1.15;
+      }
+      .navbar-orizon .user-info .fa-user-circle {
+        font-size: 22px;
+        opacity: 0.85;
+      }
+      .navbar-orizon .user-info .user-lines {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .navbar-orizon .user-info .user-name {
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .navbar-orizon .user-info .user-meta {
+        font-size: 11px;
+        opacity: 0.65;
+      }
+      .navbar-orizon .user-info > a:hover { background: var(--orizon-blue); }
+      .navbar-orizon .user-info > a:hover .user-meta { opacity: 0.9; }
+
+      .hero {
+        background: linear-gradient(135deg, var(--orizon-navy) 0%, var(--orizon-blue-dark) 100%);
+        color: #fff;
+        padding: 56px 0 48px;
+        margin-bottom: 32px;
+      }
+      .hero h1 { margin: 0 0 12px; font-size: 34px; font-weight: 600; }
+      .hero .lead { opacity: 0.85; font-size: 17px; max-width: 780px; }
+      .hero .btn-cta {
+        background: var(--orizon-blue);
+        color: #fff;
+        border: 0;
+        padding: 12px 28px;
+        font-weight: 600;
+        border-radius: 4px;
+        margin-top: 16px;
+        display: inline-block;
+      }
+      .hero .btn-cta:hover { background: #fff; color: var(--orizon-blue-dark); text-decoration: none; }
+
+      .card {
+        background: #fff;
+        border: 1px solid var(--orizon-border);
+        border-radius: 6px;
+        padding: 24px;
+        margin-bottom: 24px;
+      }
+      .card h3 { margin-top: 0; font-size: 18px; font-weight: 600; }
+
+      .badge-governance {
+        display: inline-block;
+        background: #fff4e5;
+        color: #b85c00;
+        border: 1px solid #ffcc80;
+        padding: 4px 10px;
+        border-radius: 3px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+      }
+
+      .footer-orizon {
+        background: var(--orizon-navy);
+        color: #bdd3ff;
+        padding: 24px 0;
+        margin-top: 48px;
+        font-size: 13px;
+      }
+      .footer-orizon a { color: #bdd3ff; }
+
+      /* Built-in 3scale pages (/admin/applications, /signup, /login...)
+         renderizam conteudo direto no <main> sem wrapper .container.
+         Essa regra centraliza qualquer filho direto que nao seja .hero
+         ou .container proprio (custom pages ja trazem o seu). */
+      main > *:not(.hero):not(.container) {
+        max-width: 1170px;
+        margin-left: auto;
+        margin-right: auto;
+        padding: 32px 15px;
+        box-sizing: border-box;
+      }
+      main > table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+        border: 1px solid var(--orizon-border);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      main > table th,
+      main > table td {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--orizon-border);
+        text-align: left;
+      }
+      main > table thead th {
+        background: var(--orizon-surface);
+        font-weight: 600;
+        color: var(--orizon-text);
+      }
+      main > table tbody tr:last-child td { border-bottom: 0; }
+      main > h1, main > h2 { color: var(--orizon-text); }
+      main > form input[type="text"],
+      main > form input[type="email"],
+      main > form input[type="password"],
+      main > form textarea,
+      main > form select {
+        display: block;
+        width: 100%;
+        padding: 8px 12px;
+        border: 1px solid var(--orizon-border);
+        border-radius: 4px;
+        font-size: 14px;
+        margin-top: 4px;
+      }
+      main > form input[type="submit"],
+      main > form button[type="submit"] {
+        background: var(--orizon-blue);
+        color: #fff;
+        border: 0;
+        padding: 10px 24px;
+        font-weight: 600;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      main > form input[type="submit"]:hover,
+      main > form button[type="submit"]:hover {
+        background: var(--orizon-blue-dark);
+      }
+    </style>
+  </head>
+
+  <body>
+    {% include 'menu' %}
+
+    {% if flash.notice %}
+      <div class="container" style="margin-top: 16px;">
+        <div class="alert alert-success">{{ flash.notice }}</div>
+      </div>
+    {% endif %}
+    {% if flash.error %}
+      <div class="container" style="margin-top: 16px;">
+        <div class="alert alert-danger">{{ flash.error }}</div>
+      </div>
+    {% endif %}
+    {% if flash.warning %}
+      <div class="container" style="margin-top: 16px;">
+        <div class="alert alert-warning">{{ flash.warning }}</div>
+      </div>
+    {% endif %}
+
+    <main>
+      {% content %}
+    </main>
+
+    <footer class="footer-orizon">
+      <div class="container">
+        <div class="row">
+          <div class="col-md-8">
+            <strong>{{ provider.name }}</strong> — Orizon Arquitetura de TI
+            <br>
+            Portal de auto-atendimento de APIs internas.
+            <br>
+            Em caso de duvidas: <a href="mailto:arquiteturadeti@orizon.com.br">arquiteturadeti@orizon.com.br</a>
+          </div>
+          <div class="col-md-4 text-right">
+            Gerenciado via 3scale API Management
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    {{ content_of.javascripts | html_safe }}
+  </body>
+</html>

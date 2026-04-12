@@ -1,0 +1,201 @@
+{% disable_client_cache %}
+
+<div class="container" style="margin-top: 32px; max-width: 900px;">
+  <h1>Guia de integracao</h1>
+  <p class="lead" style="color: var(--orizon-text-muted);">
+    Fluxo completo para consumir uma API da Arquitetura usando as
+    credenciais OIDC geradas neste portal.
+  </p>
+
+  <div class="card">
+    <h3>1. Obter credenciais</h3>
+    <p>
+      Depois de <a href="/signup">cadastrar sua equipe</a> e criar uma
+      Aplicacao, voce recebera por e-mail (apos aprovacao) um par
+      <code>client_id</code> / <code>client_secret</code>. Esses valores
+      tambem ficam visiveis em
+      {% if current_user %}<a href="/admin/applications">Minhas Aplicacoes</a>{% else %}<em>Minhas Aplicacoes</em>{% endif %}.
+    </p>
+    <p style="color: var(--orizon-text-muted);">
+      <i class="fa fa-lock"></i>
+      Trate o <code>client_secret</code> como uma senha: armazene em cofre
+      (Vault, Azure Key Vault, secret do cluster) e nunca comite em git.
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>2. Obter um JWT no RHSSO</h3>
+    <p>
+      A API valida JWTs emitidos pelo realm
+      <code>lab-arquitetura</code> do RHSSO da Orizon via
+      <em>client_credentials grant</em>:
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+curl -X POST \
+  https://sso-dev.orizon.com.br/auth/realms/lab-arquitetura/protocol/openid-connect/token \
+  -d grant_type=client_credentials \
+  -d client_id=&lt;SEU_CLIENT_ID&gt; \
+  -d client_secret=&lt;SEU_CLIENT_SECRET&gt;
+</pre>
+    <p>
+      A resposta contem <code>access_token</code>, <code>expires_in</code>
+      (300s por padrao) e <code>token_type: Bearer</code>.
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>3. Chamar a API via APIcast</h3>
+    <p>
+      Todas as chamadas vao para o gateway APIcast — nao diretamente para
+      o backend no OpenShift. Exemplo usando <code>POST /api/extract</code>:
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+# 1) Obtem token
+TOKEN=$(curl -sS -X POST \
+  https://sso-dev.orizon.com.br/auth/realms/lab-arquitetura/protocol/openid-connect/token \
+  -d grant_type=client_credentials \
+  -d client_id=$CLIENT_ID \
+  -d client_secret=$CLIENT_SECRET \
+  | jq -r .access_token)
+
+# 2) Extracao de um PDF (sync — legado, sujeito a 504 em PDFs grandes)
+curl -X POST \
+  https://pdf-extractor-lab-arquitetura-dev-apicast-production.api.ocpdh.orizon.com.br/api/extract \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@guia-tiss.pdf" \
+  -F "schema=tiss-medico"
+</pre>
+    <div class="alert alert-warning" style="margin-top: 12px; border-left: 4px solid #b85c00;">
+      <i class="fa fa-exclamation-triangle"></i>
+      <strong>Atencao</strong>: o endpoint <code>/api/extract</code> e sincrono
+      e esta sujeito a HTTP 504 Gateway Timeout em PDFs que levam mais de
+      30 segundos para processar (limite do Route HAProxy do OpenShift).
+      Para producao, use <code>/api/extract/async</code> descrito abaixo.
+    </div>
+  </div>
+
+  <div class="card" style="border-left: 4px solid var(--orizon-blue, #1769FF);">
+    <h3>4. Extracao assincrona (recomendado)</h3>
+    <p>
+      O endpoint <code>POST /api/extract/async</code> aceita o mesmo PDF e
+      schema, enfileira o processamento em background e retorna <strong>HTTP
+      202</strong> em menos de 200ms com um <code>job_id</code>. Voce recupera
+      o resultado por UM dos dois caminhos abaixo — escolha o que melhor se
+      adequa a sua arquitetura.
+    </p>
+
+    <h4 style="margin-top: 20px;">Modo A: Polling</h4>
+    <p style="color: var(--orizon-text-muted);">
+      Submete o job, salva o <code>job_id</code> e faz <code>GET</code>
+      periodicos ate <code>status=done</code>. Funciona universalmente —
+      nao exige expor nenhum endpoint publico no cliente.
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+# 1) Submete (retorna imediatamente)
+JOB=$(curl -sS -X POST \
+  $APICAST/api/extract/async \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@guia-tiss.pdf" \
+  -F "schema=tiss-medico" \
+  | jq -r .job_id)
+echo "submitted job=$JOB"
+
+# 2) Polling ate concluir
+while true; do
+  BODY=$(curl -sS "$APICAST/api/extract/jobs/$JOB" \
+    -H "Authorization: Bearer $TOKEN")
+  STATUS=$(echo "$BODY" | jq -r .status)
+  echo "status=$STATUS"
+  case "$STATUS" in
+    done)  echo "$BODY" | jq .result; break ;;
+    error) echo "$BODY" | jq .error; exit 1 ;;
+    *)     sleep 5 ;;
+  esac
+done
+</pre>
+
+    <h4 style="margin-top: 20px;">Modo B: Callback (webhook assinado)</h4>
+    <p style="color: var(--orizon-text-muted);">
+      Informa uma <code>callback_url</code> (HTTPS) e um
+      <code>callback_secret</code> (minimo 16 caracteres) no submit. Quando
+      o job termina, o backend faz <code>POST</code> na sua URL com o
+      resultado no body e assinatura <strong>HMAC-SHA256</strong> no header
+      <code>X-Signature</code> (formato <code>sha256=&lt;hex&gt;</code>). Voce
+      <strong>deve</strong> validar a assinatura antes de confiar no payload.
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+# Submit com callback
+curl -X POST \
+  $APICAST/api/extract/async \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@guia-tiss.pdf" \
+  -F "schema=tiss-medico" \
+  -F "callback_url=https://meu-sistema.orizon.com.br/webhooks/pdf-extractor" \
+  -F "callback_secret=$(openssl rand -hex 16)"
+</pre>
+<p style="color: var(--orizon-text-muted); margin-top: 12px;">Exemplo de validacao HMAC no seu webhook (Python):</p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+import hmac, hashlib
+
+def verify(raw_body: bytes, header_sig: str, secret: str) -> bool:
+    expected = "sha256=" + hmac.new(
+        secret.encode(), raw_body, hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, header_sig)
+
+# No seu handler de webhook:
+# assert verify(request.body, request.headers["X-Signature"], SECRET)
+</pre>
+
+    <h4 style="margin-top: 20px;">Retry, isolamento e TTL</h4>
+    <ul>
+      <li><strong>Retries de callback</strong>: 3 tentativas com backoff
+          exponencial (1s, 2s, 4s). Se todas falharem o job marca
+          <code>callback.status=failed</code>; o resultado continua
+          disponivel via polling ate o TTL expirar.</li>
+      <li><strong>Isolamento</strong>: jobs sao associados ao seu
+          <code>client_id</code>. Voce nao consegue consultar jobs de
+          outra aplicacao (HTTP 403).</li>
+      <li><strong>TTL</strong>: jobs expiram em 1h. Apos isso, consulta
+          retorna 404.</li>
+      <li><strong>Idempotencia de callback</strong>: o cliente deve ser
+          idempotente — retentativas usam o mesmo <code>job_id</code>.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>5. Rotacao e revogacao</h3>
+    <ul>
+      <li><strong>Rotacionar o secret</strong>: em
+        {% if current_user %}<a href="/admin/applications">Minhas Aplicacoes</a>{% else %}Minhas Aplicacoes{% endif %},
+        clique na aplicacao e em "Regenerate".</li>
+      <li><strong>Revogar</strong>: contate
+        <a href="mailto:arquiteturadeti@orizon.com.br">arquiteturadeti@orizon.com.br</a>
+        em caso de vazamento. A Arquitetura desabilita a aplicacao no
+        3scale (e, consequentemente, o client no RHSSO via Zync)
+        imediatamente.</li>
+      <li><strong>Expiracao de tokens</strong>: tokens JWT expiram em ~5 min.
+        Implemente renovacao automatica no seu cliente antes do vencimento.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>Boas praticas</h3>
+    <ul>
+      <li>Uma aplicacao 3scale por consumidor logico (servico, cronjob, equipe).</li>
+      <li>Nao compartilhe credenciais entre times — crie uma Application por time.</li>
+      <li>Monitore 401/403 no seu lado: frequentes 401 indicam clock skew
+          ou token expirado; 403 indica revogacao ou bloqueio administrativo.</li>
+      <li>Use o ambiente de <em>staging</em> do APIcast para testes iniciais.</li>
+    </ul>
+  </div>
+
+  <p>
+    <a class="btn btn-primary" href="/docs">
+      <i class="fa fa-book"></i> Ver API Reference
+    </a>
+    {% unless current_user %}
+      <a class="btn btn-default" href="/signup">Solicitar acesso</a>
+    {% endunless %}
+  </p>
+</div>

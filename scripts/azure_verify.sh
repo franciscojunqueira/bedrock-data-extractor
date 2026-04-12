@@ -36,8 +36,6 @@ check "Storage Account"                az storage account list -g "$RG_NAME" --q
 check "Managed Identity"               az identity list -g "$RG_NAME" --query "[0]"
 check "Log Analytics"                  az monitor log-analytics workspace list -g "$RG_NAME" --query "[0]"
 check "Application Insights"           az monitor app-insights component show --app "appi-${APP_NAME}-${ENVIRONMENT}" -g "$RG_NAME"
-check "Container Registry"             az acr list -g "$RG_NAME" --query "[0]"
-check "Container App Environment"      az containerapp env list -g "$RG_NAME" --query "[0]"
 
 if az group show -n "$FOUNDRY_RG_NAME" >/dev/null 2>&1; then
   echo

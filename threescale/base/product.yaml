@@ -54,6 +54,7 @@ spec:
 
   # ---------------------------------------------------------------------------
   # Backend Usages — associa o Backend CR acima ao path raiz deste Product
+  # A chave deve bater com o `spec.systemName` do Backend (ver backend.yaml).
   # ---------------------------------------------------------------------------
   backendUsages:
     pdf_extractor_backend:

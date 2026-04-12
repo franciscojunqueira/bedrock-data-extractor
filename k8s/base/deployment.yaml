@@ -26,6 +26,12 @@ spec:
         # Istio sidecar interfere com TLS outbound (conexao ao SSO).
         # Ver autorize-conversacional que tambem desabilita.
         sidecar.istio.io/inject: "false"
+        # Datadog instrumentation (labels, annotations, env vars, envFrom
+        # datadog-creds) e injetada APENAS no overlay prd (k8s/overlays/prd/)
+        # porque a stack DataDog esta disponivel somente no cluster ocppr
+        # (producao). Dev (ocpdh lab-arquitetura) e Hml nao tem DD Agent
+        # deployado — incluir env vars DD_* em dev gera warnings de falha
+        # de conexao ao :8126 sem valor operacional.
     spec:
       containers:
         # ====================================================================
@@ -51,36 +57,118 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.labels['app.kubernetes.io/version']
+            # Async extraction job tuning
+            - name: MAX_CONCURRENT_JOBS
+              value: "2"
+            - name: JOB_TTL_SECONDS
+              value: "3600"
+            - name: PDF_OBJECT_TTL_SECONDS
+              value: "86400"
+            - name: MAX_PDF_BYTES
+              value: "20971520"  # 20 MB
+            - name: CALLBACK_TIMEOUT_SECONDS
+              value: "10"
+            - name: CALLBACK_MAX_RETRIES
+              value: "3"
+            - name: CALLBACK_ALLOWED_SCHEMES
+              value: "https"  # overlay dev pode patchar pra "http,https"
+            # Bucket ODF usa CA self-signed do OpenShift — em dev e
+            # aceitavel desligar verificacao TLS; em producao, injetar
+            # service-ca.crt via ConfigMap com annotation
+            # service.beta.openshift.io/inject-cabundle=true e apontar
+            # AWS_CA_BUNDLE pra /etc/pki/ca-trust/source/anchors/
+            - name: S3_VERIFY_SSL
+              value: "false"
+            # Readiness probe classifica o bucket ODF como dependencia
+            # critica: se o Ceph RGW cair, o pod sai do LB rotation (sem
+            # restart) ate voltar. Em dev local a var fica unset/false
+            # porque o bucket e opcional.
+            - name: STORAGE_REQUIRED_FOR_READINESS
+              value: "true"
+            # Env vars DD_* (DD_AGENT_HOST, DD_SERVICE, DD_ENV, DD_VERSION,
+            # DD_TRACE_*, DD_LOGS_INJECTION, DD_RUNTIME_METRICS_ENABLED)
+            # sao injetadas pelo overlay prd via patch — ver
+            # k8s/overlays/prd/kustomization.yaml.
+          envFrom:
+            # ================================================================
+            # ATENCAO: as env vars AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
+            # injetadas por este secretRef NAO apontam pra AWS. Sao
+            # credenciais de acesso ao endpoint Ceph RGW INTERNO do
+            # OpenShift (BUCKET_HOST = rook-ceph-rgw-*.openshift-storage.svc,
+            # visto abaixo no configMapRef). O nome `AWS_*` e o padrao
+            # Kubernetes ObjectBucket Provisioner — ele reutiliza os nomes
+            # que qualquer SDK S3-compatível espera por default (boto3,
+            # aws-sdk, mc, etc), garantindo drop-in sem configuracao.
+            #
+            # boto3 e instanciado em app/storage.py com `endpoint_url`
+            # explicito apontando pro service DNS interno, sobrescrevendo
+            # qualquer default AWS. Zero trafego sai do cluster pra AWS.
+            # ================================================================
+            - secretRef:
+                name: extract-documents-pdfs
+            # Coordenadas do bucket (BUCKET_HOST, BUCKET_PORT, BUCKET_NAME,
+            # BUCKET_REGION) geradas automaticamente pelo ObjectBucketClaim
+            - configMapRef:
+                name: extract-documents-pdfs
+            # envFrom datadog-creds e injetado APENAS no overlay prd — ver
+            # k8s/overlays/prd/kustomization.yaml. Em dev/hml nao ha DD
+            # agent, entao nao precisamos da API key tampouco.
           resources:
+            # requests baixos porque o cluster lab-arquitetura tem poucos
+            # workers com CPU folgada — qualquer request > 300m dava Pending
+            # por Insufficient cpu. Limits altos permitem burst durante
+            # pipelines LLM+OCR pesados.
             requests:
-              cpu: 100m
-              memory: 256Mi
+              cpu: 200m
+              memory: 512Mi
             limits:
-              cpu: "1"
-              memory: 1Gi
+              cpu: "2"
+              memory: 3Gi
+          # Probes com separacao de responsabilidades (ver ADR-002):
+          #
+          # /livez  — processo vivo (event loop respondendo). Zero I/O
+          #           externo. Falha aqui reinicia o pod. Timeouts
+          #           agressivos ficaram seguros depois que o sync I/O
+          #           no caminho transacional foi removido.
+          #
+          # /readyz — Redis + Storage (ObjectBucketClaim) criticos.
+          #           Falha aqui remove o pod do LB SEM reiniciar,
+          #           permitindo recovery quando a dependencia voltar.
+          #           Bucket e critico em OCP via STORAGE_REQUIRED_FOR_READINESS=true
+          #           (async extract depende dele).
+          #
+          # /health — endpoint de observabilidade humana (status badge
+          #           no frontend, dashboards). Sempre 200 com payload
+          #           rico. NAO usado pelos probes.
+          #
+          # Bucket criticality: STORAGE_REQUIRED_FOR_READINESS=true
+          # (configurado no secret) — em OCP queremos que o pod seja
+          # removido do LB se o Ceph RGW cair. Em dev local a variavel
+          # fica false/unset.
           livenessProbe:
             httpGet:
-              path: /health
+              path: /livez
               port: 8000
-            initialDelaySeconds: 10
+            initialDelaySeconds: 5
             periodSeconds: 30
-            timeoutSeconds: 5
+            timeoutSeconds: 3
             failureThreshold: 3
           readinessProbe:
             httpGet:
-              path: /health
+              path: /readyz
               port: 8000
-            initialDelaySeconds: 5
+            initialDelaySeconds: 3
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+            successThreshold: 1
           startupProbe:
             httpGet:
-              path: /health
+              path: /livez
               port: 8000
-            periodSeconds: 5
-            timeoutSeconds: 5
-            failureThreshold: 10
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 30
           volumeMounts:
             - name: env-config
               mountPath: /app/.env

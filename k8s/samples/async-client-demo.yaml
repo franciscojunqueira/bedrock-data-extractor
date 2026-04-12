@@ -1,0 +1,198 @@
+# =============================================================================
+# async-client-demo — Deployment de demonstracao do cliente webhook
+# =============================================================================
+#
+# Roda o script scripts/client_async_demo.py dentro do namespace
+# lab-arquitetura no modo callback. O backend pdf-extractor consegue
+# alcancar esse pod atraves do DNS interno do cluster (Service) para
+# entregar o callback HTTP assinado.
+#
+# COMO USAR
+# ---------
+#
+#   # 1. Crie um secret com as credenciais OIDC do cliente:
+#   oc create secret generic async-client-demo-creds \
+#     --from-literal=CLIENT_ID=document-extractor-api \
+#     --from-literal=CLIENT_SECRET=<o-secret> \
+#     -n lab-arquitetura
+#
+#   # 2. (Opcional) Coloque um PDF de teste em um ConfigMap:
+#   oc create configmap async-client-demo-pdf \
+#     --from-file=sample.pdf=tests/regression/inputs/2717129319022026-125012.pdf \
+#     -n lab-arquitetura
+#
+#   # 3. Aplique este manifest:
+#   oc apply -f k8s/samples/async-client-demo.yaml -n lab-arquitetura
+#
+#   # 4. Acompanhe os logs:
+#   oc logs -f deployment/async-client-demo -n lab-arquitetura
+#
+#   # Esperado:
+#   #   [step 1] obtendo token OIDC...
+#   #   [step 2] starting callback server on 0.0.0.0:9000
+#   #   [step 3] submit async pdf=/data/sample.pdf ...
+#   #   [step 4] aguardando callback
+#   #   [callback-srv] OK job_id=j_... status=done
+#   #   [step 5] callback recebido status=done
+#
+# Para re-executar apos edicao do script no ConfigMap:
+#   oc rollout restart deployment/async-client-demo -n lab-arquitetura
+#
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: async-client-demo
+  labels:
+    app: async-client-demo
+spec:
+  selector:
+    app: async-client-demo
+  ports:
+    - name: webhook
+      port: 9000
+      targetPort: 9000
+      protocol: TCP
+  # ClusterIP apenas — nao exposto publicamente
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: async-client-demo-script
+  labels:
+    app: async-client-demo
+data:
+  # Copia exata de scripts/client_async_demo.py. Para atualizar:
+  #   oc create configmap async-client-demo-script \
+  #     --from-file=client_async_demo.py=scripts/client_async_demo.py \
+  #     --dry-run=client -o yaml | oc apply -f -
+  client_async_demo.py: |
+    # Placeholder — gere via:
+    #   oc create configmap async-client-demo-script \
+    #     --from-file=client_async_demo.py=scripts/client_async_demo.py \
+    #     --dry-run=client -o yaml | oc apply -n lab-arquitetura -f -
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: async-client-demo
+  labels:
+    app: async-client-demo
+    app.kubernetes.io/component: demo
+    app.kubernetes.io/part-of: document-extractor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: async-client-demo
+  template:
+    metadata:
+      labels:
+        app: async-client-demo
+        tags.datadoghq.com/env: dev
+        tags.datadoghq.com/service: async-client-demo
+        tags.datadoghq.com/version: v5-async-hybrid
+      annotations:
+        sidecar.istio.io/inject: "false"
+        ad.datadoghq.com/demo.logs: |
+          [{"source":"python","service":"async-client-demo"}]
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: demo
+          # Imagem python do OpenShift (UBI9) acessivel via DNS interno do
+          # image-registry. O cluster nao tem egress pra docker.io, por isso
+          # nao podemos usar python:3.12-slim direto.
+          image: image-registry.openshift-image-registry.svc:5000/openshift/python:3.12-ubi9
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              # O script so usa stdlib (urllib, hmac, http.server) — nenhum
+              # pip install necessario.
+              # Loop infinito: a cada 90s re-submete um job com callback para
+              # gerar trafego continuo e exercitar o fluxo async ponta a ponta.
+              while true; do
+                echo "=== iteration $(date -Iseconds) ==="
+                python3 /app/client_async_demo.py callback \
+                  --pdf /data/sample.pdf \
+                  --schema tiss-medico \
+                  --apicast "${APICAST_URL:-https://pdf-extractor-lab-arquitetura-dev-apicast-production.api.ocpdh.orizon.com.br}" \
+                  --listen-host 0.0.0.0 \
+                  --listen-port 9000 \
+                  --callback-url "http://async-client-demo.lab-arquitetura.svc.cluster.local:9000/webhook" \
+                  --timeout 300 || echo "iteration failed — retrying in 90s"
+                sleep 90
+              done
+          env:
+            - name: CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: async-client-demo-creds
+                  key: CLIENT_ID
+            - name: CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: async-client-demo-creds
+                  key: CLIENT_SECRET
+            - name: APICAST_URL
+              value: "https://pdf-extractor-lab-arquitetura-dev-apicast-production.api.ocpdh.orizon.com.br"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            # Datadog unified service tagging
+            - name: DD_SITE
+              value: "datadoghq.com"
+            - name: DD_SERVICE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['tags.datadoghq.com/service']
+            - name: DD_ENV
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['tags.datadoghq.com/env']
+            - name: DD_VERSION
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['tags.datadoghq.com/version']
+            - name: DD_TRACE_ENABLED
+              value: "false"  # cliente demo nao precisa de APM
+          envFrom:
+            - secretRef:
+                name: datadog-creds
+                optional: true
+          ports:
+            - containerPort: 9000
+              name: webhook
+              protocol: TCP
+          volumeMounts:
+            - name: script
+              mountPath: /app
+              readOnly: true
+            - name: pdf
+              mountPath: /data
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          livenessProbe:
+            tcpSocket:
+              port: 9000
+            initialDelaySeconds: 15
+            periodSeconds: 60
+            failureThreshold: 5
+      volumes:
+        - name: script
+          configMap:
+            name: async-client-demo-script
+            defaultMode: 0555
+        - name: pdf
+          configMap:
+            name: async-client-demo-pdf
+            defaultMode: 0444

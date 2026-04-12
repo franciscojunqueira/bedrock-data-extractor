@@ -1,6 +1,8 @@
 apiVersion: capabilities.3scale.net/v1beta1
 kind: Backend
 metadata:
+  # Nome do CR no cluster — mantido descritivo para evitar colisao
+  # com o CR Product (tambem de nome pdf-extractor).
   name: pdf-extractor-backend
   labels:
     app.kubernetes.io/name: pdf-extractor
@@ -8,7 +10,10 @@ metadata:
     app.kubernetes.io/part-of: document-extractor
     app.kubernetes.io/managed-by: kustomize
 spec:
-  name: pdf-extractor-backend
+  # Importante: Product e Backend compartilham o mesmo namespace de system_name
+  # dentro de uma tenant 3scale (validado empiricamente). Por isso o Backend
+  # usa system_name distinto do Product (que e `pdf_extractor`).
+  name: "pdf-extractor Backend"
   systemName: pdf_extractor_backend
   description: "Upstream FastAPI extract-documents (OpenShift Route)"
 

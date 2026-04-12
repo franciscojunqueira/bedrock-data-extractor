@@ -1,8 +1,9 @@
 // ============================================================================
-// Microsoft Foundry / Azure AI account (East US 2 para Claude)
+// Microsoft Foundry / Azure AI account (East US 2)
 // ============================================================================
-// Provisiona um Cognitive Services account do tipo AIServices e deploys
-// dos modelos Claude Sonnet 4.6, Haiku 4.5 e GPT-4.1 (fallback GA).
+// Provisiona um Cognitive Services account do tipo AIServices (AI Foundry)
+// e os deployments dos modelos LLM usados pelo pdf-health-data-extractor:
+// GPT-4.1, GPT-5, GPT-5-mini, Mistral Large 3, Mistral Medium 2505.
 // ============================================================================
 
 targetScope = 'resourceGroup'
@@ -40,8 +41,8 @@ var commonTags = {
   owner: ownerEmail
   department: department
   managedBy: 'bicep'
-  project: 'bedrock-data-extractor'
-  purpose: 'foundry-claude'
+  project: 'pdf-health-data-extractor'
+  purpose: 'foundry-llm'
 }
 
 // ============================================================================

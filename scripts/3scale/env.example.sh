@@ -19,7 +19,7 @@ export OIDC_ISSUER_ENDPOINT="https://3scale-admin:REPLACE_ME@sso-dev.orizon.com.
 # (opcionais — defaults em apply.sh)
 # export PRODUCT_NAME="pdf-extractor"
 # export PRODUCT_SYSTEM_NAME="pdf_extractor"
-# export BACKEND_NAME="pdf-extractor-backend"
+# export BACKEND_NAME="pdf-extractor Backend"
 # export BACKEND_SYSTEM_NAME="pdf_extractor_backend"
 # export PLAN_NAME="Basic"
 # export PLAN_SYSTEM_NAME="basic"

@@ -1,114 +1,61 @@
-# Deploy da Aplicação em Azure Container Apps
+# Deploy da Aplicação — DEPRECATED
 
-Este guia faz build da imagem Docker, push para Azure Container Registry e deploy em Container Apps. Tempo estimado: ~15 min.
+> **Este guia foi descontinuado em 2026-04.**
+>
+> O caminho original do plano Fase 5 previa empacotar a aplicação em Azure
+> Container Apps consumindo imagens do Azure Container Registry. Esse
+> caminho foi **abandonado** — a decisão operacional é rodar no OpenShift
+> `lab-arquitetura` (cluster `ocpdh`), consumindo a imagem direto do
+> `quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents`.
+>
+> Os recursos Azure Container Registry e Container Apps Environment foram
+> **removidos do Bicep** ([infra/azure/main.bicep](../../infra/azure/main.bicep))
+> e **destruídos na subscription** sandbox. A aplicação continua
+> consumindo as APIs Azure AI (Document Intelligence, Vision, Language,
+> Foundry) normalmente — apenas não é hospedada dentro do Azure.
 
-## Pré-requisito
+## Caminho de deploy atual
 
-Infra + modelos + RBAC conforme [01](01_PROVISION_INFRASTRUCTURE.md), [02](02_DEPLOY_FOUNDRY_MODELS.md), [03](03_CONFIGURE_RBAC.md).
-
-## Opção A — Automação
-
-```bash
-./scripts/azure_deploy_app.sh dev
-```
-
-Esse script:
-1. Build da imagem Docker com tag `$(git rev-parse --short HEAD)`
-2. Login no ACR via token temporário
-3. Push da imagem
-4. Update/create do Container App com a imagem nova
-5. Atualiza env vars a partir de `.env.azure.dev`
-6. Amarra Managed Identity para auth sem secrets
-7. Health check pós-deploy
-8. Imprime a URL pública
-
-## Opção B — Manual
+### Build da imagem (local, com podman em Mac ARM)
 
 ```bash
-# 1. Build
-docker build -t bedrock-extractor:latest .
-
-# 2. Tag para ACR
-ACR_NAME=$(az acr list -g "$RG_NAME" --query "[0].name" -o tsv)
-ACR_LOGIN_SERVER=$(az acr show -n "$ACR_NAME" --query loginServer -o tsv)
-docker tag bedrock-extractor:latest "$ACR_LOGIN_SERVER/bedrock-extractor:latest"
-
-# 3. Push
-az acr login --name "$ACR_NAME"
-docker push "$ACR_LOGIN_SERVER/bedrock-extractor:latest"
-
-# 4. Create Container App (primeira vez)
-az containerapp create \
-  --name "ca-bedrock-dev" \
-  --resource-group "$RG_NAME" \
-  --environment "cae-bedrock-dev" \
-  --image "$ACR_LOGIN_SERVER/bedrock-extractor:latest" \
-  --user-assigned "$MI_RESOURCE_ID" \
-  --registry-server "$ACR_LOGIN_SERVER" \
-  --registry-identity "$MI_RESOURCE_ID" \
-  --target-port 5001 \
-  --ingress external \
-  --min-replicas 1 \
-  --max-replicas 5 \
-  --env-vars \
-    "PROVIDER=azure" \
-    "AZURE_DOC_INTEL_ENDPOINT=$AZURE_DOC_INTEL_ENDPOINT" \
-    "AZURE_LANGUAGE_ENDPOINT=$AZURE_LANGUAGE_ENDPOINT" \
-    "AZURE_VISION_ENDPOINT=$AZURE_VISION_ENDPOINT" \
-    "ANTHROPIC_FOUNDRY_RESOURCE=$ANTHROPIC_FOUNDRY_RESOURCE" \
-    "AZURE_CLIENT_ID=$MI_CLIENT_ID"
+./scripts/build-push.sh v5-async-hybrid
 ```
 
-## Pipeline CI/CD (GitHub Actions)
+Detalhes em [scripts/build-push.sh](../../scripts/build-push.sh). Faz
+`podman build --platform=linux/amd64` e push para
+`quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents:<tag>`.
 
-O arquivo `.github/workflows/azure-deploy.yml` (criado pelo agente na Fase 9) faz:
-
-1. Lint + testes em PR
-2. Build + push ACR em merge para `main`
-3. Deploy para staging em `feature/azure-migration`
-4. Deploy para prod via approval manual
-
-Auth usa OIDC federado (sem secrets no repo):
-
-```yaml
-- uses: azure/login@v2
-  with:
-    client-id: ${{ vars.AZURE_CLIENT_ID }}
-    tenant-id: ${{ vars.AZURE_TENANT_ID }}
-    subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-```
-
-## Smoke test pós-deploy
+### Deploy no OpenShift
 
 ```bash
-APP_URL=$(az containerapp show -n ca-bedrock-dev -g "$RG_NAME" \
-  --query "properties.configuration.ingress.fqdn" -o tsv)
-
-curl -f "https://$APP_URL/health"
-curl -X POST "https://$APP_URL/api/extract" \
-  -F "file=@tests/regression/inputs/sample-tiss.pdf" | jq .
+./scripts/deploy-openshift.sh dev v5-async-hybrid
 ```
 
-## Rollback
+Detalhes em [scripts/deploy-openshift.sh](../../scripts/deploy-openshift.sh).
+Aplica envFrom do OBC (bucket ODF), env vars async, labels/annotations
+Datadog (só em prd) e faz rollout da nova imagem.
+
+### Arquitetura atual
+
+Veja o diagrama conceitual em [app/templates/about.html](../../app/templates/about.html)
+(visível em `/sobre` após login OIDC no dev portal) e
+[docs/ARCHITECTURE.md](../ARCHITECTURE.md) para o texto completo.
+
+### Histórico
+
+Se for necessário retomar o caminho Container Apps no futuro, recuperar
+via git history:
 
 ```bash
-# Lista revisões
-az containerapp revision list -n ca-bedrock-dev -g "$RG_NAME" -o table
-
-# Ativa revisão anterior
-az containerapp revision activate \
-  -n ca-bedrock-dev -g "$RG_NAME" \
-  --revision <previous-revision-name>
+git log --all --full-history -- scripts/azure_deploy_app.sh
+git show <sha>:scripts/azure_deploy_app.sh
+git show <sha>:infra/azure/main.bicep  # antes da remoção do ACR/CAE
 ```
 
-Ou mais simples, via env var:
+Os recursos removidos:
 
-```bash
-az containerapp update \
-  -n ca-bedrock-dev -g "$RG_NAME" \
-  --set-env-vars PROVIDER=aws
-```
-
-## Próximo passo
-
-Deploy concluído. Siga para [06_OBSERVABILITY.md](06_OBSERVABILITY.md) para instrumentar telemetria e criar dashboards.
+- `Microsoft.ContainerRegistry/registries` (ACR Basic)
+- `Microsoft.App/managedEnvironments` (Container Apps Environment)
+- Role assignment `miAcrRole` (ACR Pull para a managed identity)
+- Outputs `acrLoginServer`, `acrName`, `containerAppEnvId`, `containerAppEnvName`
