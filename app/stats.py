@@ -8,7 +8,7 @@ Sources
    bytes.
 2. 3scale Admin Stats API (optional) — per-Application hits for the
    Product configured via ``THREESCALE_SERVICE_ID``. Uses
-   ``THREESCALE_ADMIN_URL`` + ``THREESCALE_TOKEN`` env vars. Results are
+   ```` + ``THREESCALE_TOKEN`` env vars. Results are
    cached in-process for ``STATS_3SCALE_CACHE_SECONDS`` (default 300s).
 
 The cost estimate is a static formula — not real Azure Cost Management
@@ -39,9 +39,16 @@ log = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
-THREESCALE_ADMIN_URL = os.getenv("THREESCALE_ADMIN_URL", "").rstrip("/")
-THREESCALE_TOKEN = os.getenv("THREESCALE_TOKEN", "")
-THREESCALE_SERVICE_ID = os.getenv("THREESCALE_SERVICE_ID", "1579")
+def _threescale_admin_url() -> str:
+    return os.getenv("THREESCALE_ADMIN_URL", "").rstrip("/")
+
+
+def _threescale_token() -> str:
+    return os.getenv("THREESCALE_TOKEN", "")
+
+
+def _threescale_service_id() -> str:
+    return os.getenv("THREESCALE_SERVICE_ID", "1579")
 STATS_3SCALE_CACHE_SECONDS = int(os.getenv("STATS_3SCALE_CACHE_SECONDS", "300"))
 STATS_3SCALE_STALE_SECONDS = int(os.getenv("STATS_3SCALE_STALE_SECONDS", "900"))
 STATS_HTTP_TIMEOUT = float(os.getenv("STATS_HTTP_TIMEOUT", "5.0"))
@@ -603,7 +610,7 @@ def _payload_cache_clear() -> None:
 
 
 def _threescale_configured() -> bool:
-    return bool(THREESCALE_ADMIN_URL and THREESCALE_TOKEN)
+    return bool(_threescale_admin_url() and _threescale_token())
 
 
 async def _swr_fetch(cache_key: str, fetcher, default):
@@ -667,15 +674,15 @@ async def fetch_3scale_top_apps(
     """
     if not _threescale_configured():
         return []
-    sid = service_id or THREESCALE_SERVICE_ID
+    sid = service_id or _threescale_service_id()
     if since is None:
         since = _today_utc().strftime("%Y-%m-01")
     cache_key = f"top:{sid}:{period}:{since}"
 
     async def _do() -> List[Dict[str, Any]]:
-        url = f"{THREESCALE_ADMIN_URL}/stats/services/{sid}/top_applications.json"
+        url = f"{_threescale_admin_url()}/stats/services/{sid}/top_applications.json"
         params = {
-            "access_token": THREESCALE_TOKEN,
+            "access_token": _threescale_token(),
             "metric_name": "hits",
             "period": period,
             "since": since,
@@ -716,13 +723,13 @@ async def fetch_3scale_applications(
     """
     if not _threescale_configured():
         return {}
-    sid = service_id or THREESCALE_SERVICE_ID
+    sid = service_id or _threescale_service_id()
     cache_key = f"apps:{sid}"
 
     async def _do() -> Dict[str, Dict[str, Any]]:
-        url = f"{THREESCALE_ADMIN_URL}/admin/api/applications.json"
+        url = f"{_threescale_admin_url()}/admin/api/applications.json"
         params = {
-            "access_token": THREESCALE_TOKEN,
+            "access_token": _threescale_token(),
             "service_id": sid,
         }
         async with httpx.AsyncClient(timeout=STATS_HTTP_TIMEOUT) as client:
@@ -786,15 +793,15 @@ async def fetch_3scale_usage_timeseries(
     """
     if not _threescale_configured():
         return []
-    sid = service_id or THREESCALE_SERVICE_ID
+    sid = service_id or _threescale_service_id()
     until = _today_utc()
     since = until - timedelta(days=days - 1)
     cache_key = f"usage:{sid}:{since.date()}:{until.date()}"
 
     async def _do() -> List[Dict[str, Any]]:
-        url = f"{THREESCALE_ADMIN_URL}/stats/services/{sid}/usage.json"
+        url = f"{_threescale_admin_url()}/stats/services/{sid}/usage.json"
         params = {
-            "access_token": THREESCALE_TOKEN,
+            "access_token": _threescale_token(),
             "metric_name": "hits",
             "granularity": "day",
             "since": since.strftime("%Y-%m-%d 00:00:00"),

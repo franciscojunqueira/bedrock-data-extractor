@@ -58,17 +58,27 @@ log = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Config (env-driven)
 # ---------------------------------------------------------------------------
-AZURE_COST_MANAGEMENT_ENABLED = (
-    os.getenv("AZURE_COST_MANAGEMENT_ENABLED", "").strip().lower() in ("true", "1", "yes")
-)
-AZURE_SUBSCRIPTION_ID = os.getenv("AZURE_SUBSCRIPTION_ID", "").strip()
-AZURE_COST_RESOURCE_GROUPS = [
-    g.strip() for g in os.getenv("AZURE_COST_RESOURCE_GROUPS", "").split(",") if g.strip()
-]
-AZURE_COST_CACHE_SECONDS = int(os.getenv("AZURE_COST_CACHE_SECONDS", "21600"))  # 6h
-AZURE_COST_STALE_SECONDS = int(os.getenv("AZURE_COST_STALE_SECONDS", "43200"))  # 12h
+# Lazy readers — env vars are loaded by dotenv at app startup, which
+# happens AFTER module-level code runs. Reading os.getenv at import
+# time would return empty strings in OpenShift where vars come from
+# a mounted .env file. See ADR-003 for the pattern.
 AZURE_COST_API_VERSION = "2025-03-01"
-AZURE_COST_HTTP_TIMEOUT = float(os.getenv("AZURE_COST_HTTP_TIMEOUT", "10.0"))
+
+
+def _cost_enabled() -> bool:
+    return os.getenv("AZURE_COST_MANAGEMENT_ENABLED", "").strip().lower() in ("true", "1", "yes")
+
+
+def _subscription_id() -> str:
+    return os.getenv("AZURE_SUBSCRIPTION_ID", "").strip()
+
+
+def _resource_groups() -> list:
+    return [g.strip() for g in os.getenv("AZURE_COST_RESOURCE_GROUPS", "").split(",") if g.strip()]
+
+
+def _http_timeout() -> float:
+    return float(os.getenv("AZURE_COST_HTTP_TIMEOUT", "10.0"))
 
 # Token cache: Azure management tokens expire in 1h, cache for 50min
 _TOKEN_CACHE_SECONDS = 50 * 60
@@ -189,12 +199,13 @@ def _build_query_body(start: datetime, end: datetime) -> Dict[str, Any]:
             },
         },
     }
-    if AZURE_COST_RESOURCE_GROUPS:
+    rgs = _resource_groups()
+    if rgs:
         body["dataset"]["filter"] = {
             "dimensions": {
                 "name": "ResourceGroup",
                 "operator": "In",
-                "values": AZURE_COST_RESOURCE_GROUPS,
+                "values": rgs,
             }
         }
     return body
@@ -238,9 +249,10 @@ async def _query_cost_management() -> Optional[Dict[str, Any]]:
     circuit breaker. Called only from ``fetch_azure_real_cost_cached``
     inside the SWR wrapper.
     """
-    if not AZURE_COST_MANAGEMENT_ENABLED:
+    if not _cost_enabled():
         return None
-    if not AZURE_SUBSCRIPTION_ID:
+    sub_id = _subscription_id()
+    if not sub_id:
         log.warning("AZURE_COST_MANAGEMENT_ENABLED=true but AZURE_SUBSCRIPTION_ID empty")
         return None
     if _circuit_is_open():
@@ -253,7 +265,7 @@ async def _query_cost_management() -> Optional[Dict[str, Any]]:
 
     start, end = _month_range()
     url = (
-        f"https://management.azure.com/subscriptions/{AZURE_SUBSCRIPTION_ID}"
+        f"https://management.azure.com/subscriptions/{sub_id}"
         f"/providers/Microsoft.CostManagement/query"
     )
     headers = {
@@ -263,7 +275,7 @@ async def _query_cost_management() -> Optional[Dict[str, Any]]:
     body = _build_query_body(start, end)
 
     try:
-        async with httpx.AsyncClient(timeout=AZURE_COST_HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=_http_timeout()) as client:
             resp = await client.post(
                 url,
                 params={"api-version": AZURE_COST_API_VERSION},
@@ -324,15 +336,12 @@ async def fetch_azure_real_cost_cached() -> Optional[Dict[str, Any]]:
     function itself returns ``source="azure-cost-mgmt"`` on a fresh
     live fetch.
     """
-    if not AZURE_COST_MANAGEMENT_ENABLED or not AZURE_SUBSCRIPTION_ID:
+    if not _cost_enabled() or not _subscription_id():
         return None
 
-    # Reuse the SWR helper from app.stats so the caching behavior and
-    # single-flight refresh match the 3scale fetchers. Lazy-import to
-    # avoid circular dep (app.stats imports this module).
     from app import stats
 
-    cache_key = f"azure_cost:{AZURE_SUBSCRIPTION_ID}:month"
+    cache_key = f"azure_cost:{_subscription_id()}:month"
 
     async def _do() -> Dict[str, Any]:
         """Wrapper that raises on failure.
