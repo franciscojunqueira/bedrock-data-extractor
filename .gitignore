@@ -60,6 +60,7 @@ tests/regression/golden-azure/
 .mcp.json
 AGENTS.md
 GEMINI.md
+CLAUDE.md
 
 # Test artifacts
 .coverage
