@@ -82,11 +82,30 @@ spec:
               value: "3"
             - name: CALLBACK_ALLOWED_SCHEMES
               value: "https"  # overlay dev pode patchar pra "http,https"
-            # Bucket ODF usa CA self-signed do OpenShift — em dev e
-            # aceitavel desligar verificacao TLS; em producao, injetar
-            # service-ca.crt via ConfigMap com annotation
-            # service.beta.openshift.io/inject-cabundle=true e apontar
-            # AWS_CA_BUNDLE pra /etc/pki/ca-trust/source/anchors/
+            # ----------------------------------------------------------------
+            # Storage: ODF Ceph RGW (protocolo S3-compatible, NAO e AWS)
+            # ----------------------------------------------------------------
+            # O bucket e provisionado pelo ObjectBucketClaim (ver
+            # objectbucketclaim.yaml). O operador NooBaa/ODF gera
+            # automaticamente uma Secret e um ConfigMap com o mesmo nome
+            # do OBC (extract-documents-pdfs), contendo:
+            #
+            # Secret:    AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+            # ConfigMap: BUCKET_NAME, BUCKET_HOST, BUCKET_PORT, BUCKET_REGION
+            #
+            # IMPORTANTE: apesar do nome AWS_*, essas credenciais apontam
+            # para o endpoint Ceph RGW INTERNO do OpenShift
+            # (rook-ceph-rgw-*.openshift-storage.svc). O nome segue o
+            # padrao do ObjectBucket Provisioner para compatibilidade
+            # com qualquer SDK S3 (boto3, aws-sdk, mc). Zero trafego
+            # sai do cluster para a AWS.
+            #
+            # boto3 em app/storage.py usa endpoint_url explicito apontando
+            # para o service DNS interno, sobrescrevendo qualquer default.
+            # ----------------------------------------------------------------
+            # Ceph RGW usa CA self-signed do OpenShift — desligamos
+            # verificacao TLS no ambiente dev/sandbox. Em producao, injetar
+            # service-ca.crt e apontar AWS_CA_BUNDLE.
             - name: S3_VERIFY_SSL
               value: "false"
             # Readiness probe classifica o bucket ODF como dependencia
@@ -118,26 +137,13 @@ spec:
             # sao injetadas pelo overlay prd via patch — ver
             # k8s/overlays/prd/kustomization.yaml.
           envFrom:
-            # ================================================================
-            # ATENCAO: as env vars AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
-            # injetadas por este secretRef NAO apontam pra AWS. Sao
-            # credenciais de acesso ao endpoint Ceph RGW INTERNO do
-            # OpenShift (BUCKET_HOST = rook-ceph-rgw-*.openshift-storage.svc,
-            # visto abaixo no configMapRef). O nome `AWS_*` e o padrao
-            # Kubernetes ObjectBucket Provisioner — ele reutiliza os nomes
-            # que qualquer SDK S3-compatível espera por default (boto3,
-            # aws-sdk, mc, etc), garantindo drop-in sem configuracao.
-            #
-            # boto3 e instanciado em app/storage.py com `endpoint_url`
-            # explicito apontando pro service DNS interno, sobrescrevendo
-            # qualquer default AWS. Zero trafego sai do cluster pra AWS.
-            # ================================================================
+            # Credenciais e coordenadas do bucket ODF Ceph RGW.
+            # Gerados automaticamente pelo ObjectBucketClaim — ver
+            # documentacao detalhada no bloco de env vars acima.
             - secretRef:
-                name: extract-documents-pdfs
-            # Coordenadas do bucket (BUCKET_HOST, BUCKET_PORT, BUCKET_NAME,
-            # BUCKET_REGION) geradas automaticamente pelo ObjectBucketClaim
+                name: extract-documents-pdfs  # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (Ceph, NAO AWS)
             - configMapRef:
-                name: extract-documents-pdfs
+                name: extract-documents-pdfs  # BUCKET_NAME, BUCKET_HOST, BUCKET_PORT, BUCKET_REGION
             # envFrom datadog-creds e injetado APENAS no overlay prd — ver
             # k8s/overlays/prd/kustomization.yaml. Em dev/hml nao ha DD
             # agent, entao nao precisamos da API key tampouco.
