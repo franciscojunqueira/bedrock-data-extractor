@@ -25,6 +25,7 @@ import pytest
 os.environ.setdefault("OIDC_ISSUER", "")  # disable auth
 os.environ.setdefault("USE_HEALTH_ANALYTICS", "false")
 os.environ.setdefault("CALLBACK_ALLOWED_SCHEMES", "http,https")
+os.environ.setdefault("CLASSIF_CACHE_TTL", "0")  # disable classification cache in tests
 os.environ.setdefault("S3_BUCKET_NAME", "test-bucket")
 os.environ.setdefault("BUCKET_NAME", "test-bucket")
 os.environ.setdefault("BUCKET_HOST", "")  # use S3_ENDPOINT_URL fallback

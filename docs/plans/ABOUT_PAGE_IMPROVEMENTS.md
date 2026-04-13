@@ -1,16 +1,15 @@
 # Melhorias pendentes — Página "Sobre" (`/sobre`)
 
 - **Data**: 2026-04-12
-- **Status**: Backlog — ajustes identificados, aguardando priorização
+- **Status**: Parcialmente resolvido — items de texto corrigidos, items SVG pendentes
 - **Referência**: `app/templates/about.html`
 
 ## Contexto
 
-Durante a implementação da Fase 2 do dashboard (FinOps + Observability
-+ Azure Cost Management + health probes), identificamos que a página
-"Sobre" e seu diagrama SVG arquitetural não refletem as funcionalidades
-adicionadas. Este documento registra os 9 pontos de melhoria para
-ajuste futuro.
+Durante as implementacoes das Fases 2-5 de classificacao de documentos,
+varios items de texto foram corrigidos diretamente no template. Restam
+os items que exigem edicao do diagrama SVG inline (coordenadas, boxes,
+setas) e 1 feature card.
 
 ---
 
@@ -50,25 +49,17 @@ coluna da aplicação, com setas indicando as fontes de dados:
 - 3scale Admin API (top applications, hits)
 - Azure Cost Management API (custo real mensal)
 
-### 3. Modelo LLM hardcoded no texto do fluxo
+### 3. ~~Modelo LLM hardcoded no texto do fluxo~~ — RESOLVIDO
 
-Seção "Fluxo de Extração", passo 4: *"Modelo (Mistral Large 3)
-interpreta o texto"*. O modelo primário é configurável via
-`FOUNDRY_MODELS` env var e a cascata muda conforme o benchmark.
+Texto atualizado para "Modelo LLM primario interpreta o texto e
+preenche o JSON conforme o schema. Cascata com fallback automatico
+entre modelos." Nao menciona nome especifico.
 
-**Ação**: trocar o texto hardcoded por referência dinâmica, ou pelo
-menos dizer "Modelo LLM primário (configurável)" sem fixar o nome.
+### 4. ~~Feature card "API + UI" desatualizada~~ — RESOLVIDO
 
-### 4. Feature card "API + UI" desatualizada
-
-Menciona apenas "Interface web com SSO" e "API REST via 3scale". Não
-menciona:
-- Dashboard FinOps (custo real Azure, rateio por cliente, export CSV)
-- Dashboard Observability (latência por cliente, throughput, config)
-- Azure Cost Management integration
-
-**Ação**: expandir ou adicionar um 5º card "Dashboards & FinOps"
-descrevendo as novas funcionalidades.
+Card atualizado: "Interface web com SSO (upload, dashboards FinOps e
+Observability), API REST via Red Hat 3scale para integracao M2M (rate
+limiting, OIDC, async com webhook HMAC)."
 
 ---
 
@@ -99,52 +90,52 @@ Não menciona:
 **Ação**: adicionar nota no footer ou expandir a seção de infra com
 "Probes: /livez · /readyz · /health (ADR-002)".
 
-### 7. TA4H nota sobre flag
+### 7. ~~TA4H nota sobre flag~~ — RESOLVIDO
 
-O feature card "Contexto médico PT-BR" diz que TA4H enriquece a
-extração. O `USE_HEALTH_ANALYTICS` estava `false` por default no
-`.env.azure.dev` gerado pelo `azure_provision.sh` — bug corrigido
-em 2026-04-12 (mudado para `true`). O conteúdo do card está correto
-agora, mas vale revisar se o texto dá a impressão de que é obrigatório
-(é opt-in via flag).
-
-**Ação**: nenhuma ação urgente. Revisar se o texto implica que é
-sempre ativo.
+Texto atual nao implica obrigatoriedade. Bug do provision.sh corrigido.
 
 ---
 
 ## Severidade BAIXA
 
-### 8. Chart.js no tech stack
+### 8. ~~Chart.js no tech stack~~ — RESOLVIDO
 
-A seção "Tech Stack" lista 7 tecnologias mas não menciona **Chart.js**
-(vendored em `app/static/js/chart.umd.min.js`, v4.4.7) que é o motor
-de visualização dos dashboards FinOps e Observability.
+Adicionado: "Chart.js — Visualizacao de dados (dashboards)".
 
-**Ação**: adicionar badge "Chart.js" ao tech stack.
+### 9. ~~Nota de rename na origem~~ — RESOLVIDO
 
-### 9. Nota de rename na origem
+Adicionado: "Renomeado de bedrock-data-extractor para
+pdf-health-data-extractor em 2026-04".
 
-A seção "Origem e Licença" referencia o repo correto
-(`franciscojunqueira/bedrock-data-extractor`) e menciona a migração
-de AWS Bedrock para Azure AI. Poderia incluir uma nota que o projeto
-foi renomeado de `bedrock-data-extractor` para
-`pdf-health-data-extractor` em 2026-04.
+### 10. Endpoint `/api/classify` ausente no diagrama SVG
 
-**Ação**: adicionar uma frase à seção de origem.
+O box "API REST" nao lista o novo endpoint `POST /api/classify` para
+classificacao de documentos, adicionado na Fase 1 de Document Classification.
+
+**Acao**: adicionar `POST /api/classify` ao box "API REST" do SVG.
+
+### 11. Feature card de classificacao ausente
+
+Nenhum feature card menciona a capacidade de classificacao automatica de
+documentos (`schema=auto`, keyword + LLM hibrido, `classification_hints`).
+
+**Acao**: adicionar feature card "Classificacao Automatica" descrevendo:
+- Estrategia hibrida keyword + LLM
+- Endpoint dedicado `/api/classify`
+- `schema=auto` nos endpoints de extracao
 
 ---
 
-## Priorização sugerida
+## Priorizacao
 
-| Batch | Items | Esforço | Quando |
-|---|---|---|---|
-| Batch 1 — textos | 3, 4, 6, 7, 8, 9 | Baixo (~30 min) | Próxima sessão |
-| Batch 2 — SVG | 1, 2, 5 | Médio (~1-2h) | Quando tocar no diagrama |
+| Status | Items | Descricao |
+|---|---|---|
+| RESOLVIDO | 3, 4, 7, 8, 9 | Items de texto corrigidos diretamente no template |
+| PENDENTE — SVG | 1, 2, 5, 6, 10 | Exigem edicao de coordenadas/boxes/setas no SVG inline |
+| PENDENTE — HTML | 11 | Feature card "Classificacao Automatica" |
 
-Os items de texto (Batch 1) são edits simples no template HTML. Os
-items de SVG (Batch 2) exigem editar coordenadas, boxes e setas
-inline, o que demanda atenção pra não quebrar o layout visual.
+Os 5 items de SVG exigem edicao cuidadosa de coordenadas para nao
+quebrar o layout visual do diagrama arquitetural.
 
 ---
 

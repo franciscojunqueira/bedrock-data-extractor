@@ -170,7 +170,7 @@ Response (quando classificacao ocorreu):
 }
 ```
 
-### `POST /api/schemas/suggest` (Fase 5, nao implementado)
+### `POST /api/schemas/suggest` (Fase 5, implementado)
 
 ```
 Request:
@@ -193,7 +193,7 @@ Response 200:
 }
 ```
 
-### `GET /api/schemas/gaps` (Fase 5, nao implementado)
+### `GET /api/schemas/gaps` (Fase 5, implementado)
 
 ```
 Response 200:
@@ -340,7 +340,10 @@ class JobState:
 
 ## 6. O Que Falta Implementar
 
-### Fase 2 — UI + Observabilidade (sprint 2)
+> **Status geral**: Fases 1-5 e 7 **COMPLETAS**. Fase 6 e condicional
+> (requer >200 docs/tipo com feedback confirmado).
+
+### Fase 2 — UI + Observabilidade (sprint 2) — COMPLETA
 
 **Objetivo**: Expor a classificacao na interface web e instrumentar telemetria.
 
@@ -364,7 +367,7 @@ class JobState:
    - Counter: `classification.method` (keyword/llm/single_schema/default)
    - Counter: `classification.schema_selected` por schema
 
-### Fase 3 — Feedback Loop (sprint 3)
+### Fase 3 — Feedback Loop (sprint 3) — COMPLETA
 
 **Objetivo**: Registrar classificacoes e permitir correcoes para construir dataset.
 
@@ -397,7 +400,7 @@ class JobState:
 - `app/templates/index.html` — botoes de feedback no resultado
 - `app/templates/observability.html` — dashboard de qualidade
 
-### Fase 4 — Otimizacoes (sprint 4+)
+### Fase 4 — Otimizacoes (sprint 4+) — COMPLETA
 
 1. **Cache de classificacao em Redis**:
    - Chave: `classif_cache:{sha256(text[:2000])}`
@@ -416,7 +419,7 @@ class JobState:
    - Campos: `text_hash, schema_name, confirmed, corrected_to, timestamp`
    - Nao inclui texto OCR (LGPD)
 
-### Fase 5 — Auto-sugestao de Novos Schemas (sprint 5+)
+### Fase 5 — Auto-sugestao de Novos Schemas (sprint 5+) — COMPLETA
 
 **Objetivo**: O sistema detecta lacunas no catalogo de schemas e propoe novos schemas
 automaticamente a partir de documentos-exemplo, usando LLM para meta-analise.
@@ -478,6 +481,52 @@ Recebe documento-exemplo e pede ao LLM para propor schema completo:
 **Arquivos**:
 - **Criar**: `app/azure/doc_classifier.py` — integracao DI Custom Classifier
 - **Modificar**: `app/classifier.py` — adicionar backend DI como alternativa ao LLM
+
+### Fase 7 — Atualizacao de Documentacao (sprint 2)
+
+**Objetivo**: Alinhar toda a documentacao existente com o implementado na Fase 1.
+
+**Pre-requisito**: Fase 1 completa (status: DONE).
+
+**Arquivos modificados** (por prioridade):
+
+1. **`docs/ARCHITECTURE.md`** (MAJOR):
+   - Diagrama pod: adicionado `classifier.py`
+   - Secao 2.1/2.2: `schema=auto` nos form fields de extract/async
+   - Secao 2.5: campo `classification_hints` na tabela de ExtractionSchema
+   - Nova secao 3.2.5: "Classificacao de documento" entre NER e LLM
+   - Secao 8: `POST /api/classify` no mapa de endpoints
+   - Secao 10: `classifier.py` na estrutura do repositorio
+
+2. **`docs/async-extraction.md`** (MEDIUM):
+   - TTLs corrigidos: JOB_TTL_SECONDS 3600→300, PDF_OBJECT_TTL_SECONDS 86400→600
+   - `schema=auto` na referencia da API e fluxo de polling
+   - Bloco `classification` no exemplo de JobState e payload do callback
+   - Troubleshooting: "1 h default" → "5 min default"
+   - Progress stages `classifying`/`classified`
+
+3. **`README.md` (raiz)** (MEDIUM):
+   - `classification_hints` na descricao de schemas
+   - Nova subsecao sobre classificacao automatica
+   - Exemplo curl do `/api/classify` no Quick start
+   - Link para DOCUMENT_CLASSIFICATION_PLAN.md
+
+4. **`docs/README.md`** (SMALL):
+   - Link para DOCUMENT_CLASSIFICATION_PLAN.md na secao Backlog
+
+5. **`docs/LGPD.md`** (SMALL):
+   - Nova mitigacao: classificacao usa apenas 2000 chars (menos PHI)
+
+6. **`docs/plans/ABOUT_PAGE_IMPROVEMENTS.md`** (SMALL):
+   - Item 10: endpoint `/api/classify` ausente no diagrama SVG
+   - Item 11: feature card de classificacao ausente
+
+7. **`docs/azure/04_LOCAL_DEVELOPMENT.md`** (SMALL):
+   - `CLASSIFICATION_MODEL` na secao de variaveis de ambiente
+   - Correcao de referencias obsoletas (Claude/Bedrock → Mistral/Azure)
+
+**Regra**: documentar SOMENTE o implementado na Fase 1. Fases 2-6
+estao descritas neste plano e serao documentadas quando implementadas.
 
 ---
 

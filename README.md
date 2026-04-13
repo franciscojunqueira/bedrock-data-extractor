@@ -52,6 +52,10 @@ uvicorn app.main:app --reload --port 8000
 curl -X POST http://localhost:8000/api/extract \
   -F "file=@documento.pdf" \
   -F "schema=tiss-medico"
+
+# Classificar tipo do documento (sem extrair)
+curl -X POST http://localhost:8000/api/classify \
+  -F "file=@documento.pdf"
 ```
 
 Interface web: `http://localhost:8000/` · UI de schemas: `/schemas` · Sobre: `/sobre` · Estatísticas: `/estatisticas`
@@ -218,8 +222,39 @@ e persistidos em Redis. Cada schema contém:
 - `name` (slug), `display_name`, `description`
 - `prompt_template` com placeholders `{DOCUMENT_TEXT}` e `{JSON_SCHEMA}`
 - `json_schema` — estrutura JSON esperada
+- `classification_hints` — palavras-chave para classificacao automatica de documentos
 
 Schema default `tiss-medico` é semeado na primeira inicialização.
+
+### Classificacao automatica de documentos
+
+Quando `schema=auto`, o pipeline classifica o tipo do documento antes da
+extracao via estrategia hibrida keyword + LLM. Endpoint dedicado
+`POST /api/classify` permite classificacao sem custo de extracao.
+
+- **Keyword fast-path**: ~10ms, custo zero (usa `classification_hints` do schema)
+- **LLM classification**: ~2-5s, ~R$ 0.002-0.004/doc (quando keywords sao ambiguas)
+- **Cache Redis**: documentos re-submetidos nao pagam custo (TTL 1h)
+- **Override manual**: `schema=tiss-medico` pula a classificacao completamente
+
+### Feedback loop + qualidade
+
+Classificacoes automaticas podem ser confirmadas ou corrigidas pelo usuario,
+alimentando metricas de qualidade e um dataset de treinamento (LGPD-safe):
+
+- `POST /api/classifications/{id}/feedback` — confirma ou corrige
+- `GET /api/classifications/quality` — acuracia observada, breakdown por metodo
+- `GET /api/classifications/export` — exporta feedbacks como JSON ou CSV (sem texto OCR)
+- `GET /api/schemas/keyword-analysis` — eficacia dos hints por schema
+
+### Sugestao automatica de schemas
+
+O sistema detecta lacunas (documentos com baixa confidence) e propoe novos
+schemas automaticamente via LLM meta-analise:
+
+- `GET /api/schemas/gaps` — clusters de documentos nao cobertos
+- `POST /api/schemas/suggest` — envia documento-exemplo, recebe schema sugerido
+  (json_schema, prompt_template, classification_hints). Nunca salva automaticamente.
 
 ---
 
@@ -240,6 +275,7 @@ Config per-model automática (temperatura otimizada por modelo). Ver
 
 ## Documentação
 
+- [Plano de classificacao de documentos](docs/plans/DOCUMENT_CLASSIFICATION_PLAN.md)
 - [Plano de migração AWS → Azure](docs/AZURE_MIGRATION_PLAN.md)
 - [Relatório de paridade](docs/PARITY_REPORT.md)
 - [Benchmark de modelos](docs/MODEL_BENCHMARK.md)

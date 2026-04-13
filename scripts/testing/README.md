@@ -11,6 +11,38 @@ benchmark de modelos LLM e comparacao de providers.
 
 ## Scripts
 
+### test-classification.sh
+
+Testa as capacidades de classificacao automatica contra endpoints reais,
+com selecao de fases para evitar re-executar testes ja validados.
+
+```bash
+./scripts/testing/test-classification.sh                        # todas as fases
+./scripts/testing/test-classification.sh --phase classify       # so POST /api/classify
+./scripts/testing/test-classification.sh --phase sync           # so POST /api/extract schema=auto
+./scripts/testing/test-classification.sh --phase async          # so POST /api/extract/async schema=auto
+./scripts/testing/test-classification.sh --phase classify,sync  # duas fases
+./scripts/testing/test-classification.sh -n 5                   # primeiros 5 arquivos
+./scripts/testing/test-classification.sh --images-only          # so imagens (JPEG, PNG, TIFF, BMP)
+./scripts/testing/test-classification.sh --pdfs-only -n 10      # primeiros 10 PDFs
+./scripts/testing/test-classification.sh --json report.json     # salvar relatorio JSON
+```
+
+Fases:
+- **classify** — `POST /api/classify` (classificacao sem extracao, rapido e barato)
+- **sync** — `POST /api/extract schema=auto` (classificacao + extracao sincrona)
+- **async** — `POST /api/extract/async schema=auto` (classificacao + extracao assincrona com polling)
+
+Opcoes:
+- `--phase FASES` — fases a executar, separadas por virgula (default: todas)
+- `-n NUM` — maximo de arquivos (default: todos)
+- `-d DIR` — diretorio de inputs (default: `tests/regression/inputs/`)
+- `--pdfs-only` / `--images-only` — filtrar por tipo de arquivo
+- `--min-conf N` — confidence minima aceitavel (default: 0.0)
+- `--json PATH` — salvar relatorio JSON
+
+Usa `.env.loadtest` (mesmo do load-test.sh) para autenticacao.
+
 ### load-test.sh
 
 Carga de testes em massa via API, distribuindo arquivos entre multiplos
@@ -135,6 +167,11 @@ python scripts/testing/run_regression.py --provider azure
 # 3. Benchmark de modelos
 python scripts/testing/benchmark_models.py --json reports/benchmark.json
 
-# 4. Carga de testes (validar performance)
+# 4. Validar classificacao automatica (por fases)
+./scripts/testing/test-classification.sh --phase classify -n 10   # rapido, so classify
+./scripts/testing/test-classification.sh --phase sync              # sync com auto
+./scripts/testing/test-classification.sh --phase async -n 5        # async com auto
+
+# 5. Carga de testes (validar performance)
 ./scripts/testing/load-test.sh -c 8
 ```

@@ -33,7 +33,7 @@ from app.auth import (
     handle_logout,
     warmup_oidc,
 )
-from app import jobs, stats, storage
+from app import feedback_store, jobs, stats, storage
 
 ALLOWED_EXTENSIONS = ('.pdf', '.jpg', '.jpeg', '.png', '.tiff', '.tif', '.bmp')
 
@@ -551,13 +551,27 @@ async def extract_data(
             "data": result.data,
         }
         if result.classification is not None:
+            import uuid
+            classif_id = f"c_{uuid.uuid4().hex[:12]}"
             response["classification"] = {
+                "id": classif_id,
                 "detected_type": result.classification.document_type,
                 "confidence": result.classification.confidence,
                 "method": result.classification.method,
                 "selected_schema": result.classification.schema_name,
                 "candidates": result.classification.candidates,
             }
+            try:
+                await asyncio.to_thread(
+                    feedback_store.register_classification,
+                    job_id=classif_id,
+                    document_type=result.classification.document_type,
+                    confidence=result.classification.confidence,
+                    method=result.classification.method,
+                    schema_name=result.classification.schema_name,
+                )
+            except Exception:  # noqa: BLE001
+                pass
         return JSONResponse(content=response)
 
     except HTTPException:
@@ -727,6 +741,60 @@ async def api_list_schemas(request: Request):
     ]
 
 
+@app.get("/api/schemas/keyword-analysis")
+async def api_keyword_analysis(request: Request):
+    """Analise de eficacia dos classification_hints por schema."""
+    _get_api_user(request)
+    analysis = await asyncio.to_thread(feedback_store.get_keyword_analysis)
+    return JSONResponse(content=analysis)
+
+
+@app.get("/api/schemas/gaps")
+async def api_schema_gaps(request: Request):
+    """Detecta lacunas no catalogo de schemas (docs com baixa confidence)."""
+    _get_api_user(request)
+    result = await asyncio.to_thread(feedback_store.detect_gaps)
+    return JSONResponse(content=result)
+
+
+@app.post("/api/schemas/suggest")
+async def api_schema_suggest(
+    request: Request,
+    file: UploadFile = File(...),
+):
+    """Sugere novo schema a partir de documento-exemplo via LLM meta-analise."""
+    from app.schema_suggest import suggest_schema
+
+    _get_api_user(request)
+    file_content = await file.read()
+    if not file_content:
+        raise HTTPException(status_code=400, detail="Arquivo vazio")
+
+    provider = get_provider()
+
+    # OCR do documento
+    extraction = await asyncio.to_thread(provider.extract_text, file_content)
+    if not extraction.text or len(extraction.text.strip()) < 10:
+        raise HTTPException(status_code=400, detail="Nao foi possivel extrair texto do documento")
+
+    # Catalogo de schemas existentes
+    schemas = await asyncio.to_thread(list_schemas)
+    existing = [
+        {"name": s.name, "description": s.description, "hints": s.classification_hints}
+        for s in schemas
+    ]
+
+    # LLM meta-analise
+    result = await asyncio.to_thread(
+        suggest_schema,
+        extraction.text,
+        provider.llm_client,
+        provider.models,
+        existing,
+    )
+    return JSONResponse(content=result)
+
+
 @app.get("/api/schemas/{name}")
 async def api_get_schema(request: Request, name: str):
     _get_api_user(request)
@@ -803,6 +871,74 @@ async def api_delete_schema(request: Request, name: str):
     if not await asyncio.to_thread(delete_schema, name):
         raise HTTPException(status_code=404, detail=f"Schema '{name}' nao encontrado")
     return {"message": f"Schema '{name}' deletado"}
+
+
+# ----------------------------------------------------------------------------
+# Classification feedback
+# ----------------------------------------------------------------------------
+
+class ClassificationFeedback(BaseModel):
+    confirmed: bool
+    corrected_schema: Optional[str] = None
+
+
+@app.get("/api/classifications/quality")
+async def api_classification_quality(request: Request, days: int = 30):
+    _get_api_user(request)
+    payload = await asyncio.to_thread(feedback_store.get_quality_payload, days)
+    return JSONResponse(content=payload)
+
+
+@app.get("/api/classifications/export")
+async def api_classifications_export(
+    request: Request, format: str = "json"
+):
+    """Exporta feedbacks confirmados/corrigidos (LGPD: sem texto OCR)."""
+    _get_api_user(request)
+    records = await asyncio.to_thread(feedback_store.export_feedbacks)
+    if format == "csv":
+        import csv
+        import io
+        buf = io.StringIO()
+        if records:
+            writer = csv.DictWriter(buf, fieldnames=records[0].keys())
+            writer.writeheader()
+            writer.writerows(records)
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=classification_feedbacks.csv"},
+        )
+    return JSONResponse(content=records)
+
+
+@app.post("/api/classifications/{job_id}/feedback")
+async def api_classification_feedback(
+    request: Request, job_id: str, body: ClassificationFeedback
+):
+    _get_api_user(request)
+    record = await asyncio.to_thread(feedback_store.get_classification, job_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Classificacao nao encontrada")
+
+    if not body.confirmed and body.corrected_schema:
+        schema = await asyncio.to_thread(get_schema, body.corrected_schema)
+        if schema is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Schema '{body.corrected_schema}' nao existe",
+            )
+
+    ok = await asyncio.to_thread(
+        feedback_store.save_feedback,
+        job_id,
+        body.confirmed,
+        body.corrected_schema,
+    )
+    if not ok:
+        raise HTTPException(status_code=404, detail="Classificacao nao encontrada")
+    return {"message": "Feedback registrado"}
+
 
 
 # ============================================================================

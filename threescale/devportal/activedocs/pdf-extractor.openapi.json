@@ -42,6 +42,14 @@
       "description": "Classificacao automatica de tipo de documento. Identifica o tipo e recomenda o schema de extracao mais adequado, sem executar a extracao LLM (mais rapido e barato)."
     },
     {
+      "name": "Feedback",
+      "description": "Feedback de classificacao. Permite confirmar ou corrigir classificacoes automaticas, consultar metricas de qualidade e exportar dataset de treinamento (LGPD-safe, sem texto OCR)."
+    },
+    {
+      "name": "Schema Intelligence",
+      "description": "Deteccao de lacunas no catalogo de schemas e sugestao automatica de novos schemas via LLM meta-analise."
+    },
+    {
       "name": "observability",
       "description": "Endpoints de observabilidade humana. Probes do Kubernetes (/livez e /readyz) existem mas nao estao publicadas aqui porque sao destinadas apenas ao cluster."
     }
@@ -366,6 +374,102 @@
         }
       }
     },
+    "/api/schemas/gaps": {
+      "get": {
+        "tags": ["Schema Intelligence"],
+        "summary": "Detecta lacunas no catalogo de schemas",
+        "description": "Agrupa classificacoes com baixa confidence (< 0.5) por hash de texto para identificar tipos de documento nao cobertos pelos schemas existentes. Cada cluster indica um potencial novo tipo de documento.",
+        "operationId": "detectSchemaGaps",
+        "responses": {
+          "200": {
+            "description": "Lacunas detectadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "gaps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "text_hash": { "type": "string" },
+                          "document_count": { "type": "integer" },
+                          "avg_confidence": { "type": "number" },
+                          "schemas": { "type": "array", "items": { "type": "string" } },
+                          "sample_job_ids": { "type": "array", "items": { "type": "string" } }
+                        }
+                      }
+                    },
+                    "threshold": { "type": "number" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/schemas/suggest": {
+      "post": {
+        "tags": ["Schema Intelligence"],
+        "summary": "Sugere novo schema a partir de documento-exemplo",
+        "description": "Envia um documento-exemplo (PDF ou imagem) e recebe uma sugestao de schema completo gerada via LLM meta-analise. O schema sugerido inclui json_schema, prompt_template e classification_hints. **Nunca salva automaticamente** — requer revisao humana antes de publicar via POST /api/schemas. Custo: ~R$ 0.04-0.08 por sugestao.",
+        "operationId": "suggestSchema",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary", "description": "Documento-exemplo (PDF, JPG, PNG, TIFF, BMP)" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Schema sugerido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "suggested_schema": {
+                      "type": "object",
+                      "properties": {
+                        "name": { "type": "string" },
+                        "display_name": { "type": "string" },
+                        "description": { "type": "string" },
+                        "json_schema": { "type": "object" },
+                        "prompt_template": { "type": "string" },
+                        "classification_hints": { "type": "array", "items": { "type": "string" } }
+                      }
+                    },
+                    "confidence": { "type": "number" },
+                    "reasoning": { "type": "string" },
+                    "similar_existing_schemas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "schema_name": { "type": "string" },
+                          "overlapping_hints": { "type": "array", "items": { "type": "string" } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Arquivo vazio ou texto nao extraivel" }
+        }
+      }
+    },
     "/api/schemas/{name}": {
       "parameters": [
         {
@@ -439,6 +543,187 @@
           },
           "404": {
             "description": "Schema nao encontrado"
+          }
+        }
+      }
+    },
+    "/api/classifications/{job_id}/feedback": {
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string" },
+          "description": "ID da classificacao (retornado em `classification.id` no response de extracao com `schema=auto`)"
+        }
+      ],
+      "post": {
+        "tags": ["Feedback"],
+        "summary": "Envia feedback sobre uma classificacao automatica",
+        "description": "Confirma ou corrige o resultado de uma classificacao automatica. Use `confirmed: true` para confirmar, ou `confirmed: false` com `corrected_schema` para corrigir.",
+        "operationId": "submitClassificationFeedback",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["confirmed"],
+                "properties": {
+                  "confirmed": {
+                    "type": "boolean",
+                    "description": "`true` se a classificacao esta correta, `false` se precisa correcao"
+                  },
+                  "corrected_schema": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "System name do schema correto (obrigatorio quando `confirmed=false`)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Feedback registrado" },
+          "400": { "description": "Schema de correcao nao existe" },
+          "404": { "description": "Classificacao nao encontrada (TTL expirou ou id invalido)" }
+        }
+      }
+    },
+    "/api/classifications/quality": {
+      "get": {
+        "tags": ["Feedback"],
+        "summary": "Metricas de qualidade das classificacoes (agregado)",
+        "description": "Retorna acuracia observada, contadores por metodo (keyword/llm/single_schema/default) e timeseries diario dos ultimos N dias. Alimentado pelos feedbacks recebidos via `POST /api/classifications/{job_id}/feedback`.",
+        "operationId": "getClassificationQuality",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": { "type": "integer", "default": 30 },
+            "description": "Numero de dias a agregar (default: 30)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payload de qualidade",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "period_days": { "type": "integer" },
+                    "total_registered": { "type": "integer", "description": "Total de classificacoes registradas (com ou sem feedback)" },
+                    "total_feedbacks": { "type": "integer" },
+                    "total_correct": { "type": "integer" },
+                    "total_incorrect": { "type": "integer" },
+                    "accuracy_pct": { "type": "number", "nullable": true, "description": "Taxa de acerto observada (%)" },
+                    "method_accuracy": {
+                      "type": "object",
+                      "description": "Acuracia por metodo de classificacao",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "total": { "type": "integer" },
+                          "correct": { "type": "integer" },
+                          "accuracy_pct": { "type": "number", "nullable": true }
+                        }
+                      }
+                    },
+                    "timeseries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": { "type": "string" },
+                          "feedbacks": { "type": "integer" },
+                          "correct": { "type": "integer" },
+                          "incorrect": { "type": "integer" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/classifications/export": {
+      "get": {
+        "tags": ["Feedback"],
+        "summary": "Exporta feedbacks confirmados/corrigidos",
+        "description": "Retorna todos os feedbacks com status confirmado ou corrigido. **LGPD**: exporta apenas `text_hash` (SHA-256 truncado), nunca o texto OCR original. Use `format=csv` para download CSV.",
+        "operationId": "exportClassifications",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["json", "csv"], "default": "json" },
+            "description": "Formato de saida"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de feedbacks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text_hash": { "type": "string" },
+                      "schema_name": { "type": "string" },
+                      "confirmed": { "type": "boolean" },
+                      "corrected_to": { "type": "string", "nullable": true },
+                      "method": { "type": "string" },
+                      "confidence": { "type": "number" },
+                      "created_at": { "type": "string" },
+                      "feedback_at": { "type": "string" }
+                    }
+                  }
+                }
+              },
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/schemas/keyword-analysis": {
+      "get": {
+        "tags": ["Feedback"],
+        "summary": "Analise de eficacia dos classification_hints",
+        "description": "Para cada schema, retorna os hints configurados e a taxa de acerto observada com base nos feedbacks recebidos. Util para tuning de keywords.",
+        "operationId": "getKeywordAnalysis",
+        "responses": {
+          "200": {
+            "description": "Analise por schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "schema_name": { "type": "string" },
+                      "display_name": { "type": "string" },
+                      "hints": { "type": "array", "items": { "type": "string" } },
+                      "classifications": { "type": "integer", "description": "Total de classificacoes para este schema" },
+                      "feedbacks": { "type": "integer", "description": "Total de feedbacks (confirmados + corrigidos)" },
+                      "correct": { "type": "integer" },
+                      "incorrect": { "type": "integer" },
+                      "accuracy_pct": { "type": "number", "nullable": true }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

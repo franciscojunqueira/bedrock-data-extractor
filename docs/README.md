@@ -54,7 +54,8 @@ Pesquisas de suporte:
 
 | Documento | Descricao |
 |---|---|
-| [plans/ABOUT_PAGE_IMPROVEMENTS.md](plans/ABOUT_PAGE_IMPROVEMENTS.md) | 9 melhorias pendentes na pagina Sobre |
+| [plans/DOCUMENT_CLASSIFICATION_PLAN.md](plans/DOCUMENT_CLASSIFICATION_PLAN.md) | Classificacao automatica de documentos e selecao dinamica de schema (Fase 1 concluida) |
+| [plans/ABOUT_PAGE_IMPROVEMENTS.md](plans/ABOUT_PAGE_IMPROVEMENTS.md) | 11 melhorias pendentes na pagina Sobre |
 
 ## Arquivo (trabalho concluido)
 

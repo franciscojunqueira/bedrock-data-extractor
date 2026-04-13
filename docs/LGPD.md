@@ -135,6 +135,33 @@ exclusivamente pelo ExpressRoute (backbone privado), sem internet publica.
 
 Guia completo: [docs/azure/07_NETWORK_ISOLATION.md](azure/07_NETWORK_ISOLATION.md)
 
+### 7. Classificacao de documentos (menor exposicao de PHI)
+
+**Risco**: Classificacao envia texto ao LLM para identificar tipo de documento.
+
+**Mitigacao**:
+- Classificacao usa apenas os **primeiros 2.000 caracteres** do texto OCR
+  (`TEXT_PREVIEW_LENGTH = 2000` em `app/classifier.py`), significativamente
+  menos PHI do que a extracao completa que envia o texto integral.
+- Usa os **mesmos endpoints Azure Foundry em Brazil South** — nenhuma nova
+  jurisdicao de dados.
+- Keyword fast-path (`method="keyword"`) nao envia texto a servicos externos —
+  classificacao puramente local.
+
+### 8. Feedback de classificacao (dados minimos)
+
+**Risco**: Feedback loop armazena dados de classificacoes para metricas de qualidade.
+
+**Mitigacao**:
+- Armazena apenas **hash SHA-256 truncado** (16 chars) dos primeiros 2.000
+  caracteres — **nunca texto completo** (`app/feedback_store.py`).
+- Campos armazenados: `text_hash`, `schema_name`, `confidence`, `method`,
+  `confirmed`, `corrected_to`, timestamps.
+- TTL: **90 dias** (`CLASSIFICATION_FEEDBACK_TTL`), auto-expira no Redis.
+- Export (`GET /api/classifications/export`): exporta apenas hashes e metadados,
+  nunca texto OCR ou dados de pacientes.
+- Contadores de qualidade agregados por dia — nao contem dados individuais.
+
 ## Pendencias (acao humana necessaria)
 
 | Item | Responsavel | Descricao |

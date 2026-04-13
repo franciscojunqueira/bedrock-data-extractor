@@ -171,6 +171,23 @@ ocr_fallback_used = meter.create_counter(
     ),
 )
 
+classification_duration = meter.create_histogram(
+    name="classification.duration",
+    unit="ms",
+    description="Tempo de classificação de documento (keyword ou LLM)",
+)
+
+classification_method_counter = meter.create_counter(
+    name="classification.method",
+    description="Contagem de classificações por método (keyword, llm, single_schema, default)",
+)
+
+classification_confidence = meter.create_histogram(
+    name="classification.confidence",
+    unit="1",
+    description="Distribuição de confidence das classificações (0.0-1.0)",
+)
+
 
 __all__ = [
     "configure_telemetry",
@@ -179,4 +196,7 @@ __all__ = [
     "llm_tokens_in",
     "llm_tokens_out",
     "ocr_fallback_used",
+    "classification_duration",
+    "classification_method_counter",
+    "classification_confidence",
 ]

@@ -14,20 +14,11 @@ az account show   # confirme que é a correta
 
 ## Instalação de dependências Python
 
-As dependências Azure serão adicionadas em `requirements.txt` durante a Fase 3 da migração. Por ora:
+Todas as dependencias Azure ja estao em `requirements.txt`:
 
 ```bash
 source venv/bin/activate
 pip install -r requirements.txt
-pip install \
-  azure-identity \
-  azure-keyvault-secrets \
-  azure-ai-documentintelligence \
-  azure-ai-vision-imageanalysis \
-  azure-ai-textanalytics \
-  azure-storage-blob \
-  azure-monitor-opentelemetry \
-  anthropic
 ```
 
 ## Variáveis de ambiente
@@ -61,10 +52,12 @@ AZURE_BLOB_CONTAINER=textract-temp
 # Key Vault
 AZURE_KEY_VAULT_URI=https://kv-bedrock-dev-a3f2.vault.azure.net/
 
-# Foundry / Claude
-ANTHROPIC_FOUNDRY_RESOURCE=fh-bedrock-dev-eus2
-FOUNDRY_MODELS=claude-sonnet,claude-haiku,gpt-4-1
-FOUNDRY_PRIMARY_MODEL=claude-sonnet
+# Foundry LLM (Azure AI Foundry — Brazil South)
+FOUNDRY_ENDPOINT=https://fh-pdfhealth-dev-brs.cognitiveservices.azure.com/
+FOUNDRY_MODELS=mistral-large-3,gpt-4-1,mistral-medium-2505
+
+# Classification (opcional — default: ultimo modelo da lista Foundry)
+# CLASSIFICATION_MODEL=mistral-medium-2505
 
 # Feature flags
 USE_DOC_INTELLIGENCE=true

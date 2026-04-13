@@ -40,12 +40,121 @@
   background: var(--accent-subtle); color: var(--accent);
   font-weight: 600; margin-left: 6px;
 }
+.schema-card .sc-hints {
+  display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px;
+}
+.hint-tag {
+  font-size: 10px; padding: 2px 7px; border-radius: 3px;
+  background: #ecfdf5; color: #065f46;
+  font-family: var(--font-mono); border: 1px solid #a7f3d0;
+  font-weight: 500;
+}
 
 /* Form */
 .form-card { margin-bottom: 24px; }
 .form-card .card-header h2 { display: flex; align-items: center; gap: 8px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 800px) { .form-row { grid-template-columns: 1fr; } }
+
+/* Gaps */
+.gaps-card { margin-bottom: 18px; }
+.gap-item {
+  padding: 10px 14px; border-radius: var(--radius);
+  background: #fffbeb; border: 1px solid #fde68a;
+  display: flex; align-items: center; gap: 12px; font-size: 12px;
+}
+.gap-count {
+  font-size: 18px; font-weight: 700; color: #92400e;
+  min-width: 36px; text-align: center;
+}
+.gap-info { flex: 1; color: var(--text-secondary); }
+.gap-conf { font-family: var(--font-mono); font-size: 11px; }
+
+/* Suggest */
+.suggest-card { margin-bottom: 18px; }
+.suggest-card .card-body { padding: 16px 18px; }
+.suggest-zone {
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px 16px;
+  text-align: center;
+  transition: all .15s ease;
+  cursor: pointer;
+  background: var(--bg-input);
+}
+.suggest-zone:hover, .suggest-zone.dragover {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
+.suggest-zone svg { color: var(--text-tertiary); margin-bottom: 6px; }
+.suggest-zone .sz-title {
+  font-size: 12px; font-weight: 600; color: var(--text-primary);
+}
+.suggest-zone .sz-hint {
+  font-size: 11px; color: var(--text-tertiary); margin-top: 2px;
+}
+.suggest-zone .sz-file {
+  margin-top: 8px; padding: 6px 10px;
+  font-size: 11px; font-weight: 600; color: var(--accent);
+  font-family: var(--font-mono);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  display: inline-flex; align-items: center; gap: 6px;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.suggest-zone .sz-file::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--success); flex-shrink: 0;
+}
+#suggest-btn {
+  width: 100%; justify-content: center; padding: 9px;
+  margin-top: 12px; font-weight: 600;
+}
+.suggest-spinner {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 32px 24px; gap: 12px;
+  color: var(--text-secondary); font-size: 13px;
+}
+.suggest-result { margin-top: 14px; }
+.suggest-result .sr-header {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 10px;
+}
+.suggest-result .sr-conf {
+  padding: 3px 8px; border-radius: 4px;
+  font-size: 10px; font-weight: 700; font-family: var(--font-mono);
+}
+.suggest-result .sr-conf.high { background: #d1fae5; color: #065f46; }
+.suggest-result .sr-conf.medium { background: #fef3c7; color: #92400e; }
+.suggest-result .sr-conf.low { background: #fee2e2; color: #991b1b; }
+.suggest-result .sr-name {
+  font-size: 13px; font-weight: 600; font-family: var(--font-mono);
+  color: var(--accent);
+}
+.suggest-result .sr-display {
+  font-size: 14px; font-weight: 600; margin-top: 2px;
+}
+.suggest-result .sr-reasoning {
+  font-size: 12px; color: var(--text-secondary); margin-top: 6px;
+  line-height: 1.5; word-wrap: break-word; overflow-wrap: break-word;
+}
+.suggest-result .sr-similar {
+  font-size: 11px; color: #92400e; margin-top: 6px;
+  padding: 6px 10px; background: #fffbeb; border-radius: var(--radius);
+  border: 1px solid #fde68a;
+}
+.suggest-result .sr-schema-preview {
+  max-height: 320px; overflow: auto; font-size: 11px;
+  padding: 14px; margin-top: 10px;
+  background: var(--bg-input); border-radius: var(--radius);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono); line-height: 1.5;
+  white-space: pre-wrap; word-wrap: break-word;
+}
+.suggest-result .sr-actions {
+  display: flex; gap: 8px; margin-top: 12px;
+}
 {% endblock %}
 
 {% block content %}
@@ -57,6 +166,44 @@
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     Novo Schema
   </button>
+</div>
+
+<!-- Gaps alert -->
+<div class="card gaps-card hidden" id="gaps-section">
+  <div class="card-header">
+    <h2>Lacunas detectadas</h2>
+  </div>
+  <div class="card-body" id="gaps-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+</div>
+
+<!-- Suggest from document -->
+<div class="card suggest-card">
+  <div class="card-header">
+    <h2>Sugerir novo schema</h2>
+  </div>
+  <div class="card-body">
+    <div class="suggest-zone" id="suggest-zone">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="12" y1="18" x2="12" y2="12"/>
+        <line x1="9" y1="15" x2="15" y2="15"/>
+      </svg>
+      <div class="sz-title">Arraste um documento-exemplo ou clique</div>
+      <div class="sz-hint">O sistema analisa via LLM e propoe um schema completo</div>
+      <div class="sz-file hidden" id="suggest-file-name"></div>
+      <input type="file" id="suggest-file" accept=".pdf,.jpg,.jpeg,.png,.tiff,.tif,.bmp" style="display:none">
+    </div>
+    <button class="btn btn-primary" id="suggest-btn" disabled>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+      Analisar e sugerir schema
+    </button>
+    <div id="suggest-spinner" class="suggest-spinner hidden">
+      <div class="spinner"></div>
+      <div>Analisando documento via LLM... (10-30s)</div>
+    </div>
+    <div id="suggest-result" class="suggest-result hidden"></div>
+  </div>
 </div>
 
 <!-- Form (create/edit) -->
@@ -92,6 +239,11 @@
         <textarea class="mono" id="f-schema" rows="12" required placeholder='{"campo1": "", "campo2": [], ...}'></textarea>
         <div class="hint">JSON com campos vazios como exemplo da estrutura esperada</div>
       </div>
+      <div class="form-group">
+        <label>Classification Hints (palavras-chave)</label>
+        <input type="text" id="f-hints" placeholder="GUIA TISS, SP/SADT, TUSS">
+        <div class="hint">Palavras-chave para classificacao automatica, separadas por virgula</div>
+      </div>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button type="button" class="btn btn-secondary" id="btn-cancel2">Cancelar</button>
         <button type="submit" class="btn btn-primary" id="btn-save">Salvar</button>
@@ -116,6 +268,7 @@
   var fDesc = document.getElementById('f-desc');
   var fPrompt = document.getElementById('f-prompt');
   var fSchema = document.getElementById('f-schema');
+  var fHints = document.getElementById('f-hints');
   var editMode = false;
 
   document.getElementById('btn-new').addEventListener('click', openCreate);
@@ -170,6 +323,18 @@
       card.appendChild(descEl);
     }
 
+    if (s.classification_hints && s.classification_hints.length) {
+      var hintsEl = document.createElement('div');
+      hintsEl.className = 'sc-hints';
+      s.classification_hints.forEach(function(h) {
+        var tag = document.createElement('span');
+        tag.className = 'hint-tag';
+        tag.textContent = h;
+        hintsEl.appendChild(tag);
+      });
+      card.appendChild(hintsEl);
+    }
+
     var metaEl = document.createElement('div');
     metaEl.className = 'sc-meta';
     metaEl.textContent = 'Atualizado: ' + (s.updated_at || '').substring(0, 10);
@@ -201,7 +366,7 @@
     formTitle.textContent = 'Novo Schema';
     fName.value = ''; fName.readOnly = false;
     fDisplay.value = ''; fDesc.value = '';
-    fPrompt.value = ''; fSchema.value = '';
+    fPrompt.value = ''; fSchema.value = ''; fHints.value = '';
     formSection.classList.remove('hidden');
     fName.focus();
   }
@@ -217,6 +382,7 @@
         fDesc.value = s.description || '';
         fPrompt.value = s.prompt_template;
         fSchema.value = JSON.stringify(s.json_schema, null, 2);
+        fHints.value = (s.classification_hints || []).join(', ');
         formSection.classList.remove('hidden');
         fDisplay.focus();
       });
@@ -238,12 +404,16 @@
       return;
     }
 
+    var hints = fHints.value.trim()
+      ? fHints.value.split(',').map(function(h) { return h.trim(); }).filter(Boolean)
+      : [];
     var body = {
       name: fName.value.trim(),
       display_name: fDisplay.value.trim(),
       description: fDesc.value.trim(),
       prompt_template: fPrompt.value,
-      json_schema: jsonSchema
+      json_schema: jsonSchema,
+      classification_hints: hints
     };
 
     var url = editMode ? '/api/schemas/' + encodeURIComponent(fName.value) : '/api/schemas';
@@ -278,6 +448,174 @@
       })
       .catch(function(err) { showToast(err.message, 'error'); });
   }
+
+  // --- Gaps detection ---
+  function loadGaps() {
+    fetch('/api/schemas/gaps').then(function(r) { return r.json(); }).then(function(data) {
+      var gaps = data.gaps || [];
+      if (gaps.length === 0) return;
+      var section = document.getElementById('gaps-section');
+      var list = document.getElementById('gaps-list');
+      list.textContent = '';
+      gaps.forEach(function(g) {
+        var item = document.createElement('div');
+        item.className = 'gap-item';
+        var count = document.createElement('div');
+        count.className = 'gap-count';
+        count.textContent = g.document_count;
+        var info = document.createElement('div');
+        info.className = 'gap-info';
+        info.textContent = 'documentos com confidence media ' + g.avg_confidence +
+          ' (schemas: ' + g.schemas.join(', ') + ')';
+        item.appendChild(count);
+        item.appendChild(info);
+        list.appendChild(item);
+      });
+      section.classList.remove('hidden');
+    }).catch(function() {});
+  }
+  loadGaps();
+
+  // --- Schema suggestion (drag-and-drop zone) ---
+  var suggestZone = document.getElementById('suggest-zone');
+  var suggestFile = document.getElementById('suggest-file');
+  var suggestFileName = document.getElementById('suggest-file-name');
+  var btnSuggest = document.getElementById('suggest-btn');
+  var suggestSpinner = document.getElementById('suggest-spinner');
+  var suggestResult = document.getElementById('suggest-result');
+
+  suggestZone.addEventListener('click', function() { suggestFile.click(); });
+  suggestZone.addEventListener('dragover', function(e) { e.preventDefault(); suggestZone.classList.add('dragover'); });
+  suggestZone.addEventListener('dragleave', function() { suggestZone.classList.remove('dragover'); });
+  suggestZone.addEventListener('drop', function(e) {
+    e.preventDefault();
+    suggestZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) {
+      suggestFile.files = e.dataTransfer.files;
+      onSuggestFileSelected();
+    }
+  });
+  suggestFile.addEventListener('change', onSuggestFileSelected);
+
+  function onSuggestFileSelected() {
+    if (suggestFile.files.length) {
+      suggestFileName.textContent = suggestFile.files[0].name;
+      suggestFileName.classList.remove('hidden');
+      btnSuggest.disabled = false;
+    }
+  }
+
+  btnSuggest.addEventListener('click', function() {
+    if (!suggestFile.files.length) return;
+    suggestSpinner.classList.remove('hidden');
+    suggestResult.classList.add('hidden');
+    btnSuggest.disabled = true;
+
+    var fd = new FormData();
+    fd.append('file', suggestFile.files[0]);
+
+    fetch('/api/schemas/suggest', { method: 'POST', body: fd })
+      .then(function(r) {
+        if (!r.ok) return r.json().then(function(d) { throw new Error(d.detail || 'Erro'); });
+        return r.json();
+      })
+      .then(function(d) {
+        suggestSpinner.classList.add('hidden');
+        btnSuggest.disabled = false;
+        var s = d.suggested_schema || {};
+        suggestResult.textContent = '';
+
+        // Header: confidence badge + schema name
+        var header = document.createElement('div');
+        header.className = 'sr-header';
+        var confBadge = document.createElement('span');
+        var pct = Math.round((d.confidence || 0) * 100);
+        confBadge.className = 'sr-conf ' + (pct >= 70 ? 'high' : pct >= 40 ? 'medium' : 'low');
+        confBadge.textContent = pct + '%';
+        header.appendChild(confBadge);
+        var nameEl = document.createElement('span');
+        nameEl.className = 'sr-name';
+        nameEl.textContent = s.name || '';
+        header.appendChild(nameEl);
+        suggestResult.appendChild(header);
+
+        // Display name
+        var dispEl = document.createElement('div');
+        dispEl.className = 'sr-display';
+        dispEl.textContent = s.display_name || '';
+        suggestResult.appendChild(dispEl);
+
+        // Reasoning
+        if (d.reasoning) {
+          var reason = document.createElement('div');
+          reason.className = 'sr-reasoning';
+          reason.textContent = d.reasoning;
+          suggestResult.appendChild(reason);
+        }
+
+        // Similar schemas warning
+        if (d.similar_existing_schemas && d.similar_existing_schemas.length) {
+          var warn = document.createElement('div');
+          warn.className = 'sr-similar';
+          warn.textContent = 'Schemas similares existentes: ' +
+            d.similar_existing_schemas.map(function(x) { return x.schema_name; }).join(', ');
+          suggestResult.appendChild(warn);
+        }
+
+        // Hints tags
+        if (s.classification_hints && s.classification_hints.length) {
+          var hintsWrap = document.createElement('div');
+          hintsWrap.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;margin-top:8px;';
+          s.classification_hints.forEach(function(h) {
+            var tag = document.createElement('span');
+            tag.className = 'hint-tag';
+            tag.textContent = h;
+            hintsWrap.appendChild(tag);
+          });
+          suggestResult.appendChild(hintsWrap);
+        }
+
+        // JSON preview
+        var pre = document.createElement('div');
+        pre.className = 'sr-schema-preview';
+        pre.textContent = JSON.stringify(s.json_schema || {}, null, 2);
+        suggestResult.appendChild(pre);
+
+        // Actions
+        var actions = document.createElement('div');
+        actions.className = 'sr-actions';
+        var btnPublish = document.createElement('button');
+        btnPublish.className = 'btn btn-primary btn-sm';
+        btnPublish.textContent = 'Usar como base para novo schema';
+        btnPublish.addEventListener('click', function() {
+          openCreate();
+          fName.value = s.name || '';
+          fDisplay.value = s.display_name || '';
+          fDesc.value = s.description || '';
+          fPrompt.value = s.prompt_template || '';
+          fSchema.value = JSON.stringify(s.json_schema || {}, null, 2);
+          fHints.value = (s.classification_hints || []).join(', ');
+          suggestResult.classList.add('hidden');
+          showToast('Schema sugerido carregado no formulario', 'success');
+        });
+        actions.appendChild(btnPublish);
+        var btnDismiss = document.createElement('button');
+        btnDismiss.className = 'btn btn-secondary btn-sm';
+        btnDismiss.textContent = 'Descartar';
+        btnDismiss.addEventListener('click', function() {
+          suggestResult.classList.add('hidden');
+        });
+        actions.appendChild(btnDismiss);
+        suggestResult.appendChild(actions);
+
+        suggestResult.classList.remove('hidden');
+      })
+      .catch(function(err) {
+        suggestSpinner.classList.add('hidden');
+        btnSuggest.disabled = false;
+        showToast('Erro na sugestao: ' + err.message, 'error');
+      });
+  });
 })();
 </script>
 {% endblock %}

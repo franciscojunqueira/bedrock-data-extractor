@@ -133,7 +133,7 @@ Destruir (exige confirmacao explicita):
 | Backend URL (hml)    | `https://extract-documents-hml.apps.ocpdh.orizon.local:443` *(placeholder)*                                    |
 | Backend URL (prd)    | `https://extract-documents.apps.ocpdh.orizon.com.br:443` *(placeholder)*                                       |
 | Application Plan     | `Basic` (published, free, auto-approve)                                                                        |
-| Mapping rules        | `POST /api/extract`, `GET/POST /api/schemas`, `GET/PUT/DELETE /api/schemas/{name}`, `GET /health`              |
+| Mapping rules        | `POST /api/classify`, `POST /api/extract`, `POST /api/extract/async`, `GET /api/extract/jobs/{job_id}`, `GET/POST /api/schemas`, `GET/PUT/DELETE /api/schemas/{name}`, `GET /api/schemas/keyword-analysis`, `GET /api/schemas/gaps`, `POST /api/schemas/suggest`, `POST /api/classifications/{job_id}/feedback`, `GET /api/classifications/quality`, `GET /api/classifications/export`, `GET /health` |
 | Credentials location | headers (`Authorization: Bearer <JWT>`)                                                                        |
 | JWT claim -> client  | `azp`                                                                                                          |
 

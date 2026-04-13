@@ -272,6 +272,42 @@
     </div>
   </div>
 
+  <!-- Classification quality -->
+  <div class="section-grid" id="classif-quality-section" style="display:none">
+    <div class="obs-card">
+      <h3>Qualidade da classificacao (30 dias)</h3>
+      <div class="kpi-row" style="margin-bottom:12px">
+        <div class="kpi-card">
+          <div class="kpi-label">Feedbacks</div>
+          <div class="kpi-value" id="cq-feedbacks">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Acuracia</div>
+          <div class="kpi-value" id="cq-accuracy">-</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Corretos</div>
+          <div class="kpi-value" id="cq-correct">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Corrigidos</div>
+          <div class="kpi-value" id="cq-incorrect">0</div>
+        </div>
+      </div>
+    </div>
+    <div class="obs-card">
+      <h3>Acuracia por metodo</h3>
+      <table class="stats-table">
+        <thead>
+          <tr><th>Metodo</th><th>Total</th><th>Corretos</th><th>Acuracia</th></tr>
+        </thead>
+        <tbody id="cq-method-tbody">
+          <tr><td colspan="4" class="empty-state">Sem dados</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="obs-card" style="margin-bottom:20px">
     <h3>Extracoes recentes (ultimas 20)</h3>
     <table class="stats-table">
@@ -563,6 +599,48 @@
     }).catch(function(err) {
       showToast('Falha ao carregar observability: ' + err, 'error');
     });
+
+    // Classification quality (separate fetch)
+    fetch('/api/classifications/quality?days=30').then(function(r) {
+      return r.ok ? r.json() : null;
+    }).then(function(q) {
+      if (!q || !q.total_feedbacks) {
+        document.getElementById('classif-quality-section').style.display = 'none';
+        return;
+      }
+      document.getElementById('classif-quality-section').style.display = '';
+      document.getElementById('cq-feedbacks').textContent = q.total_feedbacks;
+      document.getElementById('cq-accuracy').textContent =
+        q.accuracy_pct !== null ? q.accuracy_pct + '%' : '-';
+      document.getElementById('cq-correct').textContent = q.total_correct;
+      document.getElementById('cq-incorrect').textContent = q.total_incorrect;
+
+      var tbody = document.getElementById('cq-method-tbody');
+      tbody.textContent = '';
+      var methods = q.method_accuracy || {};
+      var methodNames = Object.keys(methods);
+      if (methodNames.length === 0) {
+        var tr = document.createElement('tr');
+        var td = document.createElement('td');
+        td.colSpan = 4;
+        td.className = 'empty-state';
+        td.textContent = 'Sem dados';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      } else {
+        methodNames.forEach(function(m) {
+          var s = methods[m];
+          var tr = document.createElement('tr');
+          var cells = [m, s.total, s.correct, s.accuracy_pct !== null ? s.accuracy_pct + '%' : '-'];
+          cells.forEach(function(val) {
+            var td = document.createElement('td');
+            td.textContent = val;
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+      }
+    }).catch(function() {});
   }
 
   // Filter change handlers

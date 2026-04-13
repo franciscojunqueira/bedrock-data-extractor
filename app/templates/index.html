@@ -150,6 +150,68 @@
   margin-bottom: 4px;
 }
 
+/* Classification badge */
+.classif-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  margin: 0 18px;
+  border-radius: var(--radius);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+}
+.classif-badge .cb-label {
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  color: var(--text-tertiary);
+}
+.classif-badge .cb-type {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.classif-badge .cb-conf {
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.classif-badge .cb-conf.high { background: #d1fae5; color: #065f46; }
+.classif-badge .cb-conf.medium { background: #fef3c7; color: #92400e; }
+.classif-badge .cb-conf.low { background: #fee2e2; color: #991b1b; }
+.classif-badge .cb-method {
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+.classif-badge .cb-feedback {
+  display: inline-flex; gap: 4px; margin-left: auto;
+}
+.btn-fb {
+  width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--border-subtle);
+  cursor: pointer; font-size: 12px; line-height: 1; display: inline-flex;
+  align-items: center; justify-content: center; background: var(--bg-card);
+  transition: all .12s ease;
+}
+.btn-fb:hover { border-color: var(--accent); }
+.btn-fb-ok:hover { background: #d1fae5; color: #065f46; }
+.btn-fb-fix:hover { background: #fee2e2; color: #991b1b; }
+.cb-feedback-done { font-size: 10px; color: var(--success); font-weight: 600; margin-left: auto; }
+.classif-correct-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 14px;
+  margin: 0 18px; border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+}
+.classif-correct-row label {
+  font-size: 10px; font-weight: 600; color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: .3px; white-space: nowrap;
+}
+.classif-correct-row select { flex: 1; font-size: 11px; }
+
 /* JSON viewer tweaks for result card */
 .result-card .json-viewer {
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
@@ -206,6 +268,25 @@
         </div>
       </div>
 
+      <!-- Classification badge + feedback (shown when schema=auto) -->
+      <div id="classif-badge" class="classif-badge hidden">
+        <span class="cb-label">Classificacao</span>
+        <span class="cb-type" id="classif-type"></span>
+        <span class="cb-conf" id="classif-conf"></span>
+        <span class="cb-method" id="classif-method"></span>
+        <span class="cb-feedback" id="classif-feedback">
+          <button class="btn-fb btn-fb-ok" id="fb-correct" title="Classificacao correta">&#10003;</button>
+          <button class="btn-fb btn-fb-fix" id="fb-correct-btn" title="Corrigir classificacao">&#10007;</button>
+        </span>
+        <span class="cb-feedback-done hidden" id="classif-feedback-done"></span>
+      </div>
+      <div id="classif-correct-row" class="classif-correct-row hidden">
+        <label>Corrigir para:</label>
+        <select id="correct-schema"></select>
+        <button class="btn btn-primary btn-sm" id="fb-submit-correction">Enviar</button>
+        <button class="btn btn-secondary btn-sm" id="fb-cancel-correction">Cancelar</button>
+      </div>
+
       <!-- Empty -->
       <div id="empty-state" class="empty-state">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -253,7 +334,16 @@
   var jsonViewer = document.getElementById('json-viewer');
   var resultSchema = document.getElementById('result-schema');
   var copyBtn = document.getElementById('copy-btn');
+  var classifBadge = document.getElementById('classif-badge');
+  var classifType = document.getElementById('classif-type');
+  var classifConf = document.getElementById('classif-conf');
+  var classifMethod = document.getElementById('classif-method');
+  var classifFeedback = document.getElementById('classif-feedback');
+  var classifFeedbackDone = document.getElementById('classif-feedback-done');
+  var correctRow = document.getElementById('classif-correct-row');
+  var correctSchema = document.getElementById('correct-schema');
   var lastData = null;
+  var lastClassifId = null;
 
   function showState(which) {
     emptyState.classList.add('hidden');
@@ -262,6 +352,8 @@
     resultView.classList.add('hidden');
     resultSchema.classList.add('hidden');
     copyBtn.classList.add('hidden');
+    classifBadge.classList.add('hidden');
+    correctRow.classList.add('hidden');
     if (which === 'empty') emptyState.classList.remove('hidden');
     else if (which === 'processing') processingState.classList.remove('hidden');
     else if (which === 'error') errorState.classList.remove('hidden');
@@ -272,9 +364,76 @@
     }
   }
 
+  function showClassification(c) {
+    if (!c) return;
+    lastClassifId = c.id || null;
+    classifType.textContent = c.detected_type || c.document_type || '?';
+    var pct = Math.round((c.confidence || 0) * 100);
+    classifConf.textContent = pct + '%';
+    classifConf.className = 'cb-conf ' + (pct >= 70 ? 'high' : pct >= 40 ? 'medium' : 'low');
+    classifMethod.textContent = c.method || '';
+    classifFeedback.classList.remove('hidden');
+    classifFeedbackDone.classList.add('hidden');
+    classifBadge.classList.remove('hidden');
+  }
+
+  function sendFeedback(confirmed, correctedSchema) {
+    if (!lastClassifId) return;
+    var body = { confirmed: confirmed };
+    if (correctedSchema) body.corrected_schema = correctedSchema;
+    fetch('/api/classifications/' + encodeURIComponent(lastClassifId) + '/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function(r) {
+      if (r.ok) {
+        classifFeedback.classList.add('hidden');
+        correctRow.classList.add('hidden');
+        classifFeedbackDone.textContent = confirmed ? 'Confirmado' : 'Corrigido';
+        classifFeedbackDone.classList.remove('hidden');
+        showToast(confirmed ? 'Feedback registrado' : 'Correcao registrada', 'success');
+      } else {
+        showToast('Erro ao enviar feedback', 'error');
+      }
+    }).catch(function() { showToast('Erro de conexao', 'error'); });
+  }
+
+  document.getElementById('fb-correct').addEventListener('click', function() {
+    sendFeedback(true, null);
+  });
+
+  document.getElementById('fb-correct-btn').addEventListener('click', function() {
+    // Populate correction dropdown with available schemas (except current)
+    correctSchema.textContent = '';
+    fetch('/api/schemas').then(function(r) { return r.json(); }).then(function(schemas) {
+      schemas.forEach(function(s) {
+        var opt = document.createElement('option');
+        opt.value = s.name;
+        opt.textContent = s.display_name;
+        correctSchema.appendChild(opt);
+      });
+      correctRow.classList.remove('hidden');
+    });
+  });
+
+  document.getElementById('fb-submit-correction').addEventListener('click', function() {
+    sendFeedback(false, correctSchema.value);
+  });
+
+  document.getElementById('fb-cancel-correction').addEventListener('click', function() {
+    correctRow.classList.add('hidden');
+  });
+
   // Load schemas
+  function addAutoOption() {
+    var opt = document.createElement('option');
+    opt.value = 'auto';
+    opt.textContent = 'Automatico (detectar tipo)';
+    schemaSelect.appendChild(opt);
+  }
   fetch('/api/schemas').then(function(r) { return r.json(); }).then(function(schemas) {
     schemaSelect.textContent = '';
+    addAutoOption();
     schemas.forEach(function(s) {
       var opt = document.createElement('option');
       opt.value = s.name;
@@ -283,6 +442,7 @@
     });
   }).catch(function() {
     schemaSelect.textContent = '';
+    addAutoOption();
     var opt = document.createElement('option');
     opt.value = 'tiss-medico';
     opt.textContent = 'TISS - Guia Medica';
@@ -333,6 +493,7 @@
           jsonViewer.textContent = '';
           jsonViewer.appendChild(syntaxHL(d.data));
           showState('result');
+          if (d.classification) showClassification(d.classification);
         } else {
           errorMsg.textContent = d.error || 'Erro desconhecido';
           showState('error');

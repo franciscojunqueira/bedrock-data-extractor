@@ -88,7 +88,7 @@ POST /api/extract/async  ──►
   Authorization: Bearer ... 
   multipart:
     file     = <PDF>
-    schema   = tiss-medico
+    schema   = tiss-medico   (ou "auto" para classificacao automatica)
                            ◄── 202 Accepted
                                Location: /api/extract/jobs/j_abc123
                                Retry-After: 5
@@ -166,7 +166,7 @@ POST /api/extract/async  ──►
                                           X-Signature: sha256=<hmac-hex>
                                           X-Job-Id: j_xyz
                                           User-Agent: pdf-extractor-webhook/1.0
-                                          Body: { job_id, status, schema, completed_at, result }
+                                          Body: { job_id, status, schema, completed_at, result, classification }
                                  ──►  recebe e valida X-Signature
                                         ◄── 2xx = delivered
                                             (se 4xx/5xx: retry 1s, 2s, 4s, max 3)
@@ -207,7 +207,7 @@ Form multipart:
 | Campo | Obrigatório | Descrição |
 |---|---|---|
 | `file` | sim | PDF (max 20 MB default, config via `MAX_PDF_BYTES`) |
-| `schema` | sim | System name do schema (deve existir) |
+| `schema` | sim | System name do schema (deve existir) ou `"auto"` para classificacao automatica |
 | `callback_url` | não | HTTPS apenas em prd; HTTP permitido em dev via `CALLBACK_ALLOWED_SCHEMES=http,https` |
 | `callback_secret` | só se `callback_url` | Mín 16 chars. Usado para HMAC-SHA256 |
 
@@ -238,9 +238,24 @@ Respostas:
   "updated_at": "2026-04-11T18:00:35+00:00",
   "pdf_size": 284213,
   "result": { "...": "JSON conforme json_schema do schema" },
-  "callback": { "status": "delivered", "attempts": 1 }
+  "callback": { "status": "delivered", "attempts": 1 },
+  "classification": {
+    "id": "j_a1b2c3d4e5f6",
+    "detected_type": "Guia TISS SP/SADT",
+    "confidence": 0.92,
+    "method": "keyword"
+  }
 }
 ```
+
+O bloco `classification` e presente apenas quando `schema=auto` foi usado na
+submissao. Quando `schema` e explicito, o campo e omitido. O campo `id`
+identifica a classificacao para uso no endpoint de feedback
+(`POST /api/classifications/{id}/feedback`).
+
+Progress stages adicionais quando `schema=auto`:
+- `classifying` — classificacao em andamento (keyword ou LLM)
+- `classified` — tipo detectado, extracao LLM inicia
 
 ## Configuração (env vars)
 
@@ -249,8 +264,8 @@ Todas já declaradas em [k8s/base/deployment.yaml](../k8s/base/deployment.yaml):
 | Var | Default | Descrição |
 |---|---|---|
 | `MAX_CONCURRENT_JOBS` | 2 | Semáforo por worker uvicorn. Com `--workers 2` = 4 jobs concorrentes/pod |
-| `JOB_TTL_SECONDS` | 3600 | TTL do hash em Redis |
-| `PDF_OBJECT_TTL_SECONDS` | 86400 | TTL do blob no bucket (fallback se deleção falhar) |
+| `JOB_TTL_SECONDS` | 300 | TTL do hash em Redis (5 min) |
+| `PDF_OBJECT_TTL_SECONDS` | 600 | TTL do blob no bucket (10 min, fallback se deleção falhar) |
 | `MAX_PDF_BYTES` | 20971520 | 20 MB |
 | `CALLBACK_TIMEOUT_SECONDS` | 10 | Timeout por tentativa de POST do callback |
 | `CALLBACK_MAX_RETRIES` | 3 | Tentativas antes de marcar `failed` |
@@ -282,7 +297,7 @@ testes manuais).
 | `400 schema nao existe` | Schema foi deletado ou nome errado | `GET /api/schemas` lista os disponíveis |
 | `400 callback_url scheme nao permitido` | HTTP em prd (só HTTPS) | Use HTTPS ou ajuste `CALLBACK_ALLOWED_SCHEMES` em dev |
 | `400 callback_secret obrigatorio` | Passou `callback_url` sem secret | Gere 16+ chars aleatórios e passe no mesmo POST |
-| `404 job nao encontrado` | TTL expirou (1 h default) OU job_id errado | Re-submeta |
+| `404 job nao encontrado` | TTL expirou (5 min default) OU job_id errado | Re-submeta |
 | `403 job pertence a outro caller` | Token de client_id diferente do que submeteu | Cliente deve usar as mesmas credenciais que submeteram |
 | Job fica preso em `queued` | Pod reiniciou durante processamento (job órfão) | Aguarde TTL expirar e re-submeta. Fix arquitetural: reaper worker — fora do escopo atual |
 | Callback nunca chega | `callback_url` inalcançável pelo pod | Cheque egress policies + DNS resolution |

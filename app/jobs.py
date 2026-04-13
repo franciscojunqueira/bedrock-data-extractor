@@ -141,6 +141,7 @@ class JobState:
             d["error"] = self.error
         if self.classification_type is not None:
             d["classification"] = {
+                "id": self.job_id,
                 "detected_type": self.classification_type,
                 "confidence": self.classification_confidence,
                 "method": self.classification_method,
@@ -481,6 +482,19 @@ async def _run_job(job_id: str) -> None:
                 state.classification_method = pipeline_result.classification.method
             await asyncio.to_thread(_save_state, state)
             await asyncio.to_thread(_increment_stats, state)
+            if pipeline_result.classification is not None:
+                try:
+                    from app import feedback_store
+                    await asyncio.to_thread(
+                        feedback_store.register_classification,
+                        job_id=job_id,
+                        document_type=pipeline_result.classification.document_type,
+                        confidence=pipeline_result.classification.confidence,
+                        method=pipeline_result.classification.method,
+                        schema_name=pipeline_result.classification.schema_name,
+                    )
+                except Exception:  # noqa: BLE001
+                    pass  # best-effort — nao bloqueia o job
             log.info("job %s done schema=%s", job_id, state.schema)
 
         except Exception as e:  # noqa: BLE001

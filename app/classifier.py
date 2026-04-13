@@ -16,16 +16,26 @@ toda a cadeia acima.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
 
-from app.schema_store import ExtractionSchema
+from app.schema_store import ExtractionSchema, _get_client as _redis
+from app.telemetry import (
+    classification_confidence,
+    classification_duration,
+    classification_method_counter,
+)
 
 # Maximo de caracteres do texto OCR enviados ao classificador.
 TEXT_PREVIEW_LENGTH = 2000
+
+# TTL do cache de classificacao (1 hora default, 0 desabilita).
+CLASSIF_CACHE_TTL = int(os.getenv("CLASSIF_CACHE_TTL", "3600"))
 
 # Minimo de keyword hits para considerar match no fast-path.
 MIN_KEYWORD_HITS = 2
@@ -88,36 +98,97 @@ def classify_document(
     if not schemas:
         raise ValueError("Nenhum schema disponivel para classificacao")
 
+    t0 = time.monotonic()
+    preview = text[:TEXT_PREVIEW_LENGTH].upper()
+    schema_sig = ",".join(sorted(s.name for s in schemas))
+    cache_key = _cache_key(preview + "|" + schema_sig)
+
+    # Cache lookup — documentos re-submetidos nao pagam custo de classificacao
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        _record_metrics(cached, t0)
+        return cached
+
     # Caso trivial: so existe 1 schema
     if len(schemas) == 1:
         s = schemas[0]
-        return ClassificationResult(
+        result = ClassificationResult(
             schema_name=s.name,
             confidence=1.0,
             document_type=s.display_name,
             method="single_schema",
             candidates=[{"schema_name": s.name, "confidence": 1.0, "reason": "unico schema disponivel"}],
         )
+        _record_metrics(result, t0, cache_key)
+        return result
 
     # Keyword fast-path
     keyword_result = _classify_by_keywords(text, schemas)
     if keyword_result is not None:
+        _record_metrics(keyword_result, t0, cache_key)
         return keyword_result
 
     # LLM classification
     try:
-        return _classify_by_llm(text, schemas, llm_client)
+        result = _classify_by_llm(text, schemas, llm_client)
+        _record_metrics(result, t0, cache_key)
+        return result
     except Exception as exc:  # noqa: BLE001
         print(f"WARN classificacao LLM falhou: {exc}")
         # Fallback: primeiro schema por ordem alfabetica
         first = sorted(schemas, key=lambda s: s.name)[0]
-        return ClassificationResult(
+        result = ClassificationResult(
             schema_name=first.name,
             confidence=0.0,
             document_type=first.display_name,
             method="default",
             candidates=[{"schema_name": first.name, "confidence": 0.0, "reason": "fallback — LLM indisponivel"}],
         )
+        _record_metrics(result, t0, cache_key)
+        return result
+
+
+def _record_metrics(result: ClassificationResult, t0: float, cache_key: str = "") -> None:
+    """Registra metricas de classificacao no OpenTelemetry e salva no cache."""
+    duration_ms = (time.monotonic() - t0) * 1000
+    attrs = {"method": result.method, "schema": result.schema_name}
+    classification_duration.record(duration_ms, attrs)
+    classification_method_counter.add(1, {"method": result.method})
+    classification_confidence.record(result.confidence, attrs)
+    if cache_key and result.method != "cached":
+        _cache_set(cache_key, result)
+
+
+# ---------------------------------------------------------------------------
+# Cache helpers (Redis, TTL 1h)
+# ---------------------------------------------------------------------------
+
+def _cache_key(preview: str) -> str:
+    return f"classif_cache:{hashlib.sha256(preview.encode()).hexdigest()[:16]}"
+
+
+def _cache_get(key: str) -> Optional[ClassificationResult]:
+    if CLASSIF_CACHE_TTL <= 0:
+        return None
+    try:
+        r = _redis()
+        raw = r.get(key)
+        if raw is None:
+            return None
+        data = json.loads(raw)
+        return ClassificationResult(**data)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cache_set(key: str, result: ClassificationResult) -> None:
+    if CLASSIF_CACHE_TTL <= 0:
+        return
+    try:
+        r = _redis()
+        r.setex(key, CLASSIF_CACHE_TTL, json.dumps(asdict(result)))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ---------------------------------------------------------------------------

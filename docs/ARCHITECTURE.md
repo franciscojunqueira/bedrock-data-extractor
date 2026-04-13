@@ -32,7 +32,7 @@ IA do **Azure AI** na regiao Brazil South.
     |           OpenShift Pod (FastAPI)         |
     |                                          |
     |   main.py ─► extraction.py ─► provider   |
-    |       |                          |       |
+    |       |      classifier.py       |       |
     |    auth.py                  azure.py     |
     |    jobs.py                       |       |
     |    stats.py              +-------+----+  |
@@ -62,12 +62,13 @@ Authorization: Bearer <token>
 
 Form fields:
   file:   <arquivo PDF/JPG/PNG/TIFF/BMP>
-  schema: tiss-medico  (opcional, default: tiss-medico)
+  schema: tiss-medico | auto  (opcional, default: tiss-medico)
 ```
 
 O processamento ocorre na mesma request. A resposta contem o JSON
 estruturado ou erro. Latencia tipica: 10-60s dependendo do tamanho
-do documento e modelo LLM.
+do documento e modelo LLM. Quando `schema=auto`, o pipeline classifica
+automaticamente o tipo de documento antes da extracao (ver secao 3.2.5).
 
 Resposta (200):
 ```json
@@ -80,9 +81,18 @@ Resposta (200):
     "profissionalAtendente": { ... },
     "procedimentosSolicitados": [ ... ],
     "materiaisSolicitados": [ ... ]
+  },
+  "classification": {
+    "detected_type": "Guia TISS SP/SADT",
+    "confidence": 0.92,
+    "method": "keyword",
+    "selected_schema": "tiss-medico",
+    "candidates": [...]
   }
 }
 ```
+
+Quando `schema` e explicito (nao `"auto"`), o campo `classification` e omitido.
 
 Limitacoes:
 - Timeout do HAProxy/Route do OpenShift: 120s. PDFs grandes podem
@@ -102,7 +112,7 @@ Authorization: Bearer <token>
 
 Form fields:
   file:            <arquivo>
-  schema:          tiss-medico  (opcional)
+  schema:          tiss-medico | auto  (opcional)
   callback_url:    https://meu-sistema/webhook  (opcional)
   callback_secret: <string min 16 chars>  (obrigatorio se callback_url)
 ```
@@ -221,6 +231,7 @@ Armazenados no Redis, cada schema contem:
 | `display_name` | Nome para exibicao na UI |
 | `prompt_template` | Template do prompt com placeholders `{DOCUMENT_TEXT}` e `{JSON_SCHEMA}` |
 | `json_schema` | Schema JSON esperado na resposta do LLM |
+| `classification_hints` | Lista de palavras-chave para classificacao automatica (ex: `["GUIA TISS", "SP/SADT"]`) |
 
 Schema padrao: `tiss-medico` (guias TISS do padrao ANS).
 
@@ -278,6 +289,41 @@ Azure AI Language — Text Analytics for Health (PT-BR)
     v
 Texto + entidades medicas (concatenados no prompt do LLM)
 ```
+
+### 3.2.5. Classificacao de documento (quando schema=auto)
+
+Quando o caller envia `schema=auto`, o pipeline classifica automaticamente
+o tipo de documento antes da extracao LLM. A classificacao usa estrategia
+hibrida keyword + LLM, operando sobre os primeiros 2000 caracteres do
+texto OCR:
+
+```
+Texto (primeiros 2000 chars)
+    |
+    v
+So 1 schema no Redis?
+    |-- SIM --> retorna direto (confidence=1.0, method="single_schema", 0ms)
+    |
+    v  (>1 schema)
+Keyword match forte (>=2 hints de classification_hints)?
+    |-- SIM --> retorna sem LLM (method="keyword", ~10ms, custo zero)
+    |
+    v  (ambiguo ou sem match)
+LLM classification
+    |   Modelo: CLASSIFICATION_MODEL env ou ultimo da cascata Foundry
+    |   Temperature 0.0, max_tokens 200, JSON mode
+    |   method="llm" (~2-5s, ~R$ 0.002-0.004/doc)
+    |
+    +----- Se LLM falhar -----+
+                                v
+Fallback: primeiro schema por ordem alfabetica (method="default")
+```
+
+Resultado: `ClassificationResult` com `schema_name`, `confidence`,
+`document_type`, `method` e `candidates` (top-3). Quando `schema` e
+explicito (nao `"auto"`), a classificacao e completamente ignorada.
+
+Codigo: `app/classifier.py` — `classify_document()` + `ClassificationResult`
 
 ### 3.3. Cascata LLM
 
@@ -851,8 +897,9 @@ Guia completo para Plataformas e Telecom: [docs/azure/07_NETWORK_ISOLATION.md](a
 
 | Metodo | Endpoint | Autenticacao | Descricao |
 |---|---|---|---|
-| POST | `/api/extract` | Bearer / session | Extracao sincrona |
-| POST | `/api/extract/async` | Bearer / session | Submete job assincrono (202) |
+| POST | `/api/classify` | Bearer / session | Classifica tipo do documento (sem extracao LLM) |
+| POST | `/api/extract` | Bearer / session | Extracao sincrona (aceita `schema=auto`) |
+| POST | `/api/extract/async` | Bearer / session | Submete job assincrono (202, aceita `schema=auto`) |
 | GET | `/api/extract/jobs/{job_id}` | Bearer / session | Consulta estado do job |
 
 ### API de schemas
@@ -864,6 +911,17 @@ Guia completo para Plataformas e Telecom: [docs/azure/07_NETWORK_ISOLATION.md](a
 | POST | `/api/schemas` | Bearer / session | Cria schema (201) |
 | PUT | `/api/schemas/{name}` | Bearer / session | Atualiza schema |
 | DELETE | `/api/schemas/{name}` | Bearer / session | Remove schema |
+| GET | `/api/schemas/keyword-analysis` | Bearer / session | Eficacia dos classification_hints por schema |
+| GET | `/api/schemas/gaps` | Bearer / session | Detecta lacunas no catalogo (docs com baixa confidence) |
+| POST | `/api/schemas/suggest` | Bearer / session | Sugere novo schema via LLM meta-analise (upload doc) |
+
+### Feedback de classificacao
+
+| Metodo | Endpoint | Autenticacao | Descricao |
+|---|---|---|---|
+| POST | `/api/classifications/{job_id}/feedback` | Bearer / session | Confirma ou corrige classificacao automatica |
+| GET | `/api/classifications/quality` | Bearer / session | Metricas de qualidade agregadas (acuracia, metodo) |
+| GET | `/api/classifications/export` | Bearer / session | Exporta feedbacks (JSON/CSV, LGPD-safe) |
 
 ### Dashboards e observabilidade
 
@@ -924,6 +982,9 @@ app/
 ├── main.py                  Rotas FastAPI, startup, health probes
 ├── auth.py                  OIDC BFF + Bearer token + session cookie
 ├── extraction.py            Orquestracao do pipeline OCR + LLM
+├── classifier.py            Classificacao de documentos (keyword + LLM hibrido + cache Redis)
+├── feedback_store.py        Feedback de classificacao + contadores de qualidade + gaps
+├── schema_suggest.py        Sugestao de novos schemas via LLM meta-analise
 ├── jobs.py                  State machine async, worker, callbacks HMAC
 ├── stats.py                 Dashboards FinOps + Observabilidade (Redis + 3scale + Azure Cost)
 ├── storage.py               S3 client (Ceph RGW), cleanup LGPD

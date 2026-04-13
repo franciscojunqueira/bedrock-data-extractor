@@ -457,6 +457,12 @@ for m in json.load(sys.stdin)['metrics']:
     "GET|/api/schemas/{name}"
     "PUT|/api/schemas/{name}"
     "DELETE|/api/schemas/{name}"
+    "GET|/api/schemas/keyword-analysis"
+    "GET|/api/schemas/gaps"
+    "POST|/api/schemas/suggest"
+    "POST|/api/classifications/{job_id}/feedback"
+    "GET|/api/classifications/quality"
+    "GET|/api/classifications/export"
   )
 
   # Fetch estado atual e compara — so recria se conjunto divergir.

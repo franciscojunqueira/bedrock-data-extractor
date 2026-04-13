@@ -39,6 +39,16 @@ spec:
       metricMethodRef: requests
       increment: 1
       last: false
+    - httpMethod: POST
+      pattern: "/api/extract/async"
+      metricMethodRef: requests
+      increment: 1
+      last: false
+    - httpMethod: GET
+      pattern: "/api/extract/jobs/{job_id}"
+      metricMethodRef: requests
+      increment: 1
+      last: false
     - httpMethod: GET
       pattern: "/api/schemas"
       metricMethodRef: requests
@@ -61,6 +71,36 @@ spec:
       last: false
     - httpMethod: DELETE
       pattern: "/api/schemas/{name}"
+      metricMethodRef: requests
+      increment: 1
+      last: false
+    - httpMethod: GET
+      pattern: "/api/schemas/keyword-analysis"
+      metricMethodRef: requests
+      increment: 1
+      last: false
+    - httpMethod: GET
+      pattern: "/api/schemas/gaps"
+      metricMethodRef: requests
+      increment: 1
+      last: false
+    - httpMethod: POST
+      pattern: "/api/schemas/suggest"
+      metricMethodRef: requests
+      increment: 1
+      last: false
+    - httpMethod: POST
+      pattern: "/api/classifications/{job_id}/feedback"
+      metricMethodRef: requests
+      increment: 1
+      last: false
+    - httpMethod: GET
+      pattern: "/api/classifications/quality"
+      metricMethodRef: requests
+      increment: 1
+      last: false
+    - httpMethod: GET
+      pattern: "/api/classifications/export"
       metricMethodRef: requests
       increment: 1
       last: false
