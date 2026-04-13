@@ -82,10 +82,47 @@ def configure_telemetry(service_name: str = _SERVICE_NAME_DEFAULT) -> None:
         "deployment.environment": environment,
     }
 
+    # Filtrar probes do Kubernetes da telemetria — geram ~480 traces/hora
+    # de ruido sem valor diagnostico. Mantemos apenas requests reais.
+    EXCLUDED_PATHS = {"/livez", "/readyz", "/health"}
+
+    def _exclude_probes(envelope):
+        """Callback de filtragem pre-export. Retorna False para descartar."""
+        try:
+            data = envelope.data
+            if hasattr(data, "base_data"):
+                url = getattr(data.base_data, "url", "") or ""
+                name = getattr(data.base_data, "name", "") or ""
+                for path in EXCLUDED_PATHS:
+                    if path in url or path in name:
+                        return False
+        except Exception:  # noqa: BLE001
+            pass
+        return True
+
     configure_azure_monitor(
         connection_string=conn_str,
         resource_attributes=resource_attributes,
     )
+
+    # Registrar filtro nos exporters de traces e logs
+    try:
+        from azure.monitor.opentelemetry.exporter import (
+            AzureMonitorTraceExporter,
+            AzureMonitorLogExporter,
+        )
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+        provider = trace.get_tracer_provider()
+        if hasattr(provider, "_active_span_processor"):
+            for processor in getattr(provider._active_span_processor, "_span_processors", []):
+                if isinstance(processor, BatchSpanProcessor):
+                    exporter = getattr(processor, "span_exporter", None)
+                    if exporter and hasattr(exporter, "add_telemetry_processor"):
+                        exporter.add_telemetry_processor(_exclude_probes)
+    except Exception:  # noqa: BLE001
+        pass  # filtro e best-effort — telemetria funciona sem ele
 
     print(
         f"✓ Telemetria ativa → Application Insights "
