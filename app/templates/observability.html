@@ -221,19 +221,9 @@
       <div class="kpi-sub">por documento</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">p50 / p95</div>
-      <div class="kpi-value" id="obs-percentiles">—</div>
-      <div class="kpi-sub" id="obs-percentiles-sub">jobs recentes</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">Sucesso</div>
+      <div class="kpi-label">Taxa de sucesso</div>
       <div class="kpi-value" id="obs-success-rate">—</div>
-      <div class="kpi-sub" id="obs-done-count">—</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">Erros</div>
-      <div class="kpi-value error-val" id="obs-error-count">—</div>
-      <div class="kpi-sub" id="obs-error-rate">—</div>
+      <div class="kpi-sub" id="obs-status-detail">—</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">PDF medio</div>
@@ -254,7 +244,7 @@
       <div class="chart-wrap"><canvas id="chart-timeseries"></canvas></div>
     </div>
     <div class="obs-card">
-      <h3>Latencia media por cliente</h3>
+      <h3>Latencia media por cliente <span style="font-weight:400;color:var(--text-tertiary);font-size:11px" id="obs-percentiles-inline"></span></h3>
       <div class="chart-wrap"><canvas id="chart-latency"></canvas></div>
     </div>
   </div>
@@ -345,24 +335,23 @@
     document.getElementById('obs-docs-total').textContent = fmtInt(k.docs_total);
     document.getElementById('obs-docs-sub').textContent = fmtInt(k.docs_done) + ' OK / ' + fmtInt(k.docs_error) + ' erros';
     document.getElementById('obs-avg-latency').textContent = fmtDuration(k.avg_duration_s);
-    document.getElementById('obs-success-rate').textContent = fmtPct(k.success_rate_pct);
-    document.getElementById('obs-done-count').textContent = fmtInt(k.docs_done) + ' concluidos';
-    document.getElementById('obs-error-count').textContent = fmtInt(k.docs_error);
-    document.getElementById('obs-error-rate').textContent = fmtPct(k.error_rate_pct) + ' taxa de erro';
+    var successEl = document.getElementById('obs-success-rate');
+    successEl.textContent = fmtPct(k.success_rate_pct);
+    if (k.error_rate_pct > 5) successEl.className = 'kpi-value error-val';
+    else successEl.className = 'kpi-value';
+    document.getElementById('obs-status-detail').textContent =
+      fmtInt(k.docs_done) + ' OK · ' + fmtInt(k.docs_error) + ' erros (' + fmtPct(k.error_rate_pct) + ')';
     document.getElementById('obs-avg-pdf').textContent = k.avg_pdf_kb > 0 ? k.avg_pdf_kb + ' KB' : '—';
     document.getElementById('obs-dims').textContent = fmtInt(k.active_clients) + ' / ' + fmtInt(k.active_schemas);
   }
 
   function renderPercentiles(p) {
+    var el = document.getElementById('obs-percentiles-inline');
     if (!p || p.sample_size === 0) {
-      document.getElementById('obs-percentiles').textContent = '—';
-      document.getElementById('obs-percentiles-sub').textContent = 'sem dados';
+      el.textContent = '';
       return;
     }
-    document.getElementById('obs-percentiles').textContent =
-      fmtDuration(p.p50_s) + ' / ' + fmtDuration(p.p95_s);
-    document.getElementById('obs-percentiles-sub').textContent =
-      'max: ' + fmtDuration(p.max_s) + '  ·  n=' + p.sample_size;
+    el.textContent = '· p50: ' + fmtDuration(p.p50_s) + ' · p95: ' + fmtDuration(p.p95_s) + ' · max: ' + fmtDuration(p.max_s) + ' (n=' + p.sample_size + ')';
   }
 
   function renderTimeseriesChart(ts) {
