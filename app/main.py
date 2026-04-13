@@ -39,6 +39,19 @@ ALLOWED_EXTENSIONS = ('.pdf', '.jpg', '.jpeg', '.png', '.tiff', '.tif', '.bmp')
 
 app = FastAPI(title="Document Extractor API")
 
+# Instrumentacao explicita do FastAPI para Application Insights.
+# Deve rodar APOS configure_telemetry (exporter configurado) e APOS
+# a criacao do app. excluded_urls filtra probes K8s na origem.
+try:
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    FastAPIInstrumentor.instrument_app(
+        app,
+        excluded_urls="livez,readyz,health",
+    )
+    print("✓ FastAPIInstrumentor.instrument_app OK", flush=True)
+except Exception as _inst_err:  # noqa: BLE001
+    print(f"⚠ FastAPIInstrumentor falhou: {_inst_err}", flush=True)
+
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 
@@ -146,23 +159,6 @@ def _app_context() -> dict:
 
 @app.on_event("startup")
 async def startup():
-    # Instrumentacao FastAPI para Application Insights — deve rodar no
-    # startup event (dentro do worker Uvicorn), APOS configure_telemetry
-    # ter configurado o exporter. No nivel de modulo nao funciona porque
-    # o Uvicorn com --workers>1 faz fork() antes do exporter existir.
-    try:
-        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-        if not FastAPIInstrumentor().is_instrumented_by_opentelemetry:
-            FastAPIInstrumentor.instrument_app(
-                app,
-                excluded_urls="livez,readyz,health",
-            )
-            print("✓ FastAPIInstrumentor.instrument_app OK (worker startup)", flush=True)
-        else:
-            print("✓ FastAPI ja instrumentado pelo configure_azure_monitor", flush=True)
-    except Exception as e:  # noqa: BLE001
-        print(f"⚠ FastAPIInstrumentor falhou: {e}", flush=True)
-
     # Seed Redis in a thread so a slow ping doesn't delay the event loop.
     try:
         await asyncio.to_thread(ensure_seed)
