@@ -1164,6 +1164,26 @@ async def build_observability_payload(
             schema_filter=schema_filter,
             status_filter=status_filter,
         )
+
+        # Complementar com counter mensal quando daily buckets nao cobrem
+        # todos os dados (ex: docs gravados antes dos counters diarios
+        # existirem). So aplica quando preset=month/prev_month e sem filtros.
+        if preset in ("month", "prev_month") and not (client_filter or schema_filter or status_filter):
+            month_key = dt_start.strftime("%Y-%m")
+            month_raw = load_redis_counters("month", month_key)
+            if month_raw["total"] > agg.get("total", 0):
+                agg["total"] = month_raw["total"]
+                agg["done"] = month_raw["status"].get("done", 0)
+                agg["error"] = month_raw["status"].get("error", 0)
+                agg["status"] = month_raw["status"]
+                agg["schemas"] = month_raw["schema"]
+                agg["clients"] = month_raw["azp"]
+                agg["azp"] = month_raw["azp"]
+                agg["sum_pdf_bytes"] = month_raw["sum_pdf_bytes"]
+                agg["sum_duration_ms"] = month_raw.get("sum_duration_ms", 0.0)
+                agg["latency_sum"] = month_raw.get("latency_sum", {})
+                agg["latency_count"] = month_raw.get("latency_count", {})
+
         recent = load_recent_jobs(limit=50)
         dims = list_known_dimensions(days=60)
 
