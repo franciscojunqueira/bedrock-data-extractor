@@ -157,9 +157,11 @@ async def startup():
                 app,
                 excluded_urls="livez,readyz,health",
             )
-            print("✓ FastAPIInstrumentor.instrument_app OK (worker startup)")
+            print("✓ FastAPIInstrumentor.instrument_app OK (worker startup)", flush=True)
+        else:
+            print("✓ FastAPI ja instrumentado pelo configure_azure_monitor", flush=True)
     except Exception as e:  # noqa: BLE001
-        print(f"⚠ FastAPIInstrumentor falhou: {e}")
+        print(f"⚠ FastAPIInstrumentor falhou: {e}", flush=True)
 
     # Seed Redis in a thread so a slow ping doesn't delay the event loop.
     try:
