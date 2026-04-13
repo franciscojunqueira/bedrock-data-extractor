@@ -71,6 +71,19 @@ def _redis():
 
 
 def _today_utc() -> datetime:
+    """Return current datetime in the application timezone.
+
+    Uses ``TZ`` env var (e.g. ``America/Sao_Paulo``) when set so that
+    daily/hourly bucket keys align with the user's local date. Falls
+    back to UTC when ``TZ`` is not configured.
+    """
+    tz_name = os.getenv("TZ", "").strip()
+    if tz_name:
+        try:
+            from zoneinfo import ZoneInfo
+            return datetime.now(ZoneInfo(tz_name))
+        except Exception:  # noqa: BLE001
+            pass
     return datetime.now(timezone.utc)
 
 

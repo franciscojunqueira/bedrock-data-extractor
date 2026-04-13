@@ -236,7 +236,15 @@ def _increment_stats(state: "JobState") -> None:
     (client_id) and summed PDF bytes.
     """
     try:
-        now = datetime.now(timezone.utc)
+        tz_name = os.getenv("TZ", "").strip()
+        if tz_name:
+            try:
+                from zoneinfo import ZoneInfo
+                now = datetime.now(ZoneInfo(tz_name))
+            except Exception:  # noqa: BLE001
+                now = datetime.now(timezone.utc)
+        else:
+            now = datetime.now(timezone.utc)
         hour = now.strftime("%Y-%m-%dT%H")
         day = now.strftime("%Y-%m-%d")
         month = now.strftime("%Y-%m")
