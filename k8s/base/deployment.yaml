@@ -94,6 +94,15 @@ spec:
             # porque o bucket e opcional.
             - name: STORAGE_REQUIRED_FOR_READINESS
               value: "true"
+            # Azure Cost Management — exibe custos reais no dashboard FinOps.
+            # Subscription ID e resource groups nao sao credenciais; a
+            # autenticacao usa Managed Identity (DefaultAzureCredential).
+            - name: AZURE_COST_MANAGEMENT_ENABLED
+              value: "true"
+            - name: AZURE_SUBSCRIPTION_ID
+              value: "b619c969-09e5-4395-94e8-c242df42e761"
+            - name: AZURE_COST_RESOURCE_GROUPS
+              value: "rg-pdfhealth-dev,rg-pdfhealth-dev-foundry"
             # Env vars DD_* (DD_AGENT_HOST, DD_SERVICE, DD_ENV, DD_VERSION,
             # DD_TRACE_*, DD_LOGS_INJECTION, DD_RUNTIME_METRICS_ENABLED)
             # sao injetadas pelo overlay prd via patch — ver
