@@ -39,11 +39,18 @@ ALLOWED_EXTENSIONS = ('.pdf', '.jpg', '.jpeg', '.png', '.tiff', '.tif', '.bmp')
 
 app = FastAPI(title="Document Extractor API")
 
-# Instrumentacao explicita do FastAPI — garante que requests aparecem
-# no Application Insights mesmo com multiplos workers Uvicorn.
+# Instrumentacao explicita do FastAPI — garante que requests HTTP inbound
+# aparecem na tabela 'requests' do Application Insights. O
+# configure_azure_monitor faz auto-instrumentacao via monkey-patch na
+# classe, mas com Uvicorn multi-worker a instrumentacao pode nao hookear
+# a instancia correta. instrument_app() aplica o middleware OTEL
+# diretamente nesta instancia.
 try:
     from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-    FastAPIInstrumentor.instrument_app(app)
+    FastAPIInstrumentor.instrument_app(
+        app,
+        excluded_urls="livez,readyz,health",
+    )
 except Exception:  # noqa: BLE001
     pass  # no-op se pacote nao instalado ou ja instrumentado
 

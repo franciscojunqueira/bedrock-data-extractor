@@ -105,24 +105,26 @@ def configure_telemetry(service_name: str = _SERVICE_NAME_DEFAULT) -> None:
         resource_attributes=resource_attributes,
     )
 
-    # Registrar filtro nos exporters de traces e logs
+    # Registrar filtro nos exporters — descarta probes K8s antes do export.
+    # Usa add_telemetry_processor do Azure Monitor exporter.
     try:
-        from azure.monitor.opentelemetry.exporter import (
-            AzureMonitorTraceExporter,
-            AzureMonitorLogExporter,
-        )
-        from opentelemetry.sdk.trace import TracerProvider
-        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+        from opentelemetry.sdk.trace import ReadableSpan
+        from opentelemetry.sdk.trace.export import SpanExportResult
 
-        provider = trace.get_tracer_provider()
-        if hasattr(provider, "_active_span_processor"):
-            for processor in getattr(provider._active_span_processor, "_span_processors", []):
-                if isinstance(processor, BatchSpanProcessor):
-                    exporter = getattr(processor, "span_exporter", None)
-                    if exporter and hasattr(exporter, "add_telemetry_processor"):
-                        exporter.add_telemetry_processor(_exclude_probes)
-    except Exception:  # noqa: BLE001
-        pass  # filtro e best-effort — telemetria funciona sem ele
+        _orig_provider = trace.get_tracer_provider()
+        # Walk the processor chain to find Azure Monitor exporters
+        processors = []
+        if hasattr(_orig_provider, "_active_span_processor"):
+            asp = _orig_provider._active_span_processor
+            processors = getattr(asp, "_span_processors", [])
+
+        for proc in processors:
+            exporter = getattr(proc, "span_exporter", None)
+            if exporter and hasattr(exporter, "add_telemetry_processor"):
+                exporter.add_telemetry_processor(_exclude_probes)
+                print(f"  filtro de probes registrado em {type(exporter).__name__}")
+    except Exception as _filt_err:  # noqa: BLE001
+        print(f"  aviso: filtro de probes nao registrado ({_filt_err})")
 
     print(
         f"✓ Telemetria ativa → Application Insights "
