@@ -370,6 +370,9 @@ def aggregate_range(
     schemas: Dict[str, int] = {}
     clients: Dict[str, int] = {}
     sum_bytes = 0.0
+    sum_duration = 0.0
+    latency_sum: Dict[str, float] = {}
+    latency_count: Dict[str, int] = {}
 
     for counters in counters_list:
         t, d, e = _counter_value_for_filter(
@@ -379,6 +382,7 @@ def aggregate_range(
         done += d
         error += e
         sum_bytes += counters["sum_pdf_bytes"]
+        sum_duration += counters.get("sum_duration_ms", 0.0)
         for s, v in counters["schema"].items():
             if schema_filter and s != schema_filter:
                 continue
@@ -387,14 +391,27 @@ def aggregate_range(
             if client_filter and a != client_filter:
                 continue
             clients[a] = clients.get(a, 0) + v
+        for a, v in counters.get("latency_sum", {}).items():
+            if client_filter and a != client_filter:
+                continue
+            latency_sum[a] = latency_sum.get(a, 0.0) + v
+        for a, v in counters.get("latency_count", {}).items():
+            if client_filter and a != client_filter:
+                continue
+            latency_count[a] = latency_count.get(a, 0) + v
 
     return {
         "total": total,
         "done": done,
         "error": error,
+        "status": {"done": done, "error": error},
         "schemas": schemas,
         "clients": clients,
+        "azp": clients,
         "sum_pdf_bytes": sum_bytes,
+        "sum_duration_ms": sum_duration,
+        "latency_sum": latency_sum,
+        "latency_count": latency_count,
     }
 
 
