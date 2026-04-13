@@ -301,11 +301,34 @@ async def observability_page(request: Request):
 
 
 @app.get("/api/observability")
-async def api_observability(request: Request):
-    """Observability payload — latência, throughput, config do ambiente."""
+async def api_observability(
+    request: Request,
+    preset: str = "month",
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+    client: Optional[str] = None,
+    schema: Optional[str] = None,
+    status: Optional[str] = None,
+):
+    """Observability payload — latência, throughput, erros, config.
+
+    Aceita os mesmos filtros de ``/api/stats``:
+    - preset: today|last24h|7d|30d|month|prev_month|custom
+    - start, end: ISO date (obrigatorios quando preset=custom)
+    - client, schema, status: filtros opcionais
+    """
     _ = _get_api_user(request)
     try:
-        payload = await stats.build_observability_payload()
+        payload = await stats.build_observability_payload(
+            preset=preset,
+            start=start,
+            end=end,
+            client_filter=client,
+            schema_filter=schema,
+            status_filter=status,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:  # noqa: BLE001
         print(f"ERRO build_observability_payload: {e}")
         print(f"TRACEBACK: {_safe_traceback()}")

@@ -27,6 +27,7 @@ spec:
         app.kubernetes.io/name: extract-documents
         app.kubernetes.io/component: api
         app.kubernetes.io/part-of: document-extractor
+        app.kubernetes.io/version: v6-classify
       annotations:
         # Istio sidecar interfere com TLS outbound (conexao ao SSO).
         # Ver autorize-conversacional que tambem desabilita.

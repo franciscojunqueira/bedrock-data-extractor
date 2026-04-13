@@ -6,11 +6,50 @@
 {% block styles %}
 .obs-wrap { max-width: 1280px; }
 
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+.filter-bar label {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  font-weight: 600;
+}
+.filter-bar select, .filter-bar input[type="date"] {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+.filter-bar .filter-group { display: flex; flex-direction: column; gap: 2px; }
+.filter-bar .btn-clear {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+.filter-bar .btn-clear:hover { background: var(--border-subtle); }
+
 .obs-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 .obs-toolbar .title {
   font-size: 12px;
@@ -22,7 +61,7 @@
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 14px;
   margin-bottom: 20px;
 }
@@ -48,6 +87,7 @@
   letter-spacing: -.5px;
   line-height: 1.1;
 }
+.kpi-value.error-val { color: #ef4444; }
 .kpi-sub {
   font-size: 10px;
   color: var(--text-tertiary);
@@ -112,6 +152,11 @@
 
 .badge-ok { color: var(--success); font-weight: 600; }
 .badge-off { color: var(--text-tertiary); }
+.badge-status { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; letter-spacing: .3px; }
+.badge-status.done { background: #dcfce7; color: #16a34a; }
+.badge-status.error { background: #fee2e2; color: #dc2626; }
+.badge-status.processing { background: #dbeafe; color: #2563eb; }
+.badge-status.queued { background: #f3f4f6; color: #6b7280; }
 
 .empty-state {
   padding: 30px;
@@ -123,20 +168,57 @@
 
 {% block content %}
 <div class="obs-wrap">
-  <div class="obs-toolbar">
-    <div class="title" id="obs-period">Carregando…</div>
+
+  <!-- Filters -->
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Periodo</label>
+      <select id="f-preset">
+        <option value="today">Hoje</option>
+        <option value="last24h">Ultimas 24h</option>
+        <option value="7d">7 dias</option>
+        <option value="30d">30 dias</option>
+        <option value="month" selected>Mes corrente</option>
+        <option value="prev_month">Mes anterior</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Cliente</label>
+      <select id="f-client"><option value="">Todos</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Schema</label>
+      <select id="f-schema"><option value="">Todos</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Status</label>
+      <select id="f-status">
+        <option value="">Todos</option>
+        <option value="done">Sucesso</option>
+        <option value="error">Erro</option>
+      </select>
+    </div>
+    <div class="filter-group" style="justify-content:flex-end">
+      <label>&nbsp;</label>
+      <button class="btn-clear" id="btn-clear-filters">Limpar</button>
+    </div>
   </div>
 
+  <div class="obs-toolbar">
+    <div class="title" id="obs-period">Carregando...</div>
+  </div>
+
+  <!-- KPIs -->
   <div class="kpi-grid">
     <div class="kpi-card">
-      <div class="kpi-label">Docs (mês)</div>
-      <div class="kpi-value" id="obs-docs-month">—</div>
-      <div class="kpi-sub" id="obs-docs-today">hoje: —</div>
+      <div class="kpi-label">Total docs</div>
+      <div class="kpi-value" id="obs-docs-total">—</div>
+      <div class="kpi-sub" id="obs-docs-sub">—</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Latência média</div>
+      <div class="kpi-label">Latencia media</div>
       <div class="kpi-value" id="obs-avg-latency">—</div>
-      <div class="kpi-sub">por documento (mês)</div>
+      <div class="kpi-sub">por documento</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">p50 / p95</div>
@@ -144,66 +226,73 @@
       <div class="kpi-sub" id="obs-percentiles-sub">jobs recentes</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Taxa de erro</div>
-      <div class="kpi-value" id="obs-error-rate">—</div>
-      <div class="kpi-sub" id="obs-error-count">0 erros</div>
+      <div class="kpi-label">Sucesso</div>
+      <div class="kpi-value" id="obs-success-rate">—</div>
+      <div class="kpi-sub" id="obs-done-count">—</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">PDF médio</div>
+      <div class="kpi-label">Erros</div>
+      <div class="kpi-value error-val" id="obs-error-count">—</div>
+      <div class="kpi-sub" id="obs-error-rate">—</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">PDF medio</div>
       <div class="kpi-value" id="obs-avg-pdf">—</div>
       <div class="kpi-sub">KB por documento</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Clientes / Schemas</div>
       <div class="kpi-value" id="obs-dims">—</div>
-      <div class="kpi-sub">ativos no mês</div>
+      <div class="kpi-sub">ativos no periodo</div>
     </div>
   </div>
 
+  <!-- Charts -->
   <div class="section-grid">
     <div class="obs-card">
-      <h3>Latência média por cliente</h3>
+      <h3>Volume e erros (timeseries)</h3>
+      <div class="chart-wrap"><canvas id="chart-timeseries"></canvas></div>
+    </div>
+    <div class="obs-card">
+      <h3>Latencia media por cliente</h3>
       <div class="chart-wrap"><canvas id="chart-latency"></canvas></div>
     </div>
-    <div class="obs-card">
-      <h3>Throughput por hora (hoje)</h3>
-      <div class="chart-wrap"><canvas id="chart-throughput"></canvas></div>
-    </div>
   </div>
 
+  <!-- Tables -->
   <div class="section-grid">
     <div class="obs-card">
-      <h3>Detalhamento de latência</h3>
+      <h3>Detalhamento de latencia</h3>
       <table class="stats-table">
         <thead>
           <tr><th>Cliente</th><th>Docs</th><th>Avg</th><th>Total</th></tr>
         </thead>
         <tbody id="latency-tbody">
-          <tr><td colspan="4" class="empty-state">Carregando…</td></tr>
+          <tr><td colspan="4" class="empty-state">Carregando...</td></tr>
         </tbody>
       </table>
     </div>
     <div class="obs-card">
-      <h3>Configuração do ambiente</h3>
+      <h3>Configuracao do ambiente</h3>
       <table class="stats-table env-table">
         <tbody id="env-tbody">
-          <tr><td colspan="2" class="empty-state">Carregando…</td></tr>
+          <tr><td colspan="2" class="empty-state">Carregando...</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
   <div class="obs-card" style="margin-bottom:20px">
-    <h3>Extrações recentes (últimas 20)</h3>
+    <h3>Extracoes recentes (ultimas 20)</h3>
     <table class="stats-table">
       <thead>
         <tr>
           <th>Job ID</th><th>Cliente</th><th>Schema</th>
-          <th>Status</th><th>Duração</th><th>Atualizado</th>
+          <th>Status</th><th>Duracao</th><th>Atualizado</th>
         </tr>
       </thead>
       <tbody id="obs-recent-tbody">
-        <tr><td colspan="6" class="empty-state">Carregando…</td></tr>
+        <tr><td colspan="6" class="empty-state">Carregando...</td></tr>
       </tbody>
     </table>
   </div>
@@ -215,6 +304,7 @@
 <script>
 (function() {
   var charts = {};
+  var filtersLoaded = false;
 
   function fmtInt(n) { return (n == null ? 0 : n).toLocaleString('pt-BR'); }
   function fmtDuration(s) {
@@ -222,6 +312,7 @@
     if (s < 60) return Math.round(s) + 's';
     return Math.floor(s / 60) + 'm ' + Math.round(s % 60) + 's';
   }
+  function fmtPct(n) { return n != null ? n.toFixed(1) + '%' : '—'; }
   function fmtDate(s) {
     if (!s) return '';
     try { return new Date(s).toLocaleString('pt-BR', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
@@ -229,13 +320,35 @@
   }
   function clearChildren(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
+  function getFilters() {
+    return {
+      preset: document.getElementById('f-preset').value,
+      client: document.getElementById('f-client').value,
+      schema: document.getElementById('f-schema').value,
+      status: document.getElementById('f-status').value,
+    };
+  }
+
+  function buildUrl() {
+    var f = getFilters();
+    var params = new URLSearchParams();
+    if (f.preset) params.set('preset', f.preset);
+    if (f.client) params.set('client', f.client);
+    if (f.schema) params.set('schema', f.schema);
+    if (f.status) params.set('status', f.status);
+    return '/api/observability?' + params.toString();
+  }
+
+  // --- Renderers ---
+
   function renderKPIs(k) {
-    document.getElementById('obs-docs-month').textContent = fmtInt(k.docs_month);
-    document.getElementById('obs-docs-today').textContent = 'hoje: ' + fmtInt(k.docs_today);
+    document.getElementById('obs-docs-total').textContent = fmtInt(k.docs_total);
+    document.getElementById('obs-docs-sub').textContent = fmtInt(k.docs_done) + ' OK / ' + fmtInt(k.docs_error) + ' erros';
     document.getElementById('obs-avg-latency').textContent = fmtDuration(k.avg_duration_s);
-    document.getElementById('obs-error-rate').textContent =
-      k.docs_month > 0 ? (100 - (k.success_rate_pct || 0)).toFixed(1) + '%' : '—';
-    document.getElementById('obs-error-count').textContent = fmtInt(k.error_count_month) + ' erros no mês';
+    document.getElementById('obs-success-rate').textContent = fmtPct(k.success_rate_pct);
+    document.getElementById('obs-done-count').textContent = fmtInt(k.docs_done) + ' concluidos';
+    document.getElementById('obs-error-count').textContent = fmtInt(k.docs_error);
+    document.getElementById('obs-error-rate').textContent = fmtPct(k.error_rate_pct) + ' taxa de erro';
     document.getElementById('obs-avg-pdf').textContent = k.avg_pdf_kb > 0 ? k.avg_pdf_kb + ' KB' : '—';
     document.getElementById('obs-dims').textContent = fmtInt(k.active_clients) + ' / ' + fmtInt(k.active_schemas);
   }
@@ -250,6 +363,50 @@
       fmtDuration(p.p50_s) + ' / ' + fmtDuration(p.p95_s);
     document.getElementById('obs-percentiles-sub').textContent =
       'max: ' + fmtDuration(p.max_s) + '  ·  n=' + p.sample_size;
+  }
+
+  function renderTimeseriesChart(ts) {
+    if (!ts || !ts.length) return;
+    var ctx = document.getElementById('chart-timeseries').getContext('2d');
+    if (charts.timeseries) charts.timeseries.destroy();
+
+    var labels = ts.map(function(p) {
+      var d = p.date || p.hour || p.label || '';
+      if (d.length === 10) return d.slice(5); // MM-DD
+      if (d.length >= 13) {
+        try { return new Date(d + ':00:00Z').toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'}); }
+        catch(e) { return d.slice(11) + ':00'; }
+      }
+      return d;
+    });
+
+    charts.timeseries = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Sucesso',
+            data: ts.map(function(p) { return (p.done || p.total || 0) - (p.error || 0); }),
+            backgroundColor: '#1769FF',
+          },
+          {
+            label: 'Erros',
+            data: ts.map(function(p) { return p.error || 0; }),
+            backgroundColor: '#f87171',
+          }
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: {
+          x: { stacked: true, grid: { display: false } },
+          y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } },
+        },
+      },
+    });
   }
 
   function renderLatencyChart(data) {
@@ -276,38 +433,6 @@
     });
   }
 
-  function renderThroughputChart(data) {
-    if (!data || !data.length) return;
-    var ctx = document.getElementById('chart-throughput').getContext('2d');
-    if (charts.throughput) charts.throughput.destroy();
-    charts.throughput = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: data.map(function(h) {
-          // h.hour é UTC (ex: "2026-04-12T20"), converter para hora local
-          try {
-            var d = new Date(h.hour + ':00:00Z');
-            return d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
-          } catch(e) { return (h.hour || '').slice(11) + ':00'; }
-        }),
-        datasets: [{
-          label: 'Docs/hora',
-          data: data.map(function(h) { return h.total; }),
-          backgroundColor: '#17B1FF',
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: {
-          x: { grid: { display: false } },
-          y: { beginAtZero: true, ticks: { precision: 0 } },
-        },
-      },
-    });
-  }
-
   function renderLatencyTable(data) {
     var tbody = document.getElementById('latency-tbody');
     clearChildren(tbody);
@@ -315,7 +440,7 @@
       var tr = document.createElement('tr');
       var td = document.createElement('td');
       td.colSpan = 4; td.className = 'empty-state';
-      td.textContent = 'Sem dados de latência no período.';
+      td.textContent = 'Sem dados de latencia no periodo.';
       tr.appendChild(td); tbody.appendChild(tr);
       return;
     }
@@ -325,15 +450,9 @@
       tdName.textContent = c.client_name || c.client_id;
       if (c.client_name && c.client_name !== c.client_id) tdName.title = c.client_id;
       tr.appendChild(tdName);
-      var tdDocs = document.createElement('td');
-      tdDocs.textContent = fmtInt(c.docs);
-      tr.appendChild(tdDocs);
-      var tdAvg = document.createElement('td');
-      tdAvg.textContent = fmtDuration(c.avg_s);
-      tr.appendChild(tdAvg);
-      var tdTotal = document.createElement('td');
-      tdTotal.textContent = fmtDuration(c.total_ms / 1000);
-      tr.appendChild(tdTotal);
+      var tdDocs = document.createElement('td'); tdDocs.textContent = fmtInt(c.docs); tr.appendChild(tdDocs);
+      var tdAvg = document.createElement('td'); tdAvg.textContent = fmtDuration(c.avg_s); tr.appendChild(tdAvg);
+      var tdTotal = document.createElement('td'); tdTotal.textContent = fmtDuration(c.total_ms / 1000); tr.appendChild(tdTotal);
       tbody.appendChild(tr);
     });
   }
@@ -342,7 +461,7 @@
     var tbody = document.getElementById('env-tbody');
     clearChildren(tbody);
     var rows = [
-      ['Versão', env.app_version || '—'],
+      ['Versao', env.app_version || '—'],
       ['Namespace', env.namespace || '—'],
       ['Modelos LLM', (env.foundry_models || []).join(', ') || '—'],
       ['Document Intelligence', env.use_doc_intelligence ? 'ativo' : 'off'],
@@ -354,11 +473,8 @@
     ];
     rows.forEach(function(row) {
       var tr = document.createElement('tr');
-      var tdLabel = document.createElement('td');
-      tdLabel.textContent = row[0];
-      tr.appendChild(tdLabel);
-      var tdVal = document.createElement('td');
-      tdVal.textContent = row[1];
+      var tdLabel = document.createElement('td'); tdLabel.textContent = row[0]; tr.appendChild(tdLabel);
+      var tdVal = document.createElement('td'); tdVal.textContent = row[1];
       if (row[1] === 'ativo' || row[1] === 'configurado') tdVal.className = 'badge-ok';
       if (row[1] === 'off') tdVal.className = 'badge-off';
       tr.appendChild(tdVal);
@@ -373,56 +489,79 @@
       var tr = document.createElement('tr');
       var td = document.createElement('td');
       td.colSpan = 6; td.className = 'empty-state';
-      td.textContent = 'Nenhuma extração recente.';
+      td.textContent = 'Nenhuma extracao recente.';
       tr.appendChild(td); tbody.appendChild(tr);
       return;
     }
     jobs.forEach(function(j) {
       var tr = document.createElement('tr');
-      var tdId = document.createElement('td');
-      tdId.textContent = j.job_id || '—';
-      tr.appendChild(tdId);
+      var tdId = document.createElement('td'); tdId.textContent = j.job_id || '—'; tr.appendChild(tdId);
       var tdClient = document.createElement('td');
       tdClient.textContent = j.client_name || j.azp || '—';
       if (j.client_name && j.client_name !== j.azp) tdClient.title = j.azp;
       tr.appendChild(tdClient);
-      var tdSchema = document.createElement('td');
-      tdSchema.textContent = j.schema || '—';
-      tr.appendChild(tdSchema);
+      var tdSchema = document.createElement('td'); tdSchema.textContent = j.schema || '—'; tr.appendChild(tdSchema);
       var tdStatus = document.createElement('td');
       var badge = document.createElement('span');
       badge.className = 'badge-status ' + (j.status || '');
       badge.textContent = j.status || '—';
-      tdStatus.appendChild(badge);
-      tr.appendChild(tdStatus);
-      var tdDur = document.createElement('td');
-      tdDur.textContent = fmtDuration(j.duration_s);
-      tr.appendChild(tdDur);
-      var tdUp = document.createElement('td');
-      tdUp.textContent = fmtDate(j.updated_at);
-      tr.appendChild(tdUp);
+      tdStatus.appendChild(badge); tr.appendChild(tdStatus);
+      var tdDur = document.createElement('td'); tdDur.textContent = fmtDuration(j.duration_s); tr.appendChild(tdDur);
+      var tdUp = document.createElement('td'); tdUp.textContent = fmtDate(j.updated_at); tr.appendChild(tdUp);
       tbody.appendChild(tr);
     });
   }
 
+  function populateFilters(d) {
+    if (filtersLoaded) return;
+    filtersLoaded = true;
+    var selClient = document.getElementById('f-client');
+    (d.available_clients || []).forEach(function(c) {
+      var opt = document.createElement('option');
+      opt.value = c.id; opt.textContent = c.label;
+      selClient.appendChild(opt);
+    });
+    var selSchema = document.getElementById('f-schema');
+    (d.available_schemas || []).forEach(function(s) {
+      var opt = document.createElement('option');
+      opt.value = s; opt.textContent = s;
+      selSchema.appendChild(opt);
+    });
+  }
+
   function load() {
-    fetch('/api/observability').then(function(r) {
+    fetch(buildUrl()).then(function(r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then(function(d) {
+      var start = (d.period_start || '').slice(0, 10);
+      var end = (d.period_end || '').slice(0, 10);
       document.getElementById('obs-period').textContent =
-        'Período: ' + (d.period || '') + '  ·  ' + (d.generated_at || '').slice(0, 19);
+        start + ' a ' + end + '  ·  ' + (d.generated_at || '').slice(11, 19);
       renderKPIs(d.kpis || {});
       renderPercentiles(d.latency_percentiles || {});
+      renderTimeseriesChart(d.timeseries || []);
       renderLatencyChart(d.latency_by_client || []);
-      renderThroughputChart(d.throughput_hourly || []);
       renderLatencyTable(d.latency_by_client || []);
       renderEnvTable(d.environment || {});
       renderRecentJobs(d.recent_jobs || []);
+      populateFilters(d);
     }).catch(function(err) {
       showToast('Falha ao carregar observability: ' + err, 'error');
     });
   }
+
+  // Filter change handlers
+  ['f-preset','f-client','f-schema','f-status'].forEach(function(id) {
+    document.getElementById(id).addEventListener('change', load);
+  });
+  document.getElementById('btn-clear-filters').addEventListener('click', function() {
+    document.getElementById('f-preset').value = 'month';
+    document.getElementById('f-client').value = '';
+    document.getElementById('f-schema').value = '';
+    document.getElementById('f-status').value = '';
+    load();
+  });
 
   load();
   setInterval(load, 30000);

@@ -1122,33 +1122,54 @@ async def build_dashboard_payload(
 # ---------------------------------------------------------------------------
 # Observability payload
 # ---------------------------------------------------------------------------
-async def build_observability_payload() -> Dict[str, Any]:
+async def build_observability_payload(
+    preset: str = "month",
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+    client_filter: Optional[str] = None,
+    schema_filter: Optional[str] = None,
+    status_filter: Optional[str] = None,
+) -> Dict[str, Any]:
     """Assemble the JSON consumed by the /observability page.
 
     Focused on engineering/SRE metrics: latency per client, throughput,
-    pipeline performance, error rates, environment config. Independent
-    from the FinOps dashboard payload — different audience, different
-    refresh cycle.
+    pipeline performance, error rates, environment config. Supports the
+    same filters as the FinOps dashboard.
     """
     now = _today_utc()
-    month_key = now.strftime("%Y-%m")
-    day_key = now.strftime("%Y-%m-%d")
+    dt_start, dt_end = resolve_range(preset, start, end)
+    gran = _suggest_granularity(dt_start, dt_end)
 
     def _compute():
-        month = load_redis_counters("month", month_key)
-        today = load_redis_counters("day", day_key)
+        agg, ts = aggregate_and_timeseries(
+            dt_start, dt_end, gran,
+            client_filter=client_filter,
+            schema_filter=schema_filter,
+            status_filter=status_filter,
+        )
         recent = load_recent_jobs(limit=50)
-        dims = list_known_dimensions(days=30)
+        dims = list_known_dimensions(days=60)
 
-        # Latency per client from month counters
+        # Apply filters to recent jobs
+        filtered_recent = recent
+        if client_filter:
+            filtered_recent = [j for j in filtered_recent if j.get("azp") == client_filter]
+        if schema_filter:
+            filtered_recent = [j for j in filtered_recent if j.get("schema") == schema_filter]
+        if status_filter:
+            filtered_recent = [j for j in filtered_recent if j.get("status") == status_filter]
+
+        # Latency per client from aggregate counters
         latency_by_client: List[Dict[str, Any]] = []
-        for azp in sorted(month["azp"].keys()):
-            lat_sum = month["latency_sum"].get(azp, 0.0)
-            lat_count = month["latency_count"].get(azp, 0)
+        for azp in sorted(agg.get("azp", {}).keys()):
+            if client_filter and azp != client_filter:
+                continue
+            lat_sum = agg.get("latency_sum", {}).get(azp, 0.0)
+            lat_count = agg.get("latency_count", {}).get(azp, 0)
             avg_ms = round(lat_sum / lat_count, 0) if lat_count else 0
             latency_by_client.append({
                 "client_id": azp,
-                "docs": month["azp"].get(azp, 0),
+                "docs": agg.get("azp", {}).get(azp, 0),
                 "avg_ms": avg_ms,
                 "avg_s": round(avg_ms / 1000, 1) if avg_ms else 0,
                 "total_ms": round(lat_sum, 0),
@@ -1156,43 +1177,25 @@ async def build_observability_payload() -> Dict[str, Any]:
             })
 
         # Latency from recent jobs (p50/p95/max)
-        durations = []
-        for j in recent:
-            if j.get("duration_s") is not None and j["duration_s"] > 0:
-                durations.append(j["duration_s"])
-        durations.sort()
+        durations = sorted(
+            j["duration_s"] for j in filtered_recent
+            if j.get("duration_s") is not None and j["duration_s"] > 0
+        )
         p50 = durations[len(durations) // 2] if durations else 0
         p95_idx = int(len(durations) * 0.95)
         p95 = durations[min(p95_idx, len(durations) - 1)] if durations else 0
         p_max = max(durations) if durations else 0
 
-        # Throughput: docs per hour for today
-        hour_keys = []
-        for i in range(24):
-            h = now.replace(hour=i, minute=0, second=0, microsecond=0)
-            if h <= now:
-                hour_keys.append(h.strftime("%Y-%m-%dT%H"))
-        hourly = load_redis_counters_bulk("hour", hour_keys)
-        throughput_hourly = [
-            {"hour": hour_keys[i], "total": c["total"]}
-            for i, c in enumerate(hourly)
-        ]
-
-        # Error rate by schema
-        error_by_schema: Dict[str, Dict[str, int]] = {}
-        for key in dims["schemas"]:
-            error_by_schema[key] = {"total": 0, "errors": 0}
-        # Approximate from month counters — we only have global error count,
-        # not per-schema. We'll note this limitation.
-
-        month_total = month["total"]
-        month_duration_avg = round(month["sum_duration_ms"] / month_total, 0) if month_total else 0
-        avg_pdf_kb = round(month["sum_pdf_bytes"] / month_total / 1024, 1) if month_total else 0
+        total = agg.get("total", 0)
+        avg_dur_ms = round(agg.get("sum_duration_ms", 0) / total, 0) if total else 0
+        avg_pdf_kb = round(agg.get("sum_pdf_bytes", 0) / total / 1024, 1) if total else 0
+        done = agg.get("status", {}).get("done", 0)
+        errors = agg.get("status", {}).get("error", 0)
 
         return {
-            "month": month,
-            "today": today,
-            "recent": recent,
+            "agg": agg,
+            "ts": ts,
+            "recent": filtered_recent,
             "dims": dims,
             "latency_by_client": latency_by_client,
             "durations_percentiles": {
@@ -1201,8 +1204,10 @@ async def build_observability_payload() -> Dict[str, Any]:
                 "max_s": round(p_max, 1),
                 "sample_size": len(durations),
             },
-            "throughput_hourly": throughput_hourly,
-            "month_avg_duration_ms": month_duration_avg,
+            "total": total,
+            "done": done,
+            "errors": errors,
+            "avg_dur_ms": avg_dur_ms,
             "avg_pdf_kb": avg_pdf_kb,
         }
 
@@ -1214,27 +1219,46 @@ async def build_observability_payload() -> Dict[str, Any]:
     for c in data["latency_by_client"]:
         c["client_name"] = client_labels.get(c["client_id"], c["client_id"])
 
+    # Available dimensions for filter dropdowns
+    available_clients = [
+        {"id": azp, "label": client_labels.get(azp, azp)}
+        for azp in data["dims"]["clients"]
+    ]
+    available_clients.sort(key=lambda c: c["label"].lower())
+
+    total = data["total"]
+    done = data["done"]
+    errors = data["errors"]
+
     return {
         "generated_at": now.isoformat(),
-        "period": month_key,
+        "period_start": dt_start.isoformat(),
+        "period_end": dt_end.isoformat(),
+        "preset": preset,
+        "filters": {
+            "client": client_filter,
+            "schema": schema_filter,
+            "status": status_filter,
+        },
         "kpis": {
-            "docs_month": data["month"]["total"],
-            "docs_today": data["today"]["total"],
-            "success_rate_pct": round(
-                100.0 * data["month"]["status"].get("done", 0) / data["month"]["total"], 1
-            ) if data["month"]["total"] else 0,
-            "error_count_month": data["month"]["status"].get("error", 0),
-            "avg_duration_s": round(data["month_avg_duration_ms"] / 1000, 1),
+            "docs_total": total,
+            "docs_done": done,
+            "docs_error": errors,
+            "success_rate_pct": round(100.0 * done / total, 1) if total else 0,
+            "error_rate_pct": round(100.0 * errors / total, 1) if total else 0,
+            "avg_duration_s": round(data["avg_dur_ms"] / 1000, 1),
             "avg_pdf_kb": data["avg_pdf_kb"],
-            "active_clients": len(data["month"]["azp"]),
-            "active_schemas": len(data["month"]["schema"]),
+            "active_clients": len(data["agg"].get("azp", {})),
+            "active_schemas": len(data["agg"].get("schema", {})),
         },
         "latency_by_client": data["latency_by_client"],
         "latency_percentiles": data["durations_percentiles"],
-        "throughput_hourly": data["throughput_hourly"],
-        "schemas": data["month"]["schema"],
-        "status": data["month"]["status"],
+        "timeseries": data["ts"],
+        "schemas": data["agg"].get("schema", {}),
+        "status": data["agg"].get("status", {}),
         "recent_jobs": data["recent"][:20],
+        "available_clients": available_clients,
+        "available_schemas": sorted(data["dims"]["schemas"]),
         "environment": {
             "app_version": os.getenv("APP_VERSION", "dev"),
             "namespace": os.getenv("NAMESPACE", "local-dev"),
