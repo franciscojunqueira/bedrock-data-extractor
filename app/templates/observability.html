@@ -244,7 +244,7 @@
       <div class="chart-wrap"><canvas id="chart-timeseries"></canvas></div>
     </div>
     <div class="obs-card">
-      <h3>Latencia media por cliente <span style="font-weight:400;color:var(--text-tertiary);font-size:11px" id="obs-percentiles-inline"></span></h3>
+      <h3>Latencia por cliente (evolucao) <span style="font-weight:400;color:var(--text-tertiary);font-size:11px" id="obs-percentiles-inline"></span></h3>
       <div class="chart-wrap"><canvas id="chart-latency"></canvas></div>
     </div>
   </div>
@@ -398,26 +398,51 @@
     });
   }
 
-  function renderLatencyChart(data) {
-    if (!data || !data.length) return;
+  var LINE_COLORS = ['#1769FF', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6'];
+
+  function renderLatencyChart(latencyTs) {
     var ctx = document.getElementById('chart-latency').getContext('2d');
     if (charts.latency) charts.latency.destroy();
+    if (!latencyTs || !latencyTs.datasets || !latencyTs.datasets.length) {
+      charts.latency = null;
+      return;
+    }
+    var labels = latencyTs.labels.map(function(l) {
+      if (l.length === 10) return l.slice(5); // MM-DD
+      if (l.length >= 13) {
+        try { return new Date(l + ':00:00Z').toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'}); }
+        catch(e) { return l.slice(11) + ':00'; }
+      }
+      return l;
+    });
     charts.latency = new Chart(ctx, {
-      type: 'bar',
+      type: 'line',
       data: {
-        labels: data.map(function(c) { return c.client_name || c.client_id; }),
-        datasets: [{
-          label: 'Avg (s)',
-          data: data.map(function(c) { return c.avg_s; }),
-          backgroundColor: '#1769FF',
-        }],
+        labels: labels,
+        datasets: latencyTs.datasets.map(function(ds, i) {
+          return {
+            label: ds.client_name || ds.client_id,
+            data: ds.data,
+            borderColor: LINE_COLORS[i % LINE_COLORS.length],
+            backgroundColor: LINE_COLORS[i % LINE_COLORS.length] + '18',
+            borderWidth: 2,
+            pointRadius: 2,
+            tension: 0.3,
+            spanGaps: true,
+          };
+        }),
       },
       options: {
-        indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { x: { beginAtZero: true, title: { display: true, text: 'segundos' } } },
+        plugins: {
+          legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } },
+        },
+        scales: {
+          x: { grid: { display: false } },
+          y: { beginAtZero: true, title: { display: true, text: 'segundos' } },
+        },
+        interaction: { mode: 'index', intersect: false },
       },
     });
   }
@@ -530,7 +555,7 @@
       renderKPIs(d.kpis || {});
       renderPercentiles(d.latency_percentiles || {});
       renderTimeseriesChart(d.timeseries || []);
-      renderLatencyChart(d.latency_by_client || []);
+      renderLatencyChart(d.latency_timeseries || {});
       renderLatencyTable(d.latency_by_client || []);
       renderEnvTable(d.environment || {});
       renderRecentJobs(d.recent_jobs || []);

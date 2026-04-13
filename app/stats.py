@@ -1184,6 +1184,36 @@ async def build_observability_payload(
                 agg["latency_sum"] = month_raw.get("latency_sum", {})
                 agg["latency_count"] = month_raw.get("latency_count", {})
 
+        # Latency timeseries: per-client avg latency per bucket
+        storage = _storage_period_for(gran)
+        bucket_pairs = list(_iter_buckets(dt_start, dt_end, gran))
+        bucket_counters = load_redis_counters_bulk(storage, [k for k, _ in bucket_pairs])
+        all_clients_set: set = set()
+        for bc in bucket_counters:
+            for azp in bc.get("latency_count", {}):
+                if client_filter and azp != client_filter:
+                    continue
+                all_clients_set.add(azp)
+        # Build per-client series (top 5 by total docs)
+        client_doc_totals = {azp: agg.get("azp", {}).get(azp, 0) for azp in all_clients_set}
+        top_clients = sorted(client_doc_totals, key=client_doc_totals.get, reverse=True)[:5]
+        latency_ts_labels: List[str] = []
+        latency_ts_data: Dict[str, List[Optional[float]]] = {c: [] for c in top_clients}
+        for (bkey, bdt), bc in zip(bucket_pairs, bucket_counters):
+            if gran == "hour":
+                latency_ts_labels.append(bdt.strftime("%Y-%m-%dT%H"))
+            elif gran == "month":
+                latency_ts_labels.append(bdt.strftime("%Y-%m"))
+            else:
+                latency_ts_labels.append(bdt.strftime("%Y-%m-%d"))
+            for azp in top_clients:
+                ls = bc.get("latency_sum", {}).get(azp, 0.0)
+                lc = bc.get("latency_count", {}).get(azp, 0)
+                if lc > 0:
+                    latency_ts_data[azp].append(round(ls / lc / 1000, 1))
+                else:
+                    latency_ts_data[azp].append(None)
+
         recent = load_recent_jobs(limit=50)
         dims = list_known_dimensions(days=60)
 
@@ -1246,13 +1276,16 @@ async def build_observability_payload(
             "errors": errors,
             "avg_dur_ms": avg_dur_ms,
             "avg_pdf_kb": avg_pdf_kb,
+            "latency_ts_labels": latency_ts_labels,
+            "latency_ts_data": latency_ts_data,
+            "latency_ts_clients": top_clients,
         }
 
     data = await asyncio.to_thread(_compute)
 
-    client_labels = await resolve_client_labels(
-        [c["client_id"] for c in data["latency_by_client"]]
-    )
+    all_azps = set(c["client_id"] for c in data["latency_by_client"])
+    all_azps.update(data["latency_ts_clients"])
+    client_labels = await resolve_client_labels(list(all_azps))
     for c in data["latency_by_client"]:
         c["client_name"] = client_labels.get(c["client_id"], c["client_id"])
 
@@ -1290,6 +1323,17 @@ async def build_observability_payload(
         },
         "latency_by_client": data["latency_by_client"],
         "latency_percentiles": data["durations_percentiles"],
+        "latency_timeseries": {
+            "labels": data["latency_ts_labels"],
+            "datasets": [
+                {
+                    "client_id": azp,
+                    "client_name": client_labels.get(azp, azp),
+                    "data": data["latency_ts_data"][azp],
+                }
+                for azp in data["latency_ts_clients"]
+            ],
+        },
         "timeseries": data["ts"],
         "schemas": data["agg"].get("schema", {}),
         "status": data["agg"].get("status", {}),
