@@ -98,6 +98,15 @@ spec:
             # Azure Cost Management — exibe custos reais no dashboard FinOps.
             # Subscription ID e resource groups nao sao credenciais; a
             # autenticacao usa Managed Identity (DefaultAzureCredential).
+            # Application Insights — connection string via secret.
+            # Criar: oc create secret generic appinsights-creds \
+            #   --from-literal=APPLICATIONINSIGHTS_CONNECTION_STRING='InstrumentationKey=...'
+            - name: APPLICATIONINSIGHTS_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: appinsights-creds
+                  key: APPLICATIONINSIGHTS_CONNECTION_STRING
+                  optional: true
             - name: AZURE_COST_MANAGEMENT_ENABLED
               value: "true"
             - name: AZURE_SUBSCRIPTION_ID
