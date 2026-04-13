@@ -39,18 +39,6 @@ ALLOWED_EXTENSIONS = ('.pdf', '.jpg', '.jpeg', '.png', '.tiff', '.tif', '.bmp')
 
 app = FastAPI(title="Document Extractor API")
 
-# Instrumentacao explicita do FastAPI — garante que requests HTTP inbound
-# aparecem na tabela 'requests' do Application Insights.
-try:
-    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-    FastAPIInstrumentor.instrument_app(
-        app,
-        excluded_urls="livez,readyz,health",
-    )
-    print("✓ FastAPIInstrumentor.instrument_app OK")
-except Exception as _inst_err:  # noqa: BLE001
-    print(f"⚠ FastAPIInstrumentor falhou: {_inst_err}")
-
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 
@@ -158,6 +146,21 @@ def _app_context() -> dict:
 
 @app.on_event("startup")
 async def startup():
+    # Instrumentacao FastAPI para Application Insights — deve rodar no
+    # startup event (dentro do worker Uvicorn), APOS configure_telemetry
+    # ter configurado o exporter. No nivel de modulo nao funciona porque
+    # o Uvicorn com --workers>1 faz fork() antes do exporter existir.
+    try:
+        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+        if not FastAPIInstrumentor().is_instrumented_by_opentelemetry:
+            FastAPIInstrumentor.instrument_app(
+                app,
+                excluded_urls="livez,readyz,health",
+            )
+            print("✓ FastAPIInstrumentor.instrument_app OK (worker startup)")
+    except Exception as e:  # noqa: BLE001
+        print(f"⚠ FastAPIInstrumentor falhou: {e}")
+
     # Seed Redis in a thread so a slow ping doesn't delay the event loop.
     try:
         await asyncio.to_thread(ensure_seed)
