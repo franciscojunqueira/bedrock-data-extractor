@@ -38,6 +38,15 @@ from app import jobs, stats, storage
 ALLOWED_EXTENSIONS = ('.pdf', '.jpg', '.jpeg', '.png', '.tiff', '.tif', '.bmp')
 
 app = FastAPI(title="Document Extractor API")
+
+# Instrumentacao explicita do FastAPI — garante que requests aparecem
+# no Application Insights mesmo com multiplos workers Uvicorn.
+try:
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    FastAPIInstrumentor.instrument_app(app)
+except Exception:  # noqa: BLE001
+    pass  # no-op se pacote nao instalado ou ja instrumentado
+
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 
