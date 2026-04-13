@@ -22,7 +22,7 @@ Infra + modelos provisionados ([01](01_PROVISION_INFRASTRUCTURE.md), [02](02_DEP
 ## Automação
 
 ```bash
-./scripts/azure_configure_rbac.sh dev
+./scripts/azure/configure_rbac.sh dev
 ```
 
 Esse script:
@@ -45,7 +45,7 @@ Você deve ver ≥ 6 assignments.
 ## Teste de ponta a ponta
 
 ```bash
-./scripts/azure_smoke_test.sh dev
+./scripts/azure/smoke_test.sh dev
 ```
 
 Executa uma chamada real contra:

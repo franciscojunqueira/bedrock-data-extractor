@@ -19,20 +19,20 @@
 ### Build da imagem (local, com podman em Mac ARM)
 
 ```bash
-./scripts/build-push.sh v5-async-hybrid
+./scripts/openshift/build-push.sh v5-async-hybrid
 ```
 
-Detalhes em [scripts/build-push.sh](../../scripts/build-push.sh). Faz
+Detalhes em [scripts/openshift/build-push.sh](../../scripts/openshift/build-push.sh). Faz
 `podman build --platform=linux/amd64` e push para
 `quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents:<tag>`.
 
 ### Deploy no OpenShift
 
 ```bash
-./scripts/deploy-openshift.sh dev v5-async-hybrid
+./scripts/openshift/deploy.sh dev v5-async-hybrid
 ```
 
-Detalhes em [scripts/deploy-openshift.sh](../../scripts/deploy-openshift.sh).
+Detalhes em [scripts/openshift/deploy.sh](../../scripts/openshift/deploy.sh).
 Aplica envFrom do OBC (bucket ODF), env vars async, labels/annotations
 Datadog (só em prd) e faz rollout da nova imagem.
 

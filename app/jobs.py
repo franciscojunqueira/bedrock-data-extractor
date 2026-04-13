@@ -51,8 +51,8 @@ log = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Configuracao (env-driven)
 # ---------------------------------------------------------------------------
-JOB_TTL_SECONDS = int(os.getenv("JOB_TTL_SECONDS", "3600"))
-PDF_OBJECT_TTL_SECONDS = int(os.getenv("PDF_OBJECT_TTL_SECONDS", "86400"))
+JOB_TTL_SECONDS = int(os.getenv("JOB_TTL_SECONDS", "300"))
+PDF_OBJECT_TTL_SECONDS = int(os.getenv("PDF_OBJECT_TTL_SECONDS", "600"))
 MAX_CONCURRENT_JOBS_DEFAULT = int(os.getenv("MAX_CONCURRENT_JOBS", "2"))
 CALLBACK_TIMEOUT_SECONDS = int(os.getenv("CALLBACK_TIMEOUT_SECONDS", "10"))
 CALLBACK_MAX_RETRIES = int(os.getenv("CALLBACK_MAX_RETRIES", "3"))
@@ -115,6 +115,9 @@ class JobState:
     result: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
     callback_url: Optional[str] = None
+    classification_type: Optional[str] = None
+    classification_confidence: Optional[float] = None
+    classification_method: Optional[str] = None
 
     def to_api_dict(self) -> Dict[str, Any]:
         """Render for HTTP responses — omits secrets and internal keys."""
@@ -136,6 +139,12 @@ class JobState:
             d["result"] = self.result
         if self.status == STATUS_ERROR and self.error:
             d["error"] = self.error
+        if self.classification_type is not None:
+            d["classification"] = {
+                "detected_type": self.classification_type,
+                "confidence": self.classification_confidence,
+                "method": self.classification_method,
+            }
         return d
 
 
@@ -184,6 +193,12 @@ def _save_state(state: JobState) -> None:
         mapping["result"] = json.dumps(state.result, ensure_ascii=False)
     if state.error:
         mapping["error"] = state.error
+    if state.classification_type is not None:
+        mapping["classification_type"] = state.classification_type
+    if state.classification_confidence is not None:
+        mapping["classification_confidence"] = str(state.classification_confidence)
+    if state.classification_method is not None:
+        mapping["classification_method"] = state.classification_method
     client = _redis()
     client.delete(key)  # clean slate — avoids stale fields on status transitions
     client.hset(key, mapping=mapping)
@@ -270,6 +285,10 @@ def _load_state(job_id: str) -> Optional[JobState]:
             result = json.loads(data["result"])
         except json.JSONDecodeError:
             result = None
+    # Classification confidence stored as string in Redis
+    cls_conf_raw = data.get("classification_confidence")
+    cls_confidence = float(cls_conf_raw) if cls_conf_raw else None
+
     return JobState(
         job_id=data["job_id"],
         status=data.get("status", STATUS_QUEUED),
@@ -285,6 +304,9 @@ def _load_state(job_id: str) -> Optional[JobState]:
         result=result,
         error=data.get("error") or None,
         callback_url=data.get("callback_url") or None,
+        classification_type=data.get("classification_type") or None,
+        classification_confidence=cls_confidence,
+        classification_method=data.get("classification_method") or None,
     )
 
 
@@ -305,7 +327,12 @@ def _validate_submission(
         raise JobError("arquivo vazio")
     if len(file_bytes) > MAX_PDF_BYTES:
         raise JobError(f"arquivo excede o tamanho maximo ({MAX_PDF_BYTES} bytes)")
-    if schema_store.get_schema(schema_name) is None:
+    if schema_name == "auto":
+        # Classificacao dinamica — validar que existe ao menos 1 schema
+        connected, count = schema_store.redis_healthy()
+        if not connected or count == 0:
+            raise JobError("nenhum schema disponivel para classificacao automatica")
+    elif schema_store.get_schema(schema_name) is None:
         raise JobError(f"schema '{schema_name}' nao existe")
     if callback_url:
         parsed = urlparse(callback_url)
@@ -425,7 +452,7 @@ async def _run_job(job_id: str) -> None:
                 except Exception:  # noqa: BLE001
                     pass  # progress is best-effort
 
-            result = await asyncio.to_thread(
+            pipeline_result = await asyncio.to_thread(
                 extraction.run_pipeline,
                 pdf_bytes,
                 state.schema,
@@ -438,7 +465,12 @@ async def _run_job(job_id: str) -> None:
                 state = refreshed
             state.status = STATUS_DONE
             state.progress = "done"
-            state.result = result
+            state.result = pipeline_result.data
+            state.schema = pipeline_result.schema_used
+            if pipeline_result.classification is not None:
+                state.classification_type = pipeline_result.classification.document_type
+                state.classification_confidence = pipeline_result.classification.confidence
+                state.classification_method = pipeline_result.classification.method
             await asyncio.to_thread(_save_state, state)
             await asyncio.to_thread(_increment_stats, state)
             log.info("job %s done schema=%s", job_id, state.schema)
@@ -475,6 +507,12 @@ def _build_callback_payload(state: JobState) -> bytes:
         payload["result"] = state.result
     elif state.status == STATUS_ERROR:
         payload["error"] = state.error
+    if state.classification_type is not None:
+        payload["classification"] = {
+            "detected_type": state.classification_type,
+            "confidence": state.classification_confidence,
+            "method": state.classification_method,
+        }
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 

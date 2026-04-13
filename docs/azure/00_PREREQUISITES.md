@@ -37,7 +37,7 @@ az login
 
 ## 3. Acesso a recursos Azure específicos
 
-- [ ] **Microsoft Foundry**: acesso a deploy de modelos Anthropic. Claude está em preview e disponível apenas em **East US 2** e **Sweden Central**. Verifique em https://ai.azure.com
+- [ ] **Microsoft Foundry**: acesso a deploy de modelos. A cascata usa Mistral Large 3 (principal) + GPT-4.1 (fallback), ambos em **Brazil South** (LGPD). Verifique em https://ai.azure.com
 - [ ] **Azure Marketplace**: permissão para assinar ofertas de terceiros (necessário para Claude). Usuários com Enterprise Agreement podem precisar do admin liberar.
 - [ ] **Registro de providers**: rode uma vez por subscription:
 
@@ -54,36 +54,53 @@ az provider register --namespace Microsoft.ManagedIdentity
 
 ## 4. Naming conventions
 
-Os scripts de provisionamento usam estas convenções (ajuste em `infra/azure/parameters.json`):
+Os scripts de provisionamento usam estas convencoes. O sufixo `xxxx` e
+gerado por `uniqueString()` do Bicep para evitar colisao de nomes globais.
 
-| Recurso | Padrão | Exemplo |
+| Recurso | Padrao | Exemplo |
 |---|---|---|
-| Resource Group | `rg-{app}-{env}` | `rg-bedrock-extractor-dev` |
-| Document Intelligence | `di-{app}-{env}-{region}` | `di-bedrock-dev-brs` |
-| Language Service | `lang-{app}-{env}-{region}` | `lang-bedrock-dev-brs` |
-| Vision | `vis-{app}-{env}-{region}` | `vis-bedrock-dev-brs` |
-| Foundry Hub | `fh-{app}-{env}-{region}` | `fh-bedrock-dev-eus2` |
-| Foundry Project | `fp-{app}-{env}` | `fp-bedrock-dev` |
-| Key Vault | `kv-{app}-{env}-{rand}` | `kv-bedrock-dev-a3f2` |
-| Storage Account | `st{app}{env}{rand}` | `stbedrockdeva3f2` |
-| Managed Identity | `id-{app}-{env}` | `id-bedrock-dev` |
-| Container Registry | `cr{app}{env}{rand}` | `crbedrockdeva3f2` |
-| Container App | `ca-{app}-{env}` | `ca-bedrock-dev` |
-| Log Analytics | `log-{app}-{env}` | `log-bedrock-dev` |
-| App Insights | `appi-{app}-{env}` | `appi-bedrock-dev` |
+| Resource Group | `rg-{app}-{env}` | `rg-pdfhealth-dev` |
+| Resource Group Foundry | `rg-{app}-{env}-foundry` | `rg-pdfhealth-dev-foundry` |
+| Document Intelligence | `di-{app}-{env}-{xxxx}` | `di-pdfhealth-dev-wwpk` |
+| Language Service | `lang-{app}-{env}-{xxxx}` | `lang-pdfhealth-dev-wwpk` |
+| Vision | `vis-{app}-{env}-{xxxx}` | `vis-pdfhealth-dev-wwpk` |
+| AI Foundry | `fh-{app}-{env}-{xxxx}` | `fh-pdfhealth-dev-wwpk` |
+| Key Vault | `kv-{app}-{env}-{xxxx}` | `kv-pdfhealth-dev-wwpk` |
+| Storage Account | `st{app}{env}{xxxx}` | `stpdfhealthdevwwpk` |
+| Managed Identity | `id-{app}-{env}` | `id-pdfhealth-dev` |
+| Log Analytics | `log-{app}-{env}` | `log-pdfhealth-dev` |
+| App Insights | `appi-{app}-{env}` | `appi-pdfhealth-dev` |
+| VNet (rede) | `vnet-{app}-{env}` | `vnet-pdfhealth-dev` |
 
-## 5. Variáveis de entrada
+Todos os recursos em **brazilsouth** (LGPD — residencia de dados).
 
-Copie `infra/azure/parameters.example.json` para `infra/azure/parameters.json` e preencha:
+## 5. Variaveis de entrada
 
+Copie os parameter files de exemplo e preencha:
+
+```bash
+cp infra/azure/main.parameters.example.json infra/azure/main.parameters.json
+cp infra/azure/foundry.parameters.example.json infra/azure/foundry.parameters.json
+cp infra/azure/network.parameters.example.json infra/azure/network.parameters.json
+```
+
+Parametros principais (`main.parameters.json`):
 ```json
 {
-  "appName": "bedrock",
+  "appName": "pdfhealth",
   "environment": "dev",
   "primaryRegion": "brazilsouth",
-  "foundryRegion": "eastus2",
-  "ownerEmail": "seu-email@org.com",
-  "allowedIpRanges": ["0.0.0.0/0"]
+  "ownerEmail": "seu-email@orizon.com.br"
+}
+```
+
+Parametros de rede (`network.parameters.json`) — ver [07_NETWORK_ISOLATION.md](07_NETWORK_ISOLATION.md):
+```json
+{
+  "vnetAddressPrefix": "10.200.0.0/24",
+  "subnetPePrefix": "10.200.0.0/26",
+  "hubVnetId": "",
+  "createDnsZones": true
 }
 ```
 
@@ -100,7 +117,7 @@ ls tests/regression/inputs/ | wc -l   # deve ser ≥ 30
 Gerar golden files rodando o pipeline AWS atual:
 
 ```bash
-python scripts/generate_baseline.py
+python scripts/testing/generate_baseline.py
 ```
 
 ## 7. Checklist final

@@ -2,6 +2,9 @@
 """
 Cliente CLI de demonstracao para extracao assincrona do pdf-extractor.
 
+Autor: Arquitetura de TI — Orizon
+Data:  2026-04-12
+
 Dois modos:
 
     poll     — submete um PDF e polla o job ate concluir; exibe resultado.
@@ -14,12 +17,12 @@ Uso:
     # Polling
     export CLIENT_ID=document-extractor-api
     export CLIENT_SECRET=...
-    ./scripts/client_async_demo.py poll \\
+    ./scripts/testing/client_async_demo.py poll \\
         --pdf tests/regression/inputs/doc.pdf \\
         --schema tiss-medico
 
     # Callback (requer que a URL passada seja alcancavel pelo backend)
-    ./scripts/client_async_demo.py callback \\
+    ./scripts/testing/client_async_demo.py callback \\
         --pdf tests/regression/inputs/doc.pdf \\
         --schema tiss-medico \\
         --listen-host 0.0.0.0 \\

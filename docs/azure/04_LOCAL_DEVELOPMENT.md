@@ -32,7 +32,7 @@ pip install \
 
 ## Variáveis de ambiente
 
-Após rodar `./scripts/azure_provision.sh dev`, o arquivo `.env.azure.dev` é criado com os endpoints. Copie para `.env`:
+Após rodar `./scripts/azure/provision.sh dev`, o arquivo `.env.azure.dev` é criado com os endpoints. Copie para `.env`:
 
 ```bash
 cp .env.azure.dev .env
@@ -95,8 +95,8 @@ PROVIDER=azure uvicorn app.main:app --reload --port 5002 # comportamento novo
 ## Rodar suite de regressão
 
 ```bash
-python scripts/run_regression.py --provider azure
-python scripts/run_regression.py --provider aws
+python scripts/testing/run_regression.py --provider azure
+python scripts/testing/run_regression.py --provider aws
 python scripts/compare_providers.py   # diff dos JSONs
 ```
 
@@ -105,9 +105,9 @@ python scripts/compare_providers.py   # diff dos JSONs
 | Erro | Causa | Solução |
 |---|---|---|
 | `DefaultAzureCredentialError: No credential available` | `az login` expirou | `az login` novamente |
-| `403 Forbidden` em Cognitive Services | RBAC não propagou ou usuário sem role | Rode `./scripts/azure_configure_rbac.sh dev` e aguarde 60s |
+| `403 Forbidden` em Cognitive Services | RBAC não propagou ou usuário sem role | Rode `./scripts/azure/configure_rbac.sh dev` e aguarde 60s |
 | `404` no Foundry Claude | Deployment name errado | Confira com `az cognitiveservices account deployment list` |
-| `KeyVaultErrorException` | Secret inexistente | Rode `./scripts/azure_provision.sh dev` para popular |
+| `KeyVaultErrorException` | Secret inexistente | Rode `./scripts/azure/provision.sh dev` para popular |
 | Latência alta | Região cross-BR↔US2 | Esperado para chamadas Foundry; DI fica em BR South |
 
 ## Próximo passo

@@ -51,7 +51,7 @@ if [[ -n "$FOUNDRY_PARAMS" ]]; then
   export FOUNDRY_REGION=$(jq -r '.parameters.foundryRegion.value' "$FOUNDRY_PARAMS")
   export DEPLOY_FOUNDRY="true"
 else
-  export FOUNDRY_REGION="eastus2"
+  export FOUNDRY_REGION="brazilsouth"
   export DEPLOY_FOUNDRY="false"
 fi
 

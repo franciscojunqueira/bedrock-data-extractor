@@ -2,6 +2,9 @@
 """
 Benchmark de modelos LLM para extração de documentos médicos.
 
+Autor: Arquitetura de TI — Orizon
+Data:  2026-04-12
+
 Roda cada modelo isoladamente nos PDFs de regressão e coleta:
 - Paridade vs golden files AWS
 - Latência por doc (somente LLM, OCR é constante)
@@ -9,10 +12,10 @@ Roda cada modelo isoladamente nos PDFs de regressão e coleta:
 - Taxa de sucesso
 
 Uso:
-    python scripts/benchmark_models.py
-    python scripts/benchmark_models.py --models gpt-4-1,mistral-large-3
-    python scripts/benchmark_models.py --samples 5   # amostra rápida
-    python scripts/benchmark_models.py --json reports/benchmark.json
+    python scripts/testing/benchmark_models.py
+    python scripts/testing/benchmark_models.py --models gpt-4-1,mistral-large-3
+    python scripts/testing/benchmark_models.py --samples 5   # amostra rápida
+    python scripts/testing/benchmark_models.py --json reports/benchmark.json
 """
 
 from __future__ import annotations
@@ -28,14 +31,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 # Importa depois do sys.path
-from scripts.run_regression import diff_structured  # noqa: E402
+from scripts.testing.run_regression import diff_structured  # noqa: E402
 
-DEFAULT_MODELS = ["gpt-4-1", "gpt-5-mini", "mistral-large-3", "mistral-medium-2505"]
+DEFAULT_MODELS = ["mistral-large-3", "gpt-4-1", "mistral-medium-2505"]
 
 # Configs a testar por modelo (além do default)
 CONFIGS = [

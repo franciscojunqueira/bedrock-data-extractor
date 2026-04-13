@@ -228,9 +228,9 @@ USE_HEALTH_ANALYTICS=true
 - Benchmark de modelos completo (JSON): [`tests/regression/benchmark-full.json`](../tests/regression/benchmark-full.json)
 - Benchmark Claude Sonnet 4.6 (JSON): [`tests/regression/benchmark-claude-sonnet-46.json`](../tests/regression/benchmark-claude-sonnet-46.json)
 - Benchmark de modelos (relatório): [`docs/MODEL_BENCHMARK.md`](MODEL_BENCHMARK.md)
-- Comparação entidades médicas: `python scripts/compare_medical_entities.py`
+- Comparação entidades médicas: `python scripts/testing/compare_medical_entities.py`
 - Golden files AWS: [`tests/regression/golden/`](../tests/regression/golden/)
 - Golden files Azure com TA4H: [`tests/regression/golden-azure/`](../tests/regression/golden-azure/)
-- Script de regressão: [`scripts/run_regression.py`](../scripts/run_regression.py)
-- Script de benchmark: [`scripts/benchmark_models.py`](../scripts/benchmark_models.py)
-- Métricas baseline AWS: [`scripts/baseline_metrics.py`](../scripts/baseline_metrics.py)
+- Script de regressão: [`scripts/testing/run_regression.py`](../scripts/testing/run_regression.py)
+- Script de benchmark: [`scripts/testing/benchmark_models.py`](../scripts/testing/benchmark_models.py)
+- Métricas baseline AWS: [`scripts/testing/baseline_metrics.py`](../scripts/testing/baseline_metrics.py)

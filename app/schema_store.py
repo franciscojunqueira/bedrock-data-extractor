@@ -27,6 +27,7 @@ class ExtractionSchema:
     description: str
     prompt_template: str
     json_schema: dict
+    classification_hints: list[str] = field(default_factory=list)
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -36,6 +37,7 @@ class ExtractionSchema:
     @classmethod
     def from_json(cls, raw: str | bytes) -> ExtractionSchema:
         data = json.loads(raw)
+        data.setdefault("classification_hints", [])
         return cls(**data)
 
 
@@ -110,6 +112,7 @@ def ensure_seed() -> None:
         description="Extracao de dados de guias TISS, laudos, solicitacoes e relatorios clinicos brasileiros.",
         prompt_template=TISS_DEFAULT_PROMPT,
         json_schema=TISS_DEFAULT_SCHEMA,
+        classification_hints=["GUIA TISS", "SP/SADT", "SADT", "TUSS", "TISS"],
     )
     save_schema(seed)
     print(f"Seed inserido: schema 'tiss-medico'")

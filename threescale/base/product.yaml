@@ -13,42 +13,60 @@ spec:
   description: "PDF/Document Extractor — Azure Document Intelligence + LLM cascade"
 
   # ---------------------------------------------------------------------------
+  # Metricas customizadas
+  #
+  # `requests` substitui a metrica built-in `hits` para zerar contadores
+  # historicos do periodo pre-migracao. A metrica `hits` continua existindo
+  # (built-in, nao pode ser removida) mas sem mapping rules associadas.
+  # ---------------------------------------------------------------------------
+  metrics:
+    requests:
+      friendlyName: "Requests"
+      unit: "request"
+      description: "Total de requisicoes ao API Gateway"
+
+  # ---------------------------------------------------------------------------
   # Mapping rules — espelham os handlers FastAPI em app/main.py
   # ---------------------------------------------------------------------------
   mappingRules:
     - httpMethod: POST
+      pattern: "/api/classify"
+      metricMethodRef: requests
+      increment: 1
+      last: false
+    - httpMethod: POST
       pattern: "/api/extract"
-      metricMethodRef: hits
+      metricMethodRef: requests
       increment: 1
       last: false
     - httpMethod: GET
       pattern: "/api/schemas"
-      metricMethodRef: hits
+      metricMethodRef: requests
       increment: 1
       last: false
     - httpMethod: POST
       pattern: "/api/schemas"
-      metricMethodRef: hits
+      metricMethodRef: requests
       increment: 1
       last: false
     - httpMethod: GET
       pattern: "/api/schemas/{name}"
-      metricMethodRef: hits
+      metricMethodRef: requests
       increment: 1
       last: false
     - httpMethod: PUT
       pattern: "/api/schemas/{name}"
-      metricMethodRef: hits
+      metricMethodRef: requests
       increment: 1
       last: false
     - httpMethod: DELETE
       pattern: "/api/schemas/{name}"
-      metricMethodRef: hits
+      metricMethodRef: requests
       increment: 1
       last: false
     - httpMethod: GET
       pattern: "/health"
-      metricMethodRef: hits
+      metricMethodRef: requests
       increment: 1
       last: false
 

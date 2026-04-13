@@ -125,13 +125,13 @@ GET /api/extract/jobs/j_abc123 ──►
                                }
 ```
 
-Referência do cliente standalone: [scripts/client_async_demo.py](../scripts/client_async_demo.py).
+Referência do cliente standalone: [scripts/testing/client_async_demo.py](../scripts/testing/client_async_demo.py).
 
 ```bash
 export CLIENT_ID=document-extractor-api
 export CLIENT_SECRET=<secret>
 
-./scripts/client_async_demo.py poll \
+./scripts/testing/client_async_demo.py poll \
   --pdf tests/regression/inputs/doc.pdf \
   --schema tiss-medico \
   --interval 5

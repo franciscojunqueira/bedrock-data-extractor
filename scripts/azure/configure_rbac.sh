@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================================
 # azure_configure_rbac.sh — Aplica roles do usuário dev nos recursos Azure
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
+#
 # ============================================================================
 # A Managed Identity já recebe seus roles via Bicep. Este script concede ao
 # usuário atual (`az ad signed-in-user show`) os roles necessários para
@@ -9,7 +12,7 @@
 
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 ENV="${1:-dev}"
@@ -62,4 +65,4 @@ fi
 
 echo
 echo "✓ RBAC aplicado. Propagação pode levar até 60s."
-echo "  Teste com: ./scripts/azure_smoke_test.sh $ENV"
+echo "  Teste com: ./scripts/azure/smoke_test.sh $ENV"

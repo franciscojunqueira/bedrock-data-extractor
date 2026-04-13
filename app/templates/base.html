@@ -263,6 +263,16 @@ body {
   font-size: 10px; color: var(--text-tertiary);
   text-transform: uppercase; letter-spacing: .4px;
 }
+.header-user-dept {
+  font-size: 10px;
+  color: var(--orizon-blue);
+  font-weight: 600;
+  letter-spacing: .2px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .status-badge {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 11px; font-weight: 500; padding: 3px 8px;
@@ -460,13 +470,17 @@ textarea.mono { font-family: var(--font-mono); font-size: 12px; line-height: 1.6
       <div class="header-status-group" id="header-status"></div>
       {% if user %}
       <div class="header-divider"></div>
-      <div class="header-user">
+      <div class="header-user" title="{{ user.email or '' }}">
         <div class="header-user-avatar">
           {{ (user.name or user.email or 'U')[:2] }}
         </div>
         <div class="header-user-info">
           <span class="header-user-name">{{ user.name or user.email or user.sub }}</span>
-          <span class="header-user-role">{{ user.email or '' }}</span>
+          {% if user.department %}
+          <span class="header-user-dept">{{ user.department }}</span>
+          {% elif user.email %}
+          <span class="header-user-role">{{ user.email }}</span>
+          {% endif %}
         </div>
       </div>
       <a href="/auth/logout" class="btn btn-secondary btn-sm" style="text-decoration:none;">Sair</a>

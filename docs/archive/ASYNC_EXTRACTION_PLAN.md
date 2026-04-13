@@ -30,7 +30,7 @@ Sessão anterior de teste analítico gerou 17 requests via 3scale contra `POST /
 | Questão | Decisão |
 |---|---|
 | Storage do PDF durante processamento | **ObjectBucketClaim ODF/Ceph RGW** (`ocs-storagecluster-ceph-rgw` — padrão do cluster). Bucket S3-compatível, credenciais via Secret auto-gerado |
-| Cliente de demonstração | **Script Python CLI** `scripts/client_async_demo.py` com modos `--poll` e `--callback` + **Deployment opcional** `k8s/samples/async-client-demo.yaml` pra rodar dentro do namespace (backend alcança callback via DNS interno) |
+| Cliente de demonstração | **Script Python CLI** `scripts/testing/client_async_demo.py` com modos `--poll` e `--callback` + **Deployment opcional** `k8s/samples/async-client-demo.yaml` pra rodar dentro do namespace (backend alcança callback via DNS interno) |
 | Callback secret | **Cliente informa no POST** (`callback_secret` no form body); backend usa pra HMAC-SHA256 do payload do callback no header `X-Signature` |
 | Sync endpoint existente | **Coexiste** — `POST /api/extract` permanece funcional, documentado como "best-effort, sem garantia em PDFs grandes"; `POST /api/extract/async` é a recomendação |
 | Job ownership | Baseado em `azp` (authorized party) do JWT — identifica o client_id específico. Um cliente só vê seus próprios jobs (403 se tentar acessar job alheio) |
@@ -182,7 +182,7 @@ pdf-extractor                        Client backend
 
 ### Cliente de demonstração
 
-5. **[scripts/client_async_demo.py](scripts/client_async_demo.py)** — novo script CLI
+5. **[scripts/testing/client_async_demo.py](scripts/testing/client_async_demo.py)** — novo script CLI
    ```
    Usage:
      client_async_demo.py --mode poll    --pdf <path> --schema <name> [--interval 5]
@@ -424,7 +424,7 @@ venv/bin/python -m pytest tests/ -v --cov=app --cov-report=term-missing
 export CLIENT_ID=document-extractor-api
 export CLIENT_SECRET=8uRVkDHWX0DrWZFxzDtJ1Qp47kFCYfb6
 
-venv/bin/python scripts/client_async_demo.py \
+venv/bin/python scripts/testing/client_async_demo.py \
   --mode poll \
   --pdf tests/regression/inputs/2717129319022026-125012.pdf \
   --schema tiss-medico \

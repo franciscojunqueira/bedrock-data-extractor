@@ -150,7 +150,7 @@ inline, o que demanda atenção pra não quebrar o layout visual.
 
 ## Nota adicional: ordem da cascata de modelos LLM
 
-**Bug identificado em 2026-04-12**: o `scripts/azure_provision.sh`
+**Bug identificado em 2026-04-12**: o `scripts/azure/provision.sh`
 gera `FOUNDRY_MODELS=gpt-4-1,gpt-5,gpt-5-mini`, colocando GPT-4.1
 como modelo primário. O benchmark documentado em
 [`docs/MODEL_BENCHMARK.md`](../MODEL_BENCHMARK.md) (linhas 182, 208)
@@ -162,7 +162,7 @@ recomenda explicitamente:
 
 O `k8s/base/secret.env.example` **está correto**
 (`mistral-large-3,gpt-4-1,mistral-medium-2505`). O
-`scripts/azure_provision.sh` e o `.env.azure.dev` gerado estão
+`scripts/azure/provision.sh` e o `.env.azure.dev` gerado estão
 **errados** e foram corrigidos em 2026-04-12.
 
 **Impacto**: a carga de 30+ docs executada em 2026-04-12 usou GPT-4.1

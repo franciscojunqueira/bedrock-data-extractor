@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # ============================================================================
 # azure_deploy_models.sh — Deploy manual de modelos Foundry
-# ============================================================================
-# Uso: ./scripts/azure_deploy_models.sh [dev|staging|prod]
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
 #
-# Os deployments OpenAI (gpt-4-1, gpt-5, gpt-5-mini) são provisionados via
-# Bicep (infra/azure/foundry.bicep). Este script serve para:
+# ============================================================================
+# Uso: ./scripts/azure/deploy_models.sh [dev|staging|prod]
+#
+# Os deployments (mistral-large-3, gpt-4-1, mistral-medium-2505) são
+# provisionados via Bicep (infra/azure/foundry.bicep). Este script serve para:
 #
 #   1. Sanity check dos deployments esperados
 #   2. Deploy OPCIONAL de Claude Sonnet/Haiku SE a subscription for
@@ -22,7 +25,7 @@
 
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 ENV="${1:-dev}"
@@ -34,7 +37,7 @@ FOUNDRY_ACCOUNT=$(az cognitiveservices account list \
 
 if [[ -z "$FOUNDRY_ACCOUNT" || "$FOUNDRY_ACCOUNT" == "null" ]]; then
   echo "✗ Foundry account não encontrado em $FOUNDRY_RG_NAME"
-  echo "  Rode primeiro: ./scripts/azure_provision.sh $ENV" >&2
+  echo "  Rode primeiro: ./scripts/azure/provision.sh $ENV" >&2
   exit 1
 fi
 
@@ -45,33 +48,47 @@ echo "ℹ Subscription:    $SUBSCRIPTION_ID"
 echo
 
 # ----------------------------------------------------------------------------
-# 1. Sanity check dos deployments OpenAI esperados (provisionados via Bicep)
+# 1. Verifica e recria modelos da cascata se ausentes
 # ----------------------------------------------------------------------------
-echo "=== Verificando deployments OpenAI (esperados do Bicep) ==="
-EXPECTED_OPENAI=("gpt-4-1" "gpt-5" "gpt-5-mini")
-MISSING=()
-for dep in "${EXPECTED_OPENAI[@]}"; do
+# Formato: "deployment_name|model_name|model_format|version|capacity"
+# Mistral usa formato 'Mistral AI' e capacity limitada (1 para medium).
+EXPECTED_MODELS=(
+  "mistral-large-3|Mistral-Large-3|Mistral AI|1|10"
+  "gpt-4-1|gpt-4.1|OpenAI|2025-04-14|10"
+  "mistral-medium-2505|mistral-medium-2505|Mistral AI|1|1"
+)
+
+echo "=== Verificando deployments LLM ==="
+ALL_OK=true
+for entry in "${EXPECTED_MODELS[@]}"; do
+  IFS='|' read -r dep_name model_name model_format model_version capacity <<< "$entry"
   if az cognitiveservices account deployment show \
       -g "$FOUNDRY_RG_NAME" -n "$FOUNDRY_ACCOUNT" \
-      --deployment-name "$dep" >/dev/null 2>&1; then
-    echo "  ✓ $dep"
+      --deployment-name "$dep_name" >/dev/null 2>&1; then
+    echo "  ✓ $dep_name"
   else
-    echo "  ✗ $dep (ausente — rode 'az deployment group create' com foundry.bicep)"
-    MISSING+=("$dep")
+    echo "  ✗ $dep_name (ausente) — criando via az CLI..."
+    if az cognitiveservices account deployment create \
+        --name "$FOUNDRY_ACCOUNT" \
+        --resource-group "$FOUNDRY_RG_NAME" \
+        --deployment-name "$dep_name" \
+        --model-name "$model_name" \
+        --model-version "$model_version" \
+        --model-format "$model_format" \
+        --sku-name GlobalStandard \
+        --sku-capacity "$capacity" \
+        --output none 2>&1; then
+      echo "  ✓ $dep_name criado"
+    else
+      echo "  ✗ $dep_name falhou — pode requerer Marketplace subscription"
+      ALL_OK=false
+    fi
   fi
 done
 
-if [[ ${#MISSING[@]} -gt 0 ]]; then
+if [[ "$ALL_OK" != "true" ]]; then
   echo
-  echo "⚠ Deployments OpenAI faltando. Reaplicar Bicep:"
-  echo "  source infra/azure/load_params.sh $ENV"
-  echo "  MI_PRINCIPAL_ID=\$(az identity show -g \$RG_NAME -n id-\$APP_NAME-\$ENVIRONMENT --query principalId -o tsv)"
-  echo "  az deployment group create \\"
-  echo "    -g \$FOUNDRY_RG_NAME \\"
-  echo "    --template-file infra/azure/foundry.bicep \\"
-  echo "    --parameters @\$FOUNDRY_PARAMS_FILE \\"
-  echo "    --parameters managedIdentityPrincipalId=\$MI_PRINCIPAL_ID"
-  exit 1
+  echo "⚠ Alguns modelos falharam. Verifique Marketplace e quotas no portal Azure."
 fi
 
 # ----------------------------------------------------------------------------
@@ -84,7 +101,7 @@ if [[ "$DEPLOY_CLAUDE" != "true" ]]; then
   echo "✓ Todos os deployments OpenAI presentes."
   echo
   echo "Para também deployar Claude Sonnet/Haiku (requer subscription Enterprise/MCA-E):"
-  echo "  DEPLOY_CLAUDE=true ./scripts/azure_deploy_models.sh $ENV"
+  echo "  DEPLOY_CLAUDE=true ./scripts/azure/deploy_models.sh $ENV"
   exit 0
 fi
 

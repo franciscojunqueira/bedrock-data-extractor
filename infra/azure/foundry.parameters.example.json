@@ -4,7 +4,7 @@
   "parameters": {
     "appName": { "value": "pdfhealth" },
     "environment": { "value": "dev" },
-    "foundryRegion": { "value": "eastus2" },
+    "foundryRegion": { "value": "brazilsouth" },
     "ownerEmail": { "value": "CHANGE_ME@example.com" },
     "department": { "value": "CHANGE_ME" }
   }

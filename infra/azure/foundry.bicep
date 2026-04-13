@@ -1,9 +1,15 @@
 // ============================================================================
-// Microsoft Foundry / Azure AI account (East US 2)
+// Microsoft Foundry / Azure AI account (Brazil South)
 // ============================================================================
 // Provisiona um Cognitive Services account do tipo AIServices (AI Foundry)
 // e os deployments dos modelos LLM usados pelo pdf-health-data-extractor:
 // GPT-4.1, GPT-5, GPT-5-mini, Mistral Large 3, Mistral Medium 2505.
+//
+// LGPD: este recurso DEVE ficar na mesma região dos demais serviços
+// cognitivos (brazilsouth) para evitar transferência internacional de
+// dados pessoais sensíveis (dados de saúde). O texto OCR extraído dos
+// documentos é enviado como prompt ao LLM e pode conter CPF, nome,
+// diagnósticos e procedimentos médicos dos titulares.
 // ============================================================================
 
 targetScope = 'resourceGroup'
@@ -15,9 +21,9 @@ param appName string
 @allowed(['dev', 'staging', 'prod'])
 param environment string
 
-@description('Região do Foundry. Claude está disponível em eastus2 ou swedencentral.')
-@allowed(['eastus2', 'swedencentral'])
-param foundryRegion string = 'eastus2'
+@description('Região do Foundry. Default brazilsouth (LGPD — residência de dados no Brasil). GPT-4.1, GPT-5, GPT-5-mini e Mistral Large 3 estão disponíveis em brazilsouth desde 2025.')
+@allowed(['brazilsouth', 'eastus2', 'swedencentral'])
+param foundryRegion string = 'brazilsouth'
 
 @description('Email owner para tagging.')
 param ownerEmail string
@@ -27,6 +33,9 @@ param department string = 'Arquitetura de TI'
 
 @description('Principal ID da Managed Identity que pode invocar os modelos.')
 param managedIdentityPrincipalId string
+
+@description('Desabilitar acesso público (requer Private Endpoints). LGPD: habilitar em produção.')
+param disablePublicAccess bool = false
 
 // ============================================================================
 // Variables
@@ -57,7 +66,7 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
   identity: { type: 'SystemAssigned' }
   properties: {
     customSubDomainName: foundryName
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: disablePublicAccess ? 'Disabled' : 'Enabled'
     disableLocalAuth: false
   }
 }
@@ -72,11 +81,29 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
 // Se futuramente rodando em subscription Enterprise, use
 // scripts/azure_deploy_models.sh para criar Claude Sonnet 4.6 + Haiku 4.5.
 //
-// Modelos OpenAI são provisionados via Bicep (não exigem ModelProviderData).
-// A cascata equivale ao BEDROCK_MODELS do código legado AWS:
-//   gpt-4-1    → primário (rápido, barato, qualidade excelente em JSON)
-//   gpt-5      → fallback para casos que exigem raciocínio profundo
-//   gpt-5-mini → fallback de velocidade/custo entre os dois
+// Cascata de modelos conforme DEFAULT_FOUNDRY_MODELS em app/providers/azure.py:
+//   mistral-large-3      → principal (melhor qualidade na extração TISS)
+//   gpt-4-1              → fallback (rápido, bom em JSON estruturado)
+//   mistral-medium-2505  → fallback de custo
+//
+// NOTA: Modelos Mistral usam format 'Mistral AI' (não 'OpenAI'). A capacity
+// máxima varia por modelo — Mistral aceita até 1 em GlobalStandard.
+
+resource mistralLarge3Deployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
+  parent: foundry
+  name: 'mistral-large-3'
+  sku: {
+    name: 'GlobalStandard'
+    capacity: 10
+  }
+  properties: {
+    model: {
+      format: 'Mistral AI'
+      name: 'Mistral-Large-3'
+      version: '1'
+    }
+  }
+}
 
 resource gpt41Deployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: foundry
@@ -94,44 +121,24 @@ resource gpt41Deployment 'Microsoft.CognitiveServices/accounts/deployments@2024-
     versionUpgradeOption: 'OnceNewDefaultVersionAvailable'
     raiPolicyName: 'Microsoft.DefaultV2'
   }
+  dependsOn: [ mistralLarge3Deployment ]
 }
 
-resource gpt5Deployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
+resource mistralMediumDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: foundry
-  name: 'gpt-5'
+  name: 'mistral-medium-2505'
   sku: {
     name: 'GlobalStandard'
-    capacity: 10
+    capacity: 1
   }
   properties: {
     model: {
-      format: 'OpenAI'
-      name: 'gpt-5'
-      version: '2025-08-07'
+      format: 'Mistral AI'
+      name: 'mistral-medium-2505'
+      version: '1'
     }
-    versionUpgradeOption: 'OnceNewDefaultVersionAvailable'
-    raiPolicyName: 'Microsoft.DefaultV2'
   }
   dependsOn: [ gpt41Deployment ]
-}
-
-resource gpt5MiniDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
-  parent: foundry
-  name: 'gpt-5-mini'
-  sku: {
-    name: 'GlobalStandard'
-    capacity: 10
-  }
-  properties: {
-    model: {
-      format: 'OpenAI'
-      name: 'gpt-5-mini'
-      version: '2025-08-07'
-    }
-    versionUpgradeOption: 'OnceNewDefaultVersionAvailable'
-    raiPolicyName: 'Microsoft.DefaultV2'
-  }
-  dependsOn: [ gpt5Deployment ]
 }
 
 // ============================================================================
@@ -155,6 +162,7 @@ resource miFoundryRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 output foundryAccountName string = foundry.name
 output foundryEndpoint string = foundry.properties.endpoint
 output foundryRegion string = foundryRegion
+output foundryId string = foundry.id
+output mistralLarge3DeploymentName string = mistralLarge3Deployment.name
 output gpt41DeploymentName string = gpt41Deployment.name
-output gpt5DeploymentName string = gpt5Deployment.name
-output gpt5MiniDeploymentName string = gpt5MiniDeployment.name
+output mistralMediumDeploymentName string = mistralMediumDeployment.name

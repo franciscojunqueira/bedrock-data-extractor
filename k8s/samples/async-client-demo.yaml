@@ -2,7 +2,7 @@
 # async-client-demo — Deployment de demonstracao do cliente webhook
 # =============================================================================
 #
-# Roda o script scripts/client_async_demo.py dentro do namespace
+# Roda o script scripts/testing/client_async_demo.py dentro do namespace
 # lab-arquitetura no modo callback. O backend pdf-extractor consegue
 # alcancar esse pod atraves do DNS interno do cluster (Service) para
 # entregar o callback HTTP assinado.
@@ -44,10 +44,13 @@ kind: Service
 metadata:
   name: async-client-demo
   labels:
-    app: async-client-demo
+    app.kubernetes.io/name: async-client-demo
+    app.kubernetes.io/component: demo
+    app.kubernetes.io/part-of: document-extractor
+    app.kubernetes.io/managed-by: script
 spec:
   selector:
-    app: async-client-demo
+    app.kubernetes.io/name: async-client-demo
   ports:
     - name: webhook
       port: 9000
@@ -61,16 +64,19 @@ kind: ConfigMap
 metadata:
   name: async-client-demo-script
   labels:
-    app: async-client-demo
+    app.kubernetes.io/name: async-client-demo
+    app.kubernetes.io/component: demo
+    app.kubernetes.io/part-of: document-extractor
+    app.kubernetes.io/managed-by: script
 data:
-  # Copia exata de scripts/client_async_demo.py. Para atualizar:
+  # Copia exata de scripts/testing/client_async_demo.py. Para atualizar:
   #   oc create configmap async-client-demo-script \
-  #     --from-file=client_async_demo.py=scripts/client_async_demo.py \
+  #     --from-file=client_async_demo.py=scripts/testing/client_async_demo.py \
   #     --dry-run=client -o yaml | oc apply -f -
   client_async_demo.py: |
     # Placeholder — gere via:
     #   oc create configmap async-client-demo-script \
-    #     --from-file=client_async_demo.py=scripts/client_async_demo.py \
+    #     --from-file=client_async_demo.py=scripts/testing/client_async_demo.py \
     #     --dry-run=client -o yaml | oc apply -n lab-arquitetura -f -
 ---
 apiVersion: apps/v1
@@ -78,18 +84,21 @@ kind: Deployment
 metadata:
   name: async-client-demo
   labels:
-    app: async-client-demo
+    app.kubernetes.io/name: async-client-demo
     app.kubernetes.io/component: demo
     app.kubernetes.io/part-of: document-extractor
+    app.kubernetes.io/managed-by: script
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: async-client-demo
+      app.kubernetes.io/name: async-client-demo
   template:
     metadata:
       labels:
-        app: async-client-demo
+        app.kubernetes.io/name: async-client-demo
+        app.kubernetes.io/component: demo
+        app.kubernetes.io/part-of: document-extractor
         tags.datadoghq.com/env: dev
         tags.datadoghq.com/service: async-client-demo
         tags.datadoghq.com/version: v5-async-hybrid

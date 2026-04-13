@@ -16,3 +16,7 @@ spec:
       port: 80
       targetPort: 8000
       protocol: TCP
+    - name: http-direct
+      port: 8000
+      targetPort: 8000
+      protocol: TCP

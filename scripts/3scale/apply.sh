@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 3scale — aplicacao imperativa da config do Product pdf-extractor
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
+#
 # =============================================================================
 #
 # Fallback caso o 3scale Operator nao esteja instalado no cluster do ambiente
@@ -445,6 +448,7 @@ for m in json.load(sys.stdin)['metrics']:
   # passam pelo APIcast. Mantido fora das mapping rules por decisao
   # arquitetural: APIcast devolve 404 em /health via URL publica.
   local rules=(
+    "POST|/api/classify"
     "POST|/api/extract"
     "POST|/api/extract/async"
     "GET|/api/extract/jobs/{job_id}"

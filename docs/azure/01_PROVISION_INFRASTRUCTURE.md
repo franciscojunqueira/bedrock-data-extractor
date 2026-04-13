@@ -19,11 +19,11 @@ Resource Group (Brazil South)
 # removidos do Bicep em 2026-04. A aplicacao roda no OpenShift
 # lab-arquitetura e consome imagens de quay-corp.orizon.com.br.
 
-Resource Group (East US 2)  [opcional, só se usar Foundry Claude]
-└── Microsoft Foundry Hub + Project
-    ├── claude-sonnet-4-6 (preview)
-    ├── claude-haiku-4-5 (preview)
-    └── gpt-4.1 (GA, fallback)
+Resource Group (Brazil South)  [Foundry LLM]
+└── AI Services (Foundry)
+    ├── mistral-large-3      (principal)
+    ├── gpt-4.1              (fallback)
+    └── mistral-medium-2505  (fallback custo)
 ```
 
 ## Opção A — Automação completa (recomendado)
@@ -31,7 +31,7 @@ Resource Group (East US 2)  [opcional, só se usar Foundry Claude]
 Execute o script wrapper que faz **tudo**:
 
 ```bash
-./scripts/azure_provision.sh dev
+./scripts/azure/provision.sh dev
 ```
 
 Esse script:
@@ -76,7 +76,7 @@ az deployment group create \
   --name "deploy-$(date +%Y%m%d-%H%M%S)"
 ```
 
-### B.4. Resource Group + Foundry em East US 2 (opcional)
+### B.4. Resource Group + Foundry (Brazil South)
 
 ```bash
 az group create \
@@ -93,7 +93,7 @@ az deployment group create \
 ### B.5. Verificação
 
 ```bash
-./scripts/azure_verify.sh dev
+./scripts/azure/verify.sh dev
 ```
 
 O script testa:
@@ -140,9 +140,9 @@ Com os SKUs default:
 |---|---|---|
 | `MissingSubscriptionRegistration` | Provider não registrado | Rode `az provider register` do [00_PREREQUISITES.md](00_PREREQUISITES.md) |
 | `SkuNotAvailable` | Cota esgotada na região | Mude região ou pedir aumento de cota |
-| `ClaudeModelNotAvailable` | Região errada | Foundry Claude só em East US 2 / Sweden Central |
+| `DeploymentModelNotSupported` | Modelo nao disponivel na regiao | Verificar disponibilidade em brazilsouth no Azure AI Foundry portal |
 | `InsufficientPermissions` | Falta User Access Administrator | Admin da subscription precisa promover você |
-| `NameAlreadyExists` (Storage/KV) | Nomes globais já usados | Script gera sufixo aleatório; rode `./scripts/azure_provision.sh --regenerate-suffix` |
+| `NameAlreadyExists` (Storage/KV) | Nomes globais já usados | Script gera sufixo aleatório; rode `./scripts/azure/provision.sh --regenerate-suffix` |
 
 ## Próximo passo
 

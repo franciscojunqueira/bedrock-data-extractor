@@ -455,7 +455,7 @@ local pode ainda estar como bedrock-data-extractor até rodar
   assíncronos), sidecar Redis (PVC).
 - **Imagem atual**: `quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents:v5-async-hybrid`
   (Mac ARM build via `podman build --platform=linux/amd64`, pushed pelo
-  `scripts/build-push.sh`).
+  `scripts/openshift/build-push.sh`).
 - **Azure (sandbox)**: resources em `rg-pdfhealth-dev` (Brazil South) +
   `rg-pdfhealth-dev-foundry` (East US 2). Recursos: Document Intelligence,
   Vision, Language (TA4H), Key Vault (pré-provisionado, não consumido pela

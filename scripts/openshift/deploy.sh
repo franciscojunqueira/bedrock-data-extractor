@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Deploy orquestrado do extract-documents + cliente demo no OpenShift.
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
+#
 #
 # Este script e idempotente e reaplica apenas o que precisa. Voltado ao
 # caminho atual em que o Deployment foi criado via OpenShift Web Console
@@ -18,15 +21,15 @@
 # PRE-REQUISITOS
 #   - oc logado no cluster (contexto lab-arquitetura)
 #   - .env com DATADOG_KEY (opcional, mas recomendado)
-#   - imagem ja no quay: ./scripts/build-push.sh TAG
+#   - imagem ja no quay: ./scripts/openshift/build-push.sh TAG
 #
 # USO
-#   ./scripts/deploy-openshift.sh <env> <tag> [--with-demo]
+#   ./scripts/openshift/deploy.sh <env> <tag> [--with-demo]
 # =============================================================================
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$REPO_ROOT"
 
 ENVIRONMENT="${1:-}"
@@ -48,6 +51,11 @@ warn() { printf '\033[33m[warn]\033[0m %s\n' "$*" >&2; }
 NAMESPACE="lab-arquitetura"  # hoje so dev; hml/prd adicionar mapping
 REGISTRY="quay-corp.orizon.com.br/ocpdh_lab-arquitetura"
 IMAGE_REF="${REGISTRY}/extract-documents:${TAG}"
+
+# Labels padrao do projeto — permite listar tudo com:
+#   oc get all -l app.kubernetes.io/part-of=document-extractor
+LABEL_PARTOF="app.kubernetes.io/part-of=document-extractor"
+LABEL_MANAGED="app.kubernetes.io/managed-by=script"
 
 oc whoami >/dev/null 2>&1 || err "oc nao esta logado — 'oc login --token=...' primeiro"
 oc project "$NAMESPACE" >/dev/null 2>&1 || err "nao e possivel usar o projeto $NAMESPACE"
@@ -90,6 +98,9 @@ if [[ "$ENVIRONMENT" == "prd" ]]; then
     oc create secret generic datadog-creds \
       --from-literal=DD_API_KEY="$DD_KEY" \
       --dry-run=client -o yaml | oc apply -f - >/dev/null
+    oc label secret datadog-creds \
+      "app.kubernetes.io/name=extract-documents" "app.kubernetes.io/component=observability" \
+      "$LABEL_PARTOF" "$LABEL_MANAGED" --overwrite >/dev/null
     ok "  secret datadog-creds ok (key len ${#DD_KEY})"
   else
     warn "  .env sem DATADOG_KEY — secret nao criado (overlay prd marca como optional)"
@@ -104,8 +115,8 @@ fi
 info "[3/6] aplicando env vars async + envFrom..."
 oc set env deployment/extract-documents \
   MAX_CONCURRENT_JOBS=2 \
-  JOB_TTL_SECONDS=3600 \
-  PDF_OBJECT_TTL_SECONDS=86400 \
+  JOB_TTL_SECONDS=300 \
+  PDF_OBJECT_TTL_SECONDS=600 \
   MAX_PDF_BYTES=20971520 \
   CALLBACK_TIMEOUT_SECONDS=10 \
   CALLBACK_MAX_RETRIES=3 \
@@ -197,16 +208,20 @@ if [[ "$WITH_DEMO" == "1" ]]; then
     warn "  DEMO_CLIENT_SECRET nao setado — skipping demo setup"
     warn "  export DEMO_CLIENT_SECRET=... e rode este script novamente"
   else
+    DEMO_LABELS=("app.kubernetes.io/name=async-client-demo" "app.kubernetes.io/component=demo" "$LABEL_PARTOF" "$LABEL_MANAGED")
+
     oc create secret generic async-client-demo-creds \
       --from-literal=CLIENT_ID="$CLIENT_ID" \
       --from-literal=CLIENT_SECRET="$CLIENT_SECRET" \
       --dry-run=client -o yaml | oc apply -f - >/dev/null
+    oc label secret async-client-demo-creds "${DEMO_LABELS[@]}" --overwrite >/dev/null
 
     # Script + PDF como configmaps (sem apply, pra evitar overflow de
     # annotation last-applied em binary data do PDF)
     oc delete configmap async-client-demo-script --ignore-not-found >/dev/null
     oc create configmap async-client-demo-script \
-      --from-file=client_async_demo.py=scripts/client_async_demo.py >/dev/null
+      --from-file=client_async_demo.py=scripts/testing/client_async_demo.py >/dev/null
+    oc label configmap async-client-demo-script "${DEMO_LABELS[@]}" --overwrite >/dev/null
 
     if ! oc get configmap async-client-demo-pdf >/dev/null 2>&1; then
       # Usa o menor PDF do regression set
@@ -214,6 +229,7 @@ if [[ "$WITH_DEMO" == "1" ]]; then
       [[ -f "$SMALL_PDF" ]] || err "  sem PDFs de amostra em tests/regression/inputs/"
       oc create configmap async-client-demo-pdf \
         --from-file=sample.pdf="$SMALL_PDF" >/dev/null
+      oc label configmap async-client-demo-pdf "${DEMO_LABELS[@]}" --overwrite >/dev/null
       ok "  configmap pdf criado (sample=$SMALL_PDF)"
     fi
 
@@ -222,7 +238,8 @@ if [[ "$WITH_DEMO" == "1" ]]; then
     # (manifest tem placeholder)
     oc delete configmap async-client-demo-script --ignore-not-found >/dev/null
     oc create configmap async-client-demo-script \
-      --from-file=client_async_demo.py=scripts/client_async_demo.py >/dev/null
+      --from-file=client_async_demo.py=scripts/testing/client_async_demo.py >/dev/null
+    oc label configmap async-client-demo-script "${DEMO_LABELS[@]}" --overwrite >/dev/null
     oc rollout restart deployment/async-client-demo >/dev/null
     oc rollout status deployment/async-client-demo --timeout=180s
     ok "  demo rodando"
@@ -235,6 +252,6 @@ fi
 printf '\n'
 ok "deploy concluido — image=$IMAGE_REF env=$ENVIRONMENT"
 info "sanity:"
-info "  oc get pods -l app=extract-documents"
+info "  oc get all -l app.kubernetes.io/part-of=document-extractor"
 info "  oc logs deployment/extract-documents -c extract-documents --tail=20"
 info "  curl -sS https://pdf-extractor-lab-arquitetura-${ENVIRONMENT}-apicast-staging.api.ocpdh.orizon.com.br/health -H 'Authorization: Bearer \$TOKEN'"

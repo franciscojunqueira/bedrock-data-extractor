@@ -32,7 +32,7 @@ Quotas Claude em subscriptions DevTest = **0 por design**, não via quota reques
 | 2 fallback | `gpt-5` (GA) | — | Reasoning profundo para casos ambíguos (26.6s, 1565 tok) |
 | 3 fallback | `gpt-5-mini` (GA) | claude-haiku-4-5 | Meio-termo custo/latência (16.2s, 838 tok) |
 
-**Reversibilidade:** se no futuro o projeto migrar para subscription Enterprise, rodar `DEPLOY_CLAUDE=true ./scripts/azure_deploy_models.sh dev` adiciona Claude à cascata sem mudar nenhum código de aplicação.
+**Reversibilidade:** se no futuro o projeto migrar para subscription Enterprise, rodar `DEPLOY_CLAUDE=true ./scripts/azure/deploy_models.sh dev` adiciona Claude à cascata sem mudar nenhum código de aplicação.
 
 **Impacto no plano:** Fase 3 (LLM swap) agora adapta `bedrock_client.py` para `AzureProvider` que usa o **openai SDK (`AzureOpenAI`)** ao invés do `anthropic SDK (AnthropicFoundry)`. A lógica de retry/backoff/fallback de modelos é portada 1:1, só muda a API do cliente.
 
@@ -54,7 +54,7 @@ Quotas Claude em subscriptions DevTest = **0 por design**, não via quota reques
 
 **Contexto:** D2 havia adiado a Fase 0 por falta de cotas Bedrock na conta `168949692203`. A Orizon forneceu novas credenciais (`fjunqueira-orizon`) na mesma conta, agora com acesso completo a Claude Sonnet 4, Haiku 4.5, Llama 4 Maverick, Comprehend Medical e Rekognition.
 
-**Execução:** `python scripts/generate_baseline.py --force` → **39/39 sucesso, 0 erros**. Golden files em [tests/regression/golden/](../tests/regression/golden/) (39 JSONs).
+**Execução:** `python scripts/testing/generate_baseline.py --force` → **39/39 sucesso, 0 erros**. Golden files em [tests/regression/golden/](../tests/regression/golden/) (39 JSONs).
 
 **Stack efetivo do baseline:**
 
@@ -73,7 +73,7 @@ Quotas Claude em subscriptions DevTest = **0 por design**, não via quota reques
 - ✅ Critério "paridade de JSON ≥ 98%" das Fases 3-10 agora é mensurável contra a configuração real de produção (Claude Sonnet 4 + Comprehend Medical + Rekognition).
 - Pendente: item 0.6 (métricas de tempo/custo por doc).
 
-**Métricas coletadas:** pendente — o script atual não mede tempo/custo por doc. Criar `scripts/baseline_metrics.py` em follow-up se necessário para cumprir item 0.6 do plano.
+**Métricas coletadas:** pendente — o script atual não mede tempo/custo por doc. Criar `scripts/testing/baseline_metrics.py` em follow-up se necessário para cumprir item 0.6 do plano.
 
 ### D4 — Deploy em OpenShift on-prem ao invés de Azure Container Apps (decidido 2026-04-10)
 
@@ -169,7 +169,7 @@ Quotas Claude em subscriptions DevTest = **0 por design**, não via quota reques
 - [x] 0.3. Congelar versão atual como release `v3.0-aws-final` (tag git) — `505752e`
 - [x] 0.4. Coletar **dataset de regressão**: 39 PDFs reais em [tests/regression/inputs/](../tests/regression/inputs/) (TISS + laudos + solicitações)
 - [x] 0.5. Executar a suite atual e registrar JSON de saída por documento como **baseline AWS** (golden files) — 39/39 em [tests/regression/golden/](../tests/regression/golden/). Ver **D3** para ressalvas (Llama-4 ao invés de Claude, sem Comprehend Medical).
-- [x] 0.6. Documentar métricas atuais — via `scripts/baseline_metrics.py --timing`:
+- [x] 0.6. Documentar métricas atuais — via `scripts/testing/baseline_metrics.py --timing`:
     - Texto: média 2105 chars/doc, mediana 1736
     - Cobertura campos obrigatórios: 98.1% seções top-level, 82.1% beneficiário, 96.6% profissional
     - Procedimentos: média 41.6/doc, 99.9% com nome preenchido
@@ -525,5 +525,5 @@ git push origin v3.0-aws-final
 mkdir -p tests/regression/{inputs,golden}
 # copiar PDFs reais para tests/regression/inputs/
 # script de geração de golden files
-python scripts/generate_baseline.py tests/regression/inputs tests/regression/golden
+python scripts/testing/generate_baseline.py tests/regression/inputs tests/regression/golden
 ```

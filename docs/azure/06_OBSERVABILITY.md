@@ -1,74 +1,123 @@
-# Observabilidade — Application Insights e Dashboards
+# Observabilidade — Estrategia por ambiente
 
-## Métricas customizadas
+A aplicacao usa **OpenTelemetry** como camada de abstraçao para telemetria.
+O backend de exportacao varia por ambiente:
 
-| Métrica | Unidade | Dimensões |
+| Ambiente | Subscription | Cluster | Backend | Configuracao |
+|---|---|---|---|---|
+| Sandbox | Orizon-Sandbox | ocpdh | **Azure Application Insights** | `APPLICATIONINSIGHTS_CONNECTION_STRING` |
+| Dev | Orizon Produtos DEV | ocpdh | **Datadog APM** | DaemonSet DD Agent + env vars `DD_*` |
+| Prod | Orizon Produtos PRD | ocppr | **Datadog APM** | DaemonSet DD Agent + env vars `DD_*` |
+
+**Application Insights e provisionado apenas na subscription Sandbox**
+(via `main.bicep`). Nas subscriptions Produtos (DEV e PRD), a
+observabilidade e feita inteiramente pelo **Datadog**, que ja esta
+operacional nos clusters ocpdh e ocppr.
+
+## Sandbox — Application Insights
+
+### Quando esta ativo
+
+O modulo `app/telemetry.py` verifica a env var
+`APPLICATIONINSIGHTS_CONNECTION_STRING`. Se estiver definida, configura o
+exporter Azure Monitor. Se nao, telemetria vira no-op (app funciona
+normalmente).
+
+### Metricas e spans exportados
+
+| Metrica / Span | Tipo | Atributos |
 |---|---|---|
-| `extraction.duration` | ms | provider, method, status |
-| `extraction.pages` | count | provider |
-| `extraction.cost_estimate_usd` | decimal | provider, service |
-| `llm.tokens_in` / `llm.tokens_out` | count | model |
-| `llm.retries` | count | model, reason |
-| `ocr.fallback_used` | count | from_method, to_method |
+| `extraction.duration` | Histogram (ms) | provider, method, status |
+| `llm.tokens_in` / `llm.tokens_out` | Histogram | model |
+| `ocr.fallback_used` | Counter | from_method, to_method |
+| `azure.extract_text` | Span | provider, pdf.size_mb, ocr.method, text.length |
+| `azure.extract_structured_data` | Span | provider, text.length, models.configured |
+| `azure.llm.invoke` | Span | model, attempt, llm.max_tokens, tokens_in, tokens_out |
 
-## Instrumentação OpenTelemetry
+**LGPD**: nenhum conteudo de documento, prompt ou dado de paciente e incluido
+nos spans ou metricas — apenas valores numericos.
 
-Exemplo (a ser adicionado em `app/telemetry.py` pelo agente na Fase 8):
+### Consulta no portal Azure
 
-```python
-from azure.monitor.opentelemetry import configure_azure_monitor
-from opentelemetry import trace, metrics
-
-configure_azure_monitor(
-    connection_string=os.environ["APPLICATIONINSIGHTS_CONNECTION_STRING"]
-)
-
-tracer = trace.get_tracer("bedrock-extractor")
-meter = metrics.get_meter("bedrock-extractor")
-
-extraction_duration = meter.create_histogram(
-    "extraction.duration",
-    unit="ms",
-    description="Tempo total de extração ponta a ponta"
-)
+```
+Application Insights → appi-pdfhealth-dev → Logs (Kusto)
 ```
 
-Uso:
-```python
-with tracer.start_as_current_span("extract_text") as span:
-    span.set_attribute("provider", "azure")
-    span.set_attribute("method", "doc_intelligence")
-    # ...
-    extraction_duration.record(elapsed_ms, {"provider": "azure"})
+Queries uteis:
+
+```kusto
+// Latencia p95 por modelo nos ultimos 7 dias
+dependencies
+| where name startswith "azure.llm.invoke"
+| summarize p95=percentile(duration, 95) by tostring(customDimensions.model)
+| order by p95 desc
+
+// Erros de extracao
+requests
+| where success == false
+| summarize count() by bin(timestamp, 1h)
+| render timechart
 ```
 
-## Dashboard
+## Dev / Prod — Datadog
 
-Rode:
+Nas subscriptions Produtos, a observabilidade e feita pelo Datadog:
 
-```bash
-./scripts/azure_create_dashboard.sh dev
-```
+### Componentes
 
-Cria dashboard JSON com:
-- Gráfico de latência p50/p95/p99 por provider
-- Taxa de erro por endpoint
-- Custo estimado acumulado diário
-- Top 10 documentos mais lentos
-- Comparativo A/B quando `/api/extract?compare=true` estiver ativo
+| Componente | Descricao |
+|---|---|
+| **DaemonSet DD Agent** | Coleta metricas de infra em cada node do cluster |
+| **Admission Controller** | Injeta sidecar de tracing via label `admission.datadoghq.com/enabled: "true"` |
+| **Unified Service Tagging** | Labels `tags.datadoghq.com/{env,service,version}` no pod template |
+| **Log Collection** | Annotation `ad.datadoghq.com/extract-documents.logs` para coleta automatica |
 
-## Alertas
+### Configuracao
 
-```bash
-./scripts/azure_create_alerts.sh dev
-```
+Aplicada exclusivamente pelo overlay `k8s/overlays/prd/` e pelo
+`scripts/openshift/deploy.sh` (condicional a `env == prd`):
 
-Cria:
-- Error rate > 5% em 5 min → email
-- Latência p95 > 30s em 10 min → email
-- Custo diário > $X → email
-- Foundry 429 rate > 10/min → email
+| Env var | Valor | Descricao |
+|---|---|---|
+| `DD_AGENT_HOST` | `status.hostIP` (fieldRef) | IP do DD Agent no node |
+| `DD_SERVICE` | `extract-documents` | Nome do servico |
+| `DD_ENV` | `prd` | Ambiente |
+| `DD_VERSION` | Tag da imagem | Versao |
+| `DD_TRACE_ENABLED` | `true` | Habilita APM |
+| `DD_LOGS_INJECTION` | `true` | Correlacao trace ↔ log |
+| `DD_RUNTIME_METRICS_ENABLED` | `true` | Metricas de runtime Python |
 
-## Próximo passo
+Secret `datadog-creds` com `DD_API_KEY` — criado por `deploy.sh` etapa 2.
 
-Siga para [07_MIGRATION_CHECKLIST.md](07_MIGRATION_CHECKLIST.md) — o checklist de cutover.
+### O que NAO vai para o Datadog
+
+A `APPLICATIONINSIGHTS_CONNECTION_STRING` nao e configurada em Dev/Prod.
+O modulo `app/telemetry.py` detecta a ausencia e desativa o exporter Azure
+Monitor — os spans e histogramas do OpenTelemetry continuam existindo como
+objetos no-op (sem overhead), enquanto o DD Agent coleta via auto-instrumentacao.
+
+## Dashboards internos (todos os ambientes)
+
+Independentes do backend de telemetria, os dashboards internos funcionam
+em qualquer ambiente porque usam **Redis diretamente**:
+
+| Rota | Dashboard | Fonte |
+|---|---|---|
+| `/estatisticas` | FinOps | Redis (volume, top clientes) + Azure Cost Management |
+| `/observabilidade` | Operacional | Redis (latencia por cliente, throughput/hora, error rate) |
+
+## Logging
+
+A aplicacao loga para stdout (padrao 12-factor):
+
+| Ambiente | Coleta | Destino |
+|---|---|---|
+| Sandbox | `oc logs` (manual) | Efemero (stdout) |
+| Dev / Prod | DD Agent (auto-discovery via annotation) | Datadog Log Management |
+
+Logs sanitizados: `_safe_traceback()` trunca tracebacks em 200 chars/linha
+para evitar vazamento de PHI (LGPD).
+
+## Proximo passo
+
+Siga para [07_NETWORK_ISOLATION.md](07_NETWORK_ISOLATION.md) — isolamento de rede com Private Endpoints.

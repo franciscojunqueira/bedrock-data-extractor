@@ -28,7 +28,7 @@ oc create secret generic async-client-demo-creds \
 
 # 2. ConfigMap com o script Python (sobrescreve o placeholder do manifest)
 oc create configmap async-client-demo-script \
-  --from-file=client_async_demo.py=../../scripts/client_async_demo.py \
+  --from-file=client_async_demo.py=../../scripts/testing/client_async_demo.py \
   --dry-run=client -o yaml | oc apply -n lab-arquitetura -f -
 
 # 3. ConfigMap com um PDF de teste
@@ -83,7 +83,7 @@ listening for callback on http://0.0.0.0:9000/webhook (timeout 300s)
 
 ```bash
 oc create configmap async-client-demo-script \
-  --from-file=client_async_demo.py=../../scripts/client_async_demo.py \
+  --from-file=client_async_demo.py=../../scripts/testing/client_async_demo.py \
   --dry-run=client -o yaml | oc apply -n lab-arquitetura -f -
 
 oc rollout restart deployment/async-client-demo -n lab-arquitetura

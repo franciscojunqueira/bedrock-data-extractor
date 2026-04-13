@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Keycloak (RHSSO) — Web Origins setup para CORS do Dev Portal
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
+#
 # =============================================================================
 #
 # Cria/atualiza um client public dedicado 'devportal-swagger' no realm do

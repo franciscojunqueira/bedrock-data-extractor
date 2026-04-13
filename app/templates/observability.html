@@ -211,8 +211,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/chart.umd.min.js" defer></script>
-<script defer>
+<script src="/static/js/chart.umd.min.js"></script>
+<script>
 (function() {
   var charts = {};
 
@@ -283,7 +283,13 @@
     charts.throughput = new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: data.map(function(h) { return (h.hour || '').slice(11) + ':00'; }),
+        labels: data.map(function(h) {
+          // h.hour é UTC (ex: "2026-04-12T20"), converter para hora local
+          try {
+            var d = new Date(h.hour + ':00:00Z');
+            return d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+          } catch(e) { return (h.hour || '').slice(11) + ':00'; }
+        }),
         datasets: [{
           label: 'Docs/hora',
           data: data.map(function(h) { return h.total; }),

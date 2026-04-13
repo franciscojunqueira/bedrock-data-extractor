@@ -227,3 +227,47 @@ def ensure_bucket_exists() -> None:
             client.create_bucket(Bucket=name)
         else:
             raise
+
+
+# ---------------------------------------------------------------------------
+# LGPD — Limpeza de PDFs órfãos
+# ---------------------------------------------------------------------------
+# Se o worker crashar antes do finally em jobs._run_job(), o PDF pode
+# ficar indefinidamente no bucket. Esta função deleta objetos no prefixo
+# jobs/ mais velhos que PDF_OBJECT_TTL_SECONDS como fallback de segurança.
+
+_PDF_OBJECT_TTL = int(os.getenv("PDF_OBJECT_TTL_SECONDS", "600"))
+
+
+def cleanup_orphan_pdfs() -> int:
+    """Delete job PDFs older than PDF_OBJECT_TTL_SECONDS. Returns count deleted.
+
+    Chamada no startup da app e pode ser agendada periodicamente.
+    Garante que dados de saúde não permaneçam no bucket além do TTL
+    mesmo se a deleção no pipeline falhar (LGPD Art. 16).
+    """
+    client = get_s3_client()
+    bucket = _bucket_name()
+    deleted = 0
+    cutoff = time.time() - _PDF_OBJECT_TTL
+
+    try:
+        paginator = client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=bucket, Prefix="jobs/"):
+            for obj in page.get("Contents", []):
+                last_modified = obj.get("LastModified")
+                if last_modified and last_modified.timestamp() < cutoff:
+                    try:
+                        client.delete_object(Bucket=bucket, Key=obj["Key"])
+                        deleted += 1
+                        log.info("cleanup: deleted orphan pdf %s (age=%ds)",
+                                 obj["Key"],
+                                 int(time.time() - last_modified.timestamp()))
+                    except (BotoCoreError, ClientError) as e:
+                        log.warning("cleanup: failed to delete %s: %s", obj["Key"], e)
+    except (BotoCoreError, ClientError) as e:
+        log.warning("cleanup_orphan_pdfs failed: %s", e)
+
+    if deleted:
+        log.info("cleanup_orphan_pdfs: removed %d orphan files", deleted)
+    return deleted

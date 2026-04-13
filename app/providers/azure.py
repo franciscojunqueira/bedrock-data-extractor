@@ -1,13 +1,13 @@
-"""Provider Azure — cascata de modelos OpenAI via Azure AI Foundry.
+"""Provider Azure — cascata de modelos LLM via Azure AI Foundry.
 
 Introduzido na Fase 3 da migração AWS → Azure. Substitui o Bedrock pela
-cascata OpenAI (``gpt-4-1`` → ``gpt-5`` → ``gpt-5-mini``) rodando no endpoint
-Foundry autenticado via Managed Identity (``DefaultAzureCredential``).
+cascata ``mistral-large-3`` → ``gpt-4-1`` → ``mistral-medium-2505`` rodando
+no endpoint Foundry em **Brazil South** (LGPD — residência de dados).
 
-Decisão D1 (Fase 1.5): Claude não está disponível em assinaturas MSDN/DevTest
-("only Enterprise and MCA-E subscriptions are eligible for Claude"), por isso
-usamos o SDK ``openai`` apontado para o endpoint Foundry em vez do SDK
-``anthropic``. Esse padrão foi validado ao vivo no benchmark da Fase 1.5.
+O Mistral Large 3 é o modelo principal da solução, com melhor qualidade
+na extração de guias TISS. GPT-4.1 e Mistral Medium servem como fallback.
+
+Autenticação via Managed Identity (``DefaultAzureCredential``) ou API key.
 
 Fase 4: ``extract_text`` agora usa **Document Intelligence** (``prebuilt-layout``)
 como OCR principal, com ``pypdf`` como fallback leve para PDFs nativos bem
@@ -51,13 +51,10 @@ DEFAULT_FOUNDRY_MODELS = ["mistral-large-3", "gpt-4-1", "mistral-medium-2505"]
 FOUNDRY_API_VERSION = "2024-10-21"
 
 # Configuração per-model: temperatura ótima descoberta no benchmark.
-# GPT-5 não aceita temperature custom — omitido propositalmente.
 DEFAULT_MODEL_CONFIG: dict[str, dict] = {
     "mistral-large-3":     {"temperature": 0.1},
     "gpt-4-1":             {"temperature": 0.0},
     "mistral-medium-2505": {"temperature": 0.1},
-    "gpt-5":               {},  # rejeita temperature custom
-    "gpt-5-mini":          {},  # idem
 }
 
 
@@ -147,6 +144,20 @@ class AzureProvider(ExtractorProvider):
         )
 
         self._models: list[str] = _get_foundry_models()
+
+    # ------------------------------------------------------------------
+    # Public accessors (used by app.classifier for LLM reuse)
+    # ------------------------------------------------------------------
+
+    @property
+    def llm_client(self):
+        """AzureOpenAI client — reutilizado pelo classificador."""
+        return self._client
+
+    @property
+    def models(self) -> list[str]:
+        """Lista de model IDs configurados na cascata Foundry."""
+        return list(self._models)
 
     # ------------------------------------------------------------------
     # Interface ExtractorProvider

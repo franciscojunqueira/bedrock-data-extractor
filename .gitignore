@@ -29,6 +29,7 @@ wheels/
 .env.azure.dev
 .env.azure.staging
 .env.azure.prod
+.env.loadtest
 
 # Kustomize secrets (per-environment, nao versionar)
 k8s/overlays/*/secret.env
@@ -50,9 +51,25 @@ tests/regression/inputs/
 tests/regression/golden/
 tests/regression/golden-azure/
 
-# Claude Code / plugins
+# AI tools / plugins
 .claude/
 .remember/
+.cursorrules
+.windsurfrules
+.opencode.json
+.mcp.json
+AGENTS.md
+GEMINI.md
+
+# Test artifacts
+.coverage
+htmlcov/
+.pytest_cache/
+
+# 3scale credentials (per-environment)
+scripts/3scale/env.dev.sh
+scripts/3scale/env.hml.sh
+scripts/3scale/env.prd.sh
 
 # IDE
 .vscode/
@@ -65,10 +82,12 @@ tests/regression/golden-azure/
 .DS_Store
 Thumbs.db
 
-# Temporary files
-test_*.py
+# Temporary files (raiz apenas — nao afeta tests/)
+/test_*.py
 texto_*.txt
 bedrock-policy.json
 
 # User uploaded files - PDFs podem conter dados sensíveis
 *.pdf
+# Added by code-review-graph
+.code-review-graph/

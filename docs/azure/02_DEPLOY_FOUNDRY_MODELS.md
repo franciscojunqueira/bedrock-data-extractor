@@ -1,87 +1,112 @@
-# Deploy de Modelos no Microsoft Foundry
+# Deploy de Modelos no Azure AI Foundry
 
-Este guia cria o Foundry project e faz deploy dos modelos Claude usados pela aplicação. Tempo estimado: ~10 min.
+Deploy dos modelos LLM usados pela cascata de extracao do pdf-health-data-extractor.
 
-## Pré-requisito
+## Pre-requisito
 
-Infraestrutura provisionada conforme [01_PROVISION_INFRASTRUCTURE.md](01_PROVISION_INFRASTRUCTURE.md), incluindo o resource group `-foundry` em East US 2.
+Infraestrutura provisionada conforme [01_PROVISION_INFRASTRUCTURE.md](01_PROVISION_INFRASTRUCTURE.md),
+incluindo o resource group `-foundry` em **Brazil South** (LGPD).
 
-## Modelos que serão deployados
+## Modelos da cascata
 
-| Modelo | Deployment name | Tipo | Uso no código |
+| Modelo | Deployment name | Formato | Papel |
 |---|---|---|---|
-| `claude-sonnet-4-6` | `claude-sonnet` | Global Standard | Modelo primário (equivalente a Bedrock Sonnet 4) |
-| `claude-haiku-4-5` | `claude-haiku` | Global Standard | Fallback rápido/barato |
-| `gpt-4.1` | `gpt-4-1` | Global Standard | Fallback GA (caso Claude preview instável) |
+| `Mistral-Large-3` | `mistral-large-3` | Mistral AI / GlobalStandard | **Principal** — melhor qualidade na extracao TISS |
+| `gpt-4.1` | `gpt-4-1` | OpenAI / GlobalStandard | Fallback — rapido, bom em JSON estruturado |
+| `mistral-medium-2505` | `mistral-medium-2505` | Mistral AI / GlobalStandard | Fallback de custo |
 
-## Opção A — Automação
+Configurado em `app/providers/azure.py`:
+```python
+DEFAULT_FOUNDRY_MODELS = ["mistral-large-3", "gpt-4-1", "mistral-medium-2505"]
+```
+
+## Opcao A — Automacao (recomendado)
 
 ```bash
-./scripts/azure_deploy_models.sh dev
+./scripts/azure/deploy_models.sh dev
 ```
 
 O script:
-1. Lê o `parameters.json` para descobrir o Foundry resource
-2. Assina as ofertas de marketplace dos modelos Anthropic (necessário na primeira vez)
-3. Cria deployments Global Standard para cada modelo
-4. Atualiza o Key Vault com os deployment names
-5. Imprime as URLs de inferência
+1. Detecta o Foundry account no resource group `-foundry`
+2. Verifica se cada modelo da cascata esta deployado
+3. Recria automaticamente modelos ausentes (formato e capacity corretos por modelo)
+4. Reporta status final
 
-## Opção B — Portal (visual)
-
-1. Acesse https://ai.azure.com
-2. Selecione o project `fp-bedrock-dev`
-3. Menu lateral → **Model catalog**
-4. Filtre por `anthropic` → selecione `claude-sonnet-4-6`
-5. Clique **Deploy** → escolha **Global Standard**
-6. Nome: `claude-sonnet`
-7. Repita para `claude-haiku-4-5` (deployment name `claude-haiku`)
-8. Repita para `gpt-4.1` (deployment name `gpt-4-1`)
-
-## Opção C — Manual via CLI
+## Opcao B — Manual via CLI
 
 ```bash
-# Subscribe ao marketplace (primeira vez apenas)
+source infra/azure/load_params.sh dev
+FOUNDRY_ACCOUNT=$(az cognitiveservices account list -g "$FOUNDRY_RG_NAME" \
+  --query "[?kind=='AIServices']|[0].name" -o tsv)
+
+# Mistral Large 3 (principal)
 az cognitiveservices account deployment create \
   --name "$FOUNDRY_ACCOUNT" \
-  --resource-group "$FOUNDRY_RG" \
-  --deployment-name "claude-sonnet" \
-  --model-name "claude-sonnet-4-6" \
-  --model-version "1" \
-  --model-format "Anthropic" \
-  --sku-name "GlobalStandard" \
+  --resource-group "$FOUNDRY_RG_NAME" \
+  --deployment-name mistral-large-3 \
+  --model-name "Mistral-Large-3" \
+  --model-version 1 \
+  --model-format "Mistral AI" \
+  --sku-name GlobalStandard \
+  --sku-capacity 10
+
+# GPT-4.1 (fallback)
+az cognitiveservices account deployment create \
+  --name "$FOUNDRY_ACCOUNT" \
+  --resource-group "$FOUNDRY_RG_NAME" \
+  --deployment-name gpt-4-1 \
+  --model-name "gpt-4.1" \
+  --model-version "2025-04-14" \
+  --model-format "OpenAI" \
+  --sku-name GlobalStandard \
+  --sku-capacity 10
+
+# Mistral Medium 2505 (fallback custo — capacity max 1)
+az cognitiveservices account deployment create \
+  --name "$FOUNDRY_ACCOUNT" \
+  --resource-group "$FOUNDRY_RG_NAME" \
+  --deployment-name mistral-medium-2505 \
+  --model-name "mistral-medium-2505" \
+  --model-version 1 \
+  --model-format "Mistral AI" \
+  --sku-name GlobalStandard \
   --sku-capacity 1
 ```
 
-## Teste rápido pós-deploy
+Atencao:
+- Modelos Mistral usam formato `Mistral AI`, nao `OpenAI`
+- `mistral-medium-2505` aceita capacity maxima de **1** (diferente dos outros que aceitam 10+)
+
+## Verificacao
 
 ```bash
-./scripts/azure_test_foundry.sh dev
+az cognitiveservices account deployment list \
+  --name "$FOUNDRY_ACCOUNT" \
+  --resource-group "$FOUNDRY_RG_NAME" \
+  --query "[].{name:name, model:properties.model.name, format:properties.model.format, status:properties.provisioningState}" \
+  -o table
 ```
 
-Saída esperada:
+Esperado:
 ```
-✓ claude-sonnet respondeu em 1.8s
-✓ claude-haiku respondeu em 0.9s
-✓ gpt-4-1 respondeu em 1.2s
+Name                 Model                Format      Status
+-------------------  -------------------  ----------  ---------
+mistral-large-3      Mistral-Large-3      Mistral AI  Succeeded
+gpt-4-1              gpt-4.1              OpenAI      Succeeded
+mistral-medium-2505  mistral-medium-2505  Mistral AI  Succeeded
 ```
 
-Se alguma chamada falhar com 404, confirme:
-- Deployment name exato (case-sensitive)
-- Região do Foundry = East US 2
-- Subscription tem Marketplace habilitado
+## Valores para `.env.azure.<env>`
 
-## Coleta de valores para `.env.azure.dev`
-
-O script de teste também escreve:
+O `provision.sh` gera automaticamente, mas se precisar configurar manualmente:
 
 ```bash
-ANTHROPIC_FOUNDRY_RESOURCE=fh-bedrock-dev-eus2
-FOUNDRY_MODELS=claude-sonnet,claude-haiku,gpt-4-1
-FOUNDRY_PRIMARY_MODEL=claude-sonnet
-AZURE_OPENAI_ENDPOINT=https://fh-bedrock-dev-eus2.openai.azure.com/
+AZURE_FOUNDRY_ENDPOINT=https://<foundry-account>.cognitiveservices.azure.com/
+AZURE_OPENAI_API_KEY=<key obtida via az cognitiveservices account keys list>
+FOUNDRY_MODELS=mistral-large-3,gpt-4-1,mistral-medium-2505
+FOUNDRY_PRIMARY_MODEL=mistral-large-3
 ```
 
-## Próximo passo
+## Proximo passo
 
-Com modelos prontos, siga para [03_CONFIGURE_RBAC.md](03_CONFIGURE_RBAC.md) para amarrar as permissões da Managed Identity.
+Com modelos prontos, siga para [03_CONFIGURE_RBAC.md](03_CONFIGURE_RBAC.md).

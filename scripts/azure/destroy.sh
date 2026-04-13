@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # ============================================================================
 # azure_destroy.sh — Remove TODOS os recursos Azure deste ambiente. CUIDADO.
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
+#
 # ============================================================================
 
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 ENV="${1:-dev}"

@@ -17,14 +17,13 @@ resources:
   - deployment.yaml
   - service.yaml
   - route.yaml
-  - pvc-redis.yaml
+  - redis.yaml
   - objectbucketclaim.yaml
 
-labels:
-  - includeSelectors: true
-    pairs:
-      app.kubernetes.io/name: extract-documents
-      app.kubernetes.io/part-of: document-extractor
+# Labels globais desabilitados — o StatefulSet redis-extract tem
+# selector proprio (app.kubernetes.io/name: redis-extract) que
+# conflita com includeSelectors global. Labels estao definidos
+# explicitamente em cada manifest.
 
 images:
   - name: quay-corp.orizon.com.br/ocpdh_lab-arquitetura/extract-documents

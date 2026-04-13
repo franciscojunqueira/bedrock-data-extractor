@@ -38,18 +38,86 @@
       "description": "CRUD de schemas de extracao"
     },
     {
+      "name": "Classification",
+      "description": "Classificacao automatica de tipo de documento. Identifica o tipo e recomenda o schema de extracao mais adequado, sem executar a extracao LLM (mais rapido e barato)."
+    },
+    {
       "name": "observability",
       "description": "Endpoints de observabilidade humana. Probes do Kubernetes (/livez e /readyz) existem mas nao estao publicadas aqui porque sao destinadas apenas ao cluster."
     }
   ],
   "paths": {
+    "/api/classify": {
+      "post": {
+        "tags": [
+          "Classification"
+        ],
+        "summary": "Classifica o tipo do documento sem extrair dados",
+        "description": "Executa OCR + classificacao automatica. **Nao** executa LLM de extracao, sendo significativamente mais rapido e barato que `/api/extract`.\n\nUtil para pre-triagem, roteamento de documentos e integracoes que precisam decidir qual schema usar antes de disparar a extracao.\n\nEstrategia hibrida: (1) keyword fast-path usando `classification_hints` dos schemas, (2) LLM classification como fallback. Quando so existe 1 schema no catalogo, retorna direto com confidence 1.0.",
+        "operationId": "classifyDocument",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Arquivo a ser classificado (PDF, JPG, PNG, TIFF, BMP)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Classificacao concluida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassificationResult"
+                },
+                "example": {
+                  "document_type": "TISS - Guia Medica",
+                  "recommended_schema": "tiss-medico",
+                  "confidence": 0.92,
+                  "method": "keyword",
+                  "candidates": [
+                    {
+                      "schema_name": "tiss-medico",
+                      "confidence": 0.92,
+                      "reason": "4 keyword hits"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Formato nao suportado ou arquivo vazio"
+          },
+          "401": {
+            "description": "Token OIDC ausente ou invalido"
+          },
+          "500": {
+            "description": "Erro interno"
+          }
+        }
+      }
+    },
     "/api/extract": {
       "post": {
         "tags": [
           "Extraction"
         ],
         "summary": "[Legado] Extrai dados sincronamente",
-        "description": "Endpoint sincrono legado. Processa o PDF ou imagem (JPG, PNG, TIFF, BMP) na mesma request e devolve o JSON final. **Sujeito a HTTP 504 em PDFs grandes** por causa do timeout default de 30s do Route do OpenShift. Para producao, prefira `POST /api/extract/async`.",
+        "description": "Endpoint sincrono legado. Processa o PDF ou imagem (JPG, PNG, TIFF, BMP) na mesma request e devolve o JSON final. **Sujeito a HTTP 504 em PDFs grandes** por causa do timeout default de 30s do Route do OpenShift. Para producao, prefira `POST /api/extract/async`.\n\nQuando `schema=\"auto\"`, o pipeline classifica o documento automaticamente antes da extracao e retorna um campo `classification` no response.",
         "operationId": "extractPdf",
         "requestBody": {
           "required": true,
@@ -69,7 +137,7 @@
                   "schema": {
                     "type": "string",
                     "default": "tiss-medico",
-                    "description": "System name do schema (ver GET /api/schemas)"
+                    "description": "System name do schema (ver GET /api/schemas) ou `auto` para classificacao automatica"
                   }
                 }
               }
@@ -88,11 +156,16 @@
                       "type": "boolean"
                     },
                     "schema": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Schema efetivamente usado (resolvido quando schema=auto)"
                     },
                     "data": {
                       "type": "object",
                       "description": "Objeto conforme o JSON Schema do schema selecionado"
+                    },
+                    "classification": {
+                      "$ref": "#/components/schemas/ClassificationInfo",
+                      "description": "Presente apenas quando schema=auto. Metadados da classificacao automatica."
                     }
                   }
                 }
@@ -100,7 +173,7 @@
             }
           },
           "400": {
-            "description": "PDF invalido ou schema inexistente"
+            "description": "PDF invalido, schema inexistente ou nenhum schema disponivel para classificacao automatica"
           },
           "401": {
             "description": "Token OIDC ausente ou invalido"
@@ -137,7 +210,7 @@
                   "schema": {
                     "type": "string",
                     "default": "tiss-medico",
-                    "description": "System name do schema (ver GET /api/schemas)"
+                    "description": "System name do schema (ver GET /api/schemas) ou `auto` para classificacao automatica"
                   },
                   "callback_url": {
                     "type": "string",
@@ -180,7 +253,7 @@
             }
           },
           "400": {
-            "description": "PDF invalido, schema inexistente, callback_url invalida ou callback_secret muito curto"
+            "description": "PDF invalido, schema inexistente, nenhum schema para classificacao automatica, callback_url invalida ou callback_secret muito curto"
           },
           "401": {
             "description": "Token OIDC ausente ou invalido"
@@ -550,7 +623,7 @@
           },
           "progress": {
             "type": "string",
-            "description": "Estagio atual quando status=processing (ocr, ocr_done, ta4h, llm_running, validating, done)"
+            "description": "Estagio atual quando status=processing (ocr, ocr_done, ta4h, classifying, classified, llm_running, validating, done)"
           },
           "schema": {
             "type": "string"
@@ -593,6 +666,30 @@
                 "description": "Tentativas de entrega ja realizadas"
               }
             }
+          },
+          "classification": {
+            "type": "object",
+            "description": "Presente SO quando o job foi submetido com schema=auto. Metadados da classificacao automatica.",
+            "properties": {
+              "detected_type": {
+                "type": "string",
+                "description": "Tipo legivel em pt-BR"
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "keyword",
+                  "llm",
+                  "single_schema",
+                  "default"
+                ]
+              }
+            }
           }
         }
       },
@@ -631,6 +728,21 @@
           "error": {
             "type": "string",
             "description": "Presente SO quando status=error"
+          },
+          "classification": {
+            "type": "object",
+            "description": "Presente SO quando o job foi submetido com schema=auto",
+            "properties": {
+              "detected_type": {
+                "type": "string"
+              },
+              "confidence": {
+                "type": "number"
+              },
+              "method": {
+                "type": "string"
+              }
+            }
           }
         }
       },
@@ -645,6 +757,13 @@
           },
           "description": {
             "type": "string"
+          },
+          "classification_hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Palavras-chave para classificacao automatica por keyword fast-path"
           },
           "created_at": {
             "type": "string",
@@ -701,6 +820,14 @@
           },
           "json_schema": {
             "type": "object"
+          },
+          "classification_hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "description": "Palavras-chave para classificacao automatica (ex: [\"LAUDO\", \"RESULTADO DE EXAME\"])"
           }
         }
       },
@@ -718,6 +845,113 @@
           },
           "json_schema": {
             "type": "object"
+          },
+          "classification_hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Palavras-chave para classificacao automatica"
+          }
+        }
+      },
+      "ClassificationResult": {
+        "type": "object",
+        "description": "Resultado da classificacao automatica de documento retornado por POST /api/classify",
+        "required": [
+          "document_type",
+          "recommended_schema",
+          "confidence",
+          "method",
+          "candidates"
+        ],
+        "properties": {
+          "document_type": {
+            "type": "string",
+            "description": "Tipo legivel em pt-BR (ex: 'TISS - Guia Medica', 'Laudo Radiologico')"
+          },
+          "recommended_schema": {
+            "type": "string",
+            "description": "System name do schema recomendado (ex: 'tiss-medico')"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Confianca da classificacao (0.0-1.0). Abaixo de 0.5 indica incerteza."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "keyword",
+              "llm",
+              "single_schema",
+              "default"
+            ],
+            "description": "Metodo usado: keyword (fast-path sem LLM), llm (modelo Foundry), single_schema (unico schema disponivel), default (fallback por erro)"
+          },
+          "candidates": {
+            "type": "array",
+            "description": "Top candidatos com scores e justificativas",
+            "items": {
+              "type": "object",
+              "properties": {
+                "schema_name": {
+                  "type": "string"
+                },
+                "confidence": {
+                  "type": "number"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ClassificationInfo": {
+        "type": "object",
+        "description": "Metadados de classificacao incluidos no response de POST /api/extract quando schema=auto",
+        "properties": {
+          "detected_type": {
+            "type": "string",
+            "description": "Tipo legivel em pt-BR"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "keyword",
+              "llm",
+              "single_schema",
+              "default"
+            ]
+          },
+          "selected_schema": {
+            "type": "string",
+            "description": "Schema efetivamente selecionado"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "schema_name": {
+                  "type": "string"
+                },
+                "confidence": {
+                  "type": "number"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

@@ -27,6 +27,7 @@ metadata:
     app.kubernetes.io/name: extract-documents
     app.kubernetes.io/component: storage
     app.kubernetes.io/part-of: document-extractor
+    app.kubernetes.io/managed-by: kustomize
 spec:
   generateBucketName: extract-documents-pdfs
   storageClassName: ocs-storagecluster-ceph-rgw

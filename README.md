@@ -166,8 +166,8 @@ docs/                 # Documentação técnica, benchmarks, migração
   imutável. Para atualizar:
 
   ```bash
-  scripts/update-chart.sh           # versão padrão no script
-  scripts/update-chart.sh 4.5.0     # versão específica
+  scripts/openshift/update-chart.sh           # versão padrão no script
+  scripts/openshift/update-chart.sh 4.5.0     # versão específica
   ```
 
   Decisão documentada em

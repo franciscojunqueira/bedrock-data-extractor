@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
 # 3scale Dev Portal — aplicacao idempotente da config CMS + ActiveDocs + Plan
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
+#
 # =============================================================================
 #
 # Complementa scripts/3scale/apply.sh (que configura Product + Backend + OIDC).
@@ -291,6 +294,7 @@ ensure_templates() {
 
   upsert_template "page" "guia"          "Guia de integracao"  "/guia"  "main_layout" \
     "$DEVPORTAL_DIR/templates/pages/guia.liquid"
+
 }
 
 # ============================================================================

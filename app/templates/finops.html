@@ -368,8 +368,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/chart.umd.min.js" defer></script>
-<script defer>
+<script src="/static/js/chart.umd.min.js"></script>
+<script>
 (function() {
   var charts = {};
 
@@ -507,7 +507,13 @@
 
   function tsShortLabel(p, granularity) {
     var raw = p.label || p.date || '';
-    if (granularity === 'hour') return raw.slice(11, 16) || raw.slice(-5);
+    if (granularity === 'hour') {
+      // raw é UTC (ex: "2026-04-12T20:00"), converter para hora local
+      try {
+        var d = new Date(raw.length <= 13 ? raw + ':00:00Z' : raw + (raw.includes('Z') ? '' : 'Z'));
+        return d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+      } catch(e) { return raw.slice(11, 16) || raw.slice(-5); }
+    }
     if (granularity === 'day') return raw.slice(5, 10);
     return raw;
   }
@@ -554,7 +560,7 @@
 
   function renderTopApps(apps, clients, labels) {
     var data = (apps && apps.length) ? apps.map(function(a) {
-      return { label: a.name || a.application_id, value: a.hits };
+      return { label: a.name || a.application_id, value: a.docs || a.hits || 0 };
     }) : Object.keys(clients || {}).map(function(k) {
       return { label: (labels && labels[k]) || k, value: clients[k] };
     });
@@ -566,7 +572,7 @@
       type: 'bar',
       data: {
         labels: data.map(function(d) { return d.label; }),
-        datasets: [{ label: apps && apps.length ? 'Hits 3scale' : 'Jobs', data: data.map(function(d) { return d.value; }), backgroundColor: '#2874FC' }],
+        datasets: [{ label: 'Documentos', data: data.map(function(d) { return d.value; }), backgroundColor: '#2874FC' }],
       },
       options: {
         indexAxis: 'y',

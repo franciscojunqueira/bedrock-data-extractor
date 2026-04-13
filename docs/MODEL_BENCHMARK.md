@@ -218,6 +218,6 @@ USE_HEALTH_ANALYTICS=true
 
 - Benchmark completo (JSON): [`tests/regression/benchmark-full.json`](../tests/regression/benchmark-full.json)
 - Benchmark amostra (JSON): [`tests/regression/benchmark-sample.json`](../tests/regression/benchmark-sample.json)
-- Comparacao entidades medicas: `python scripts/compare_medical_entities.py`
+- Comparacao entidades medicas: `python scripts/testing/compare_medical_entities.py`
 - Regressao com TA4H: [`tests/regression/report-azure-ta4h-vs-aws.json`](../tests/regression/report-azure-ta4h-vs-aws.json)
-- Script de benchmark: [`scripts/benchmark_models.py`](../scripts/benchmark_models.py)
+- Script de benchmark: [`scripts/testing/benchmark_models.py`](../scripts/testing/benchmark_models.py)

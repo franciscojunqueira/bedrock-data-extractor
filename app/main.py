@@ -163,11 +163,33 @@ async def startup():
         jobs.init_semaphore()
     except Exception as e:
         print(f"AVISO: falha ao inicializar semaforo de jobs: {e}")
+    # LGPD: limpa PDFs orfaos no bucket que possam ter sobrevivido a crashes
+    # anteriores do worker. Garante que dados de saude nao permaneçam alem
+    # do TTL configurado (PDF_OBJECT_TTL_SECONDS).
+    try:
+        deleted = await asyncio.to_thread(storage.cleanup_orphan_pdfs)
+        if deleted:
+            print(f"LGPD: {deleted} PDFs orfaos removidos do bucket no startup")
+    except Exception as e:
+        print(f"AVISO: limpeza de PDFs orfaos falhou: {e}")
 
 
 # ============================================================================
 # Helpers
 # ============================================================================
+
+def _safe_traceback() -> str:
+    """Retorna traceback truncado sem conteudo de documentos (LGPD).
+
+    Tracebacks podem conter texto de pacientes se uma exceção propagar
+    strings do prompt LLM ou do texto OCR. Truncamos cada linha do
+    traceback e limitamos o total para evitar vazamento de PHI em logs.
+    """
+    MAX_LINE_LEN = 200
+    MAX_LINES = 20
+    tb = _safe_traceback()
+    lines = tb.splitlines()[:MAX_LINES]
+    return "\n".join(line[:MAX_LINE_LEN] for line in lines)
 
 def _build_medical_context(entities: dict) -> str:
     if not entities:
@@ -286,7 +308,7 @@ async def api_observability(request: Request):
         payload = await stats.build_observability_payload()
     except Exception as e:  # noqa: BLE001
         print(f"ERRO build_observability_payload: {e}")
-        print(f"TRACEBACK: {traceback.format_exc()}")
+        print(f"TRACEBACK: {_safe_traceback()}")
         raise HTTPException(status_code=500, detail=f"Falha ao montar observability: {e}")
     return JSONResponse(content=payload)
 
@@ -327,7 +349,7 @@ async def api_stats(
         raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:  # noqa: BLE001
         print(f"ERRO build_dashboard_payload: {e}")
-        print(f"TRACEBACK: {traceback.format_exc()}")
+        print(f"TRACEBACK: {_safe_traceback()}")
         raise HTTPException(status_code=500, detail=f"Falha ao montar estatisticas: {e}")
     return JSONResponse(content=payload)
 
@@ -380,9 +402,15 @@ def _get_api_user(request: Request) -> dict:
 def _caller_azp(user: dict, request: Optional[Request] = None) -> str:
     """Identificador estavel do caller para isolamento de jobs async.
 
-    Para tokens client_credentials do Keycloak, usa ``azp`` (authorized
-    party = client_id). Para sessoes web OIDC, cai de volta pro ``sub``
-    (user identifier). Anonimo local: ``anonymous``.
+    Prioridade:
+    1. ``azp`` — API clients (client_credentials via 3scale, hex client_id)
+    2. ``department`` — Web users logados (LDAP attribute via Keycloak mapper)
+    3. ``sub`` — Fallback (UUID do user no Keycloak)
+    4. ``anonymous`` — Sem OIDC / dev local
+
+    O department agrega todos os usuarios do mesmo departamento em um
+    unico caller nos dashboards, permitindo rateio de custo e volume
+    por area de negocio (ex: "Auditoria Medica", "TI").
 
     Dev override: when OIDC is disabled, accepts ``X-Test-Azp`` header
     so load-test scripts can simulate multiple client_ids without a real
@@ -390,7 +418,54 @@ def _caller_azp(user: dict, request: Optional[Request] = None) -> str:
     """
     if request and not os.getenv("OIDC_ISSUER") and request.headers.get("X-Test-Azp"):
         return request.headers["X-Test-Azp"]
-    return user.get("azp") or user.get("sub") or "anonymous"
+    return user.get("azp") or user.get("department") or user.get("sub") or "anonymous"
+
+
+@app.post("/api/classify")
+async def classify_document_endpoint(
+    request: Request,
+    file: UploadFile = File(...),
+):
+    """Classifica o tipo do documento sem extrair dados.
+
+    Executa OCR + classificacao automatica. **Nao** executa LLM de
+    extracao, sendo significativamente mais rapido e barato que
+    ``/api/extract``.
+
+    Util para pre-triagem, roteamento de documentos e integrações que
+    precisam decidir qual schema usar antes de disparar a extracao.
+    """
+    caller = _get_api_user(request)
+
+    try:
+        if not file.filename.lower().endswith(ALLOWED_EXTENSIONS):
+            raise HTTPException(status_code=400, detail="Formato nao suportado. Aceitos: PDF, JPG, PNG, TIFF, BMP")
+
+        file_content = await file.read()
+        from app.extraction import classify_only
+        try:
+            result = await asyncio.to_thread(classify_only, file_content)
+        except ValueError as ve:
+            raise HTTPException(status_code=400, detail=str(ve))
+
+        return JSONResponse(content={
+            "document_type": result.document_type,
+            "recommended_schema": result.schema_name,
+            "confidence": result.confidence,
+            "method": result.method,
+            "candidates": result.candidates,
+        })
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        err_msg = str(e)[:200]
+        print(f"ERRO classify: {err_msg}")
+        print(f"TRACEBACK: {_safe_traceback()}")
+        return JSONResponse(
+            status_code=500,
+            content={"error": err_msg}
+        )
 
 
 @app.post("/api/extract")
@@ -408,6 +483,9 @@ async def extract_data(
     o backend completa com sucesso). Para uso em producao com PDFs
     arbitrarios, prefira ``POST /api/extract/async`` que usa pattern
     assincrono com polling ou callback.
+
+    Quando ``schema="auto"`` o pipeline classifica o documento
+    automaticamente antes da extracao.
     """
     caller = _get_api_user(request)
     azp = _caller_azp(caller, request)
@@ -421,7 +499,7 @@ async def extract_data(
         file_content = await file.read()
         from app.extraction import run_pipeline
         try:
-            extracted_data = await asyncio.to_thread(
+            result = await asyncio.to_thread(
                 run_pipeline, file_content, schema
             )
         except ValueError as ve:
@@ -430,31 +508,42 @@ async def extract_data(
             status = jobs.STATUS_ERROR
             raise
 
-        return JSONResponse(content={
+        response: dict = {
             "success": True,
-            "schema": schema,
-            "data": extracted_data,
-        })
+            "schema": result.schema_used,
+            "data": result.data,
+        }
+        if result.classification is not None:
+            response["classification"] = {
+                "detected_type": result.classification.document_type,
+                "confidence": result.classification.confidence,
+                "method": result.classification.method,
+                "selected_schema": result.classification.schema_name,
+                "candidates": result.classification.candidates,
+            }
+        return JSONResponse(content=response)
 
     except HTTPException:
         raise
     except Exception as e:
         status = jobs.STATUS_ERROR
-        print(f"ERRO: {str(e)}")
-        print(f"TRACEBACK: {traceback.format_exc()}")
+        err_msg = str(e)[:200]  # LGPD: trunca para evitar PHI em logs/response
+        print(f"ERRO: {err_msg}")
+        print(f"TRACEBACK: {_safe_traceback()}")
         return JSONResponse(
             status_code=500,
-            content={"success": False, "error": str(e)}
+            content={"success": False, "error": err_msg}
         )
     finally:
         # Increment the same Redis stats counters used by the dashboard,
         # so sync extractions contribute to volume/cost metrics too.
         try:
+            resolved_schema = result.schema_used if 'result' in dir() else schema
             state = jobs.JobState(
                 job_id="sync",
                 status=status,
                 progress="done" if status == jobs.STATUS_DONE else "",
-                schema=schema,
+                schema=resolved_schema,
                 azp=azp,
                 created_at=started_at,
                 updated_at=jobs._now_iso(),
@@ -493,6 +582,8 @@ async def extract_async(
            POST assinado com HMAC-SHA256 no header X-Signature.
     - Isolamento: o job e associado ao ``azp`` do JWT; apenas o mesmo
       caller pode recuperar o resultado via GET.
+    - Quando ``schema="auto"`` o pipeline classifica o documento
+      automaticamente antes da extracao.
     """
     caller = _get_api_user(request)
     azp = _caller_azp(caller)
@@ -515,7 +606,7 @@ async def extract_async(
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         print(f"ERRO submit_job: {e}")
-        print(f"TRACEBACK: {traceback.format_exc()}")
+        print(f"TRACEBACK: {_safe_traceback()}")
         raise HTTPException(status_code=500, detail=f"Falha ao submeter job: {e}")
 
     return JSONResponse(
@@ -571,6 +662,7 @@ class SchemaCreate(BaseModel):
     description: str = ""
     prompt_template: str
     json_schema: dict
+    classification_hints: list[str] = []
 
 
 class SchemaUpdate(BaseModel):
@@ -578,6 +670,7 @@ class SchemaUpdate(BaseModel):
     description: Optional[str] = None
     prompt_template: Optional[str] = None
     json_schema: Optional[dict] = None
+    classification_hints: Optional[list[str]] = None
 
 
 @app.get("/api/schemas")
@@ -589,6 +682,7 @@ async def api_list_schemas(request: Request):
             "name": s.name,
             "display_name": s.display_name,
             "description": s.description,
+            "classification_hints": s.classification_hints,
             "created_at": s.created_at,
             "updated_at": s.updated_at,
         }
@@ -608,6 +702,7 @@ async def api_get_schema(request: Request, name: str):
         "description": schema.description,
         "prompt_template": schema.prompt_template,
         "json_schema": schema.json_schema,
+        "classification_hints": schema.classification_hints,
         "created_at": schema.created_at,
         "updated_at": schema.updated_at,
     }
@@ -630,6 +725,7 @@ async def api_create_schema(request: Request, body: SchemaCreate):
         description=body.description,
         prompt_template=body.prompt_template,
         json_schema=body.json_schema,
+        classification_hints=body.classification_hints,
     )
     await asyncio.to_thread(save_schema, schema)
     return {"message": f"Schema '{body.name}' criado", "name": body.name}
@@ -654,6 +750,8 @@ async def api_update_schema(request: Request, name: str, body: SchemaUpdate):
         schema.prompt_template = body.prompt_template
     if body.json_schema is not None:
         schema.json_schema = body.json_schema
+    if body.classification_hints is not None:
+        schema.classification_hints = body.classification_hints
 
     await asyncio.to_thread(save_schema, schema)
     return {"message": f"Schema '{name}' atualizado"}

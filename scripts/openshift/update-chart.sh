@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Atualiza o Chart.js vendored em app/static/js/.
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
+#
 #
 # Por que vendored e não via CDN:
 # - Ambientes corporativos (ocpdh) podem bloquear egress para cdn.jsdelivr.net
@@ -8,8 +11,8 @@
 # - Reduz RTT no /estatisticas de ~300ms para ~5ms
 #
 # Uso:
-#   scripts/update-chart.sh              # atualiza para a versão CHART_VERSION abaixo
-#   scripts/update-chart.sh 4.5.0        # atualiza para uma versão específica
+#   scripts/openshift/update-chart.sh              # atualiza para a versão CHART_VERSION abaixo
+#   scripts/openshift/update-chart.sh 4.5.0        # atualiza para uma versão específica
 #
 # Após rodar, commite o arquivo atualizado em app/static/js/chart.umd.min.js
 set -euo pipefail

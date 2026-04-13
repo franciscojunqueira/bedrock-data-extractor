@@ -1,51 +1,76 @@
-# Guias de Migração Azure — Índice
+# Azure — Infraestrutura e Deploy
 
-Documentação operacional para provisionar e migrar para Azure. Leia na ordem.
+Documentacao operacional para provisionar e operar a infraestrutura Azure
+do pdf-health-data-extractor.
 
-| # | Documento | Tempo | Objetivo |
-|---|---|---|---|
-| 00 | [Pré-requisitos](00_PREREQUISITES.md) | 30 min | Subscription, CLI, cotas, dataset de regressão |
-| 01 | [Provisionar Infraestrutura](01_PROVISION_INFRASTRUCTURE.md) | 15 min | Bicep + az CLI para criar todos os recursos |
-| 02 | [Deploy Modelos Foundry](02_DEPLOY_FOUNDRY_MODELS.md) | 10 min | Claude Sonnet/Haiku + GPT-4.1 fallback |
-| 03 | [Configurar RBAC](03_CONFIGURE_RBAC.md) | 5 min | Managed Identity + roles |
-| 04 | [Desenvolvimento Local](04_LOCAL_DEVELOPMENT.md) | 10 min | Dev com `az login`, sem keys no `.env` |
-| 05 | [Deploy Aplicação](05_DEPLOY_APPLICATION.md) | 15 min | Container Apps + ACR + CI/CD |
-| 06 | [Observabilidade](06_OBSERVABILITY.md) | 10 min | App Insights + dashboards + alertas |
+## Guias
 
-## Documentos estratégicos
+| # | Documento | Objetivo |
+|---|---|---|
+| 00 | [Pre-requisitos](00_PREREQUISITES.md) | Subscription, CLI, cotas, dataset de regressao |
+| 01 | [Provisionar Infraestrutura](01_PROVISION_INFRASTRUCTURE.md) | Bicep + az CLI para criar todos os recursos |
+| 02 | [Deploy Modelos Foundry](02_DEPLOY_FOUNDRY_MODELS.md) | Mistral Large 3 (principal) + GPT-4.1 + Mistral Medium (fallback) |
+| 03 | [Configurar RBAC](03_CONFIGURE_RBAC.md) | Managed Identity + roles |
+| 04 | [Desenvolvimento Local](04_LOCAL_DEVELOPMENT.md) | Dev com `az login`, sem keys no `.env` |
+| 05 | [Deploy Aplicacao](05_DEPLOY_APPLICATION.md) | DEPRECATED — deploy migrou para OpenShift |
+| 06 | [Observabilidade](06_OBSERVABILITY.md) | App Insights + telemetria |
+| 07 | [Isolamento de Rede](07_NETWORK_ISOLATION.md) | Private Endpoints + VNet + firewall (LGPD) |
+
+## Documentos estrategicos
 
 - [AZURE_PORTABILITY_ANALYSIS.md](../AZURE_PORTABILITY_ANALYSIS.md) — Mapa AWS → Azure
-- [AZURE_MIGRATION_PLAN.md](../AZURE_MIGRATION_PLAN.md) — Plano por fases, riscos, critérios
+- [AZURE_MIGRATION_PLAN.md](../AZURE_MIGRATION_PLAN.md) — Plano por fases, riscos, criterios
+- [LGPD.md](../LGPD.md) — Analise de protecao de dados e mitigacoes
 
-## Infraestrutura como código
+## Infraestrutura como codigo
 
-- [infra/azure/main.bicep](../../infra/azure/main.bicep) — Template principal
-- [infra/azure/foundry.bicep](../../infra/azure/foundry.bicep) — Foundry em região separada
-- [infra/azure/parameters.example.json](../../infra/azure/parameters.example.json) — Template de parâmetros
+Templates Bicep em [infra/azure/](../../infra/azure/):
 
-## Scripts de automação
-
-| Script | Propósito |
+| Template | O que cria |
 |---|---|
-| [scripts/azure_provision.sh](../../scripts/azure_provision.sh) | Deploy completo da infra |
-| [scripts/azure_deploy_models.sh](../../scripts/azure_deploy_models.sh) | Deploy modelos Foundry |
-| [scripts/azure_configure_rbac.sh](../../scripts/azure_configure_rbac.sh) | Role assignments |
-| [scripts/azure_verify.sh](../../scripts/azure_verify.sh) | Verifica recursos |
-| [scripts/azure_smoke_test.sh](../../scripts/azure_smoke_test.sh) | Teste E2E dos serviços |
-| [scripts/azure_deploy_app.sh](../../scripts/azure_deploy_app.sh) | Build + push ACR + deploy Container App |
-| [scripts/azure_destroy.sh](../../scripts/azure_destroy.sh) | Teardown completo (cuidado!) |
+| `main.bicep` | Servicos cognitivos (Doc Intelligence, Language, Vision), Key Vault, Storage, Log Analytics, App Insights, Managed Identity + RBAC |
+| `foundry.bicep` | AI Foundry com modelos LLM: Mistral Large 3, GPT-4.1, Mistral Medium 2505 (brazilsouth) |
+| `network.bicep` | VNet spoke + subnet para Private Endpoints + Private DNS Zones |
+| `private-endpoints.bicep` | Private Endpoints para todos os servicos + DNS A-records |
+| `cost_mgmt_rbac.bicep` | Cost Management Reader (subscription-scoped) |
 
-## Execução guiada por agente
+Parameter files:
 
-Para executar o plano de migração passo a passo com supervisão de um agente especializado, use:
+| Arquivo | Descricao |
+|---|---|
+| `main.parameters.example.json` | Template de parametros para servicos |
+| `foundry.parameters.example.json` | Template de parametros para Foundry |
+| `network.parameters.example.json` | Template de parametros de rede (CIDR, Hub VNet, DNS Zones) |
+
+## Scripts de automacao
+
+| Script | Proposito |
+|---|---|
+| [provision.sh](../../scripts/azure/provision.sh) | Deploy completo: servicos + Foundry + rede (opcional) |
+| [deploy_models.sh](../../scripts/azure/deploy_models.sh) | Verifica/recria modelos LLM no Foundry |
+| [configure_rbac.sh](../../scripts/azure/configure_rbac.sh) | Role assignments para dev local |
+| [verify.sh](../../scripts/azure/verify.sh) | Verifica recursos, PEs, acesso publico, regiao LGPD |
+| [smoke_test.sh](../../scripts/azure/smoke_test.sh) | Teste E2E dos servicos Azure |
+| [destroy.sh](../../scripts/azure/destroy.sh) | Teardown completo (com protecao de prod) |
+
+### Deploy por subscription
+
+O parametro `<env>` (dev/staging/prod) define o nome dos recursos.
+A **subscription** e controlada por `az account set` — o script
+confirma com o operador antes de executar.
 
 ```bash
-claude  # dentro do repo
+# Sandbox (Arquitetura de TI)
+az account set --subscription "Orizon-Sandbox"
+./scripts/azure/provision.sh dev --with-network
+
+# Dev (Produtos Orizon)
+az account set --subscription "Produtos Orizon"
+./scripts/azure/provision.sh dev --with-network
+
+# Prod (Produtos Orizon)
+az account set --subscription "Produtos Orizon"
+./scripts/azure/provision.sh prod --with-network
 ```
 
-Depois:
-```
-Use o subagente azure-migration-executor para continuar o plano
-```
-
-O agente lê [AZURE_MIGRATION_PLAN.md](../AZURE_MIGRATION_PLAN.md), identifica a próxima fase pendente e executa com os scripts acima.
+Detalhes de parametrizacao por equipe: [07_NETWORK_ISOLATION.md](07_NETWORK_ISOLATION.md)

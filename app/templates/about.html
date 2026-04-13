@@ -281,7 +281,7 @@
         </svg>
       </div>
       <h3>API + UI</h3>
-      <p>Interface web com SSO para uso humano, e API REST exposta via Red Hat 3scale para integração com outros sistemas (rate limiting, throttling, autenticação OIDC).</p>
+      <p>Interface web com SSO (upload, dashboards FinOps e Observability), API REST via Red Hat 3scale para integração M2M (rate limiting, OIDC, async com webhook HMAC).</p>
     </div>
   </div>
 
@@ -578,7 +578,7 @@
   <div class="flow-steps" style="margin-bottom: 24px;">
     <div class="flow-step">
       <h4>Upload</h4>
-      <p>Usuário envia PDF e seleciona o schema de extração desejado.</p>
+      <p>Usuário envia documento (PDF ou imagem) e seleciona o schema — ou deixa o sistema detectar automaticamente o tipo.</p>
     </div>
     <div class="flow-step">
       <h4>OCR</h4>
@@ -590,7 +590,7 @@
     </div>
     <div class="flow-step">
       <h4>LLM</h4>
-      <p>Modelo (Mistral Large 3) interpreta o texto e preenche o JSON conforme o schema.</p>
+      <p>Modelo LLM primário interpreta o texto e preenche o JSON conforme o schema. Cascata com fallback automático entre modelos.</p>
     </div>
     <div class="flow-step">
       <h4>Resposta</h4>
@@ -629,6 +629,10 @@
       <div class="ti-icon">OT</div>
       <div class="ti-text"><strong>OpenTelemetry</strong><span>Application Insights</span></div>
     </div>
+    <div class="tech-item">
+      <div class="ti-icon">CJ</div>
+      <div class="ti-text"><strong>Chart.js</strong><span>Visualização de dados (dashboards)</span></div>
+    </div>
   </div>
 
   <!-- Origem / Licença -->
@@ -644,7 +648,9 @@
         Esta solução foi desenvolvida a partir do projeto open source
         <a href="https://github.com/franciscojunqueira/bedrock-data-extractor" target="_blank" rel="noopener">franciscojunqueira/bedrock-data-extractor</a>,
         originalmente concebido sobre AWS Bedrock e posteriormente migrado e estendido para
-        rodar sobre Azure AI Services no contexto Orizon. O repositório original é
+        rodar sobre Azure AI Services no contexto Orizon. Renomeado de
+        <em>bedrock-data-extractor</em> para <em>pdf-health-data-extractor</em> em 2026-04,
+        refletindo a evolução para plataforma multi-documento. O repositório original é
         distribuído sob licença <strong>MIT</strong>, o que permite uso, modificação e
         redistribuição inclusive em contextos comerciais, desde que o aviso de copyright e
         a licença sejam preservados.

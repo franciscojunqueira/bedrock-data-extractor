@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Build local + push da imagem extract-documents pro quay-corp.
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
+#
 #
 # Produz imagem linux/amd64 (x86) mesmo em hosts arm64 (Apple Silicon) via
 # --platform. A imagem e tagueada em quay-corp.orizon.com.br/ocpdh_lab-arquitetura,
@@ -12,13 +15,13 @@
 #   - Dockerfile na raiz do repo
 #
 # USO
-#   ./scripts/build-push.sh [tag]     # default tag: v5-async-hybrid
-#   ./scripts/build-push.sh v5.1-rc
+#   ./scripts/openshift/build-push.sh [tag]     # default tag: v5-async-hybrid
+#   ./scripts/openshift/build-push.sh v5.1-rc
 # =============================================================================
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$REPO_ROOT"
 
 REGISTRY="${REGISTRY:-quay-corp.orizon.com.br}"
@@ -50,4 +53,4 @@ ok "push ok"
 
 printf '\n'
 ok "imagem pronta: $FULL_REF"
-info "para deployar: ./scripts/deploy-openshift.sh dev $TAG"
+info "para deployar: ./scripts/openshift/deploy.sh dev $TAG"

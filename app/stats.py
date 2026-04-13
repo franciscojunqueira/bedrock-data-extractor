@@ -683,7 +683,7 @@ async def fetch_3scale_top_apps(
         url = f"{_threescale_admin_url()}/stats/services/{sid}/top_applications.json"
         params = {
             "access_token": _threescale_token(),
-            "metric_name": "hits",
+            "metric_name": "requests",
             "period": period,
             "since": since,
         }
@@ -761,16 +761,21 @@ async def fetch_3scale_applications(
 async def resolve_client_labels(azps: List[str]) -> Dict[str, str]:
     """Return ``{azp: friendly_label}`` for a list of azps.
 
-    Looks up each azp in the Applications map; falls back to the azp
-    itself when unknown. Works even when 3scale is unavailable.
+    Looks up each azp in the 3scale Applications map (API clients with
+    hex client_ids). For web users identified by department or "anonymous",
+    uses the azp string directly (already human-readable) or a friendly
+    fallback.
     """
     if not azps:
         return {}
     app_map = await fetch_3scale_applications()
     out: Dict[str, str] = {}
     for azp in azps:
-        info = app_map.get(azp)
-        out[azp] = info["name"] if info and info.get("name") else azp
+        if azp == "anonymous":
+            out[azp] = "Portal Web"
+        else:
+            info = app_map.get(azp)
+            out[azp] = info["name"] if info and info.get("name") else azp
     return out
 
 
@@ -802,7 +807,7 @@ async def fetch_3scale_usage_timeseries(
         url = f"{_threescale_admin_url()}/stats/services/{sid}/usage.json"
         params = {
             "access_token": _threescale_token(),
-            "metric_name": "hits",
+            "metric_name": "requests",
             "granularity": "day",
             "since": since.strftime("%Y-%m-%d 00:00:00"),
             "until": until.strftime("%Y-%m-%d 23:59:59"),
@@ -940,14 +945,22 @@ async def build_dashboard_payload(
     success_rate = (100.0 * agg["done"] / agg["total"]) if agg["total"] else 0.0
     estimated_cost = estimate_cost_brl(agg["schemas"])
 
-    # Fetch external sources concurrently: 3scale top apps (per-client
-    # hits breakdown for current month) and Azure real cost. Both are
-    # independent HTTP calls with their own SWR cache.
+    # Fetch external sources concurrently: Azure real cost (SWR cached).
+    # Top apps now comes from Redis (agg["clients"]) instead of 3scale,
+    # so both web UI and API traffic are counted.
     from app.azure_cost import fetch_azure_real_cost_cached
-    top_apps, azure_cost_raw = await asyncio.gather(
-        fetch_3scale_top_apps(period="month"),
-        fetch_azure_real_cost_cached(),
-    )
+    azure_cost_raw = await fetch_azure_real_cost_cached()
+
+    # Build top_apps from Redis client breakdown (includes web + API).
+    top_apps = sorted(
+        [
+            {"application_id": azp, "name": azp, "docs": count}
+            for azp, count in (month_agg["clients"] or {}).items()
+            if count > 0
+        ],
+        key=lambda x: x["docs"],
+        reverse=True,
+    )[:10]
     if client_filter:
         recent_jobs = [j for j in recent_jobs if j.get("azp") == client_filter]
     if schema_filter:
@@ -955,9 +968,19 @@ async def build_dashboard_payload(
     if status_filter:
         recent_jobs = [j for j in recent_jobs if j.get("status") == status_filter]
 
-    # Resolve azp → friendly name via 3scale Applications lookup.
-    all_azps = list({*dims["clients"], *agg["clients"].keys(), *(j.get("azp", "") for j in recent_jobs)})
+    # Resolve azp → friendly name via 3scale Applications lookup
+    # (API clients) or direct department name (web users).
+    all_azps = list({
+        *dims["clients"],
+        *agg["clients"].keys(),
+        *(a["application_id"] for a in top_apps),
+        *(j.get("azp", "") for j in recent_jobs),
+    })
     client_labels = await resolve_client_labels([a for a in all_azps if a])
+
+    # Enrich top_apps with resolved labels
+    for a in top_apps:
+        a["name"] = client_labels.get(a["application_id"], a["application_id"])
 
     # Enrich recent jobs with friendly name (keep original azp too)
     for j in recent_jobs:
@@ -1244,9 +1267,11 @@ def _client_label(
     """Best-effort map azp → (name, account).
 
     Prefers the full Applications map (from ``fetch_3scale_applications``)
-    when available; falls back to ``top_apps`` name lookup; otherwise
-    returns the raw azp as both fields.
+    when available; falls back to ``top_apps`` name lookup. For web users
+    identified by department or "anonymous", uses friendly labels directly.
     """
+    if azp == "anonymous":
+        return "Portal Web", ""
     if app_map and azp in app_map:
         return app_map[azp].get("name") or azp, ""
     for app in top_apps or []:
@@ -1263,7 +1288,6 @@ async def generate_export(month: Optional[str] = None, fmt: str = "json") -> Exp
     month = month or _today_utc().strftime("%Y-%m")
 
     counters = load_redis_counters("month", month)
-    top_apps = await fetch_3scale_top_apps(period="month", since=f"{month}-01")
     app_map = await fetch_3scale_applications()
 
     # Estimated cost (static formula) is always present.
@@ -1284,17 +1308,13 @@ async def generate_export(month: Optional[str] = None, fmt: str = "json") -> Exp
 
     clients_payload: List[Dict[str, Any]] = []
     for azp, docs in counters["azp"].items():
-        name, account = _client_label(top_apps, azp, app_map)
+        name, account = _client_label([], azp, app_map)
         share = (docs / total_docs) if total_docs else 0.0
         # Proporcional por schema (aproximação — Redis não separa schema × azp)
         docs_by_schema = {
             s: round(total * share) if total_docs else 0
             for s, total in counters["schema"].items()
         }
-        hits = next(
-            (app["hits"] for app in top_apps if app.get("application_id") == azp or app.get("name") == azp),
-            None,
-        )
         real_cost_brl = round(real_total * share, 2) if real_total is not None else None
         clients_payload.append({
             "client_id": azp,
@@ -1302,7 +1322,6 @@ async def generate_export(month: Optional[str] = None, fmt: str = "json") -> Exp
             "account": account,
             "docs_total": docs,
             "docs_by_schema": docs_by_schema,
-            "hits_3scale": hits,
             "share_pct": round(100.0 * share, 2),
             "estimated_cost_brl": estimate_cost_brl(docs_by_schema),
             "real_cost_brl": real_cost_brl,
@@ -1350,7 +1369,7 @@ async def generate_export(month: Optional[str] = None, fmt: str = "json") -> Exp
     writer.writerow([
         "month", "client_id", "client_name", "account",
         "total_docs", "schema", "docs_by_schema",
-        "share_pct", "hits_3scale",
+        "share_pct",
         "estimated_cost_brl", "real_cost_brl", "currency",
     ])
     for row in clients_payload:
@@ -1370,7 +1389,6 @@ async def generate_export(month: Optional[str] = None, fmt: str = "json") -> Exp
                 schema_name,
                 qty,
                 row["share_pct"],
-                row["hits_3scale"] if row["hits_3scale"] is not None else "",
                 estimate_cost_brl({schema_name: qty}),
                 per_row_real,
                 currency or "",

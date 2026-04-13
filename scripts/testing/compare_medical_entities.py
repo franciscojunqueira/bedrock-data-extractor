@@ -2,13 +2,16 @@
 """
 Compara entidades médicas entre golden files AWS e Azure.
 
+Autor: Arquitetura de TI — Orizon
+Data:  2026-04-12
+
 AWS: entidades embarcadas como texto em ``extracted_text``
      (bloco ``=== ENTIDADES MÉDICAS DETECTADAS ===``)
 Azure: entidades estruturadas no campo ``medical_entities``
 
 Uso:
-    python scripts/compare_medical_entities.py
-    python scripts/compare_medical_entities.py --aws-golden DIR --azure-golden DIR
+    python scripts/testing/compare_medical_entities.py
+    python scripts/testing/compare_medical_entities.py --aws-golden DIR --azure-golden DIR
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ import re
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 # Mapa do header em texto → chave do dict
 HEADER_TO_KEY = {

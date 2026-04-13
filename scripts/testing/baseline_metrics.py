@@ -2,10 +2,13 @@
 """
 Analisa os golden files de baseline e gera relatório de métricas.
 
+Autor: Arquitetura de TI — Orizon
+Data:  2026-04-12
+
 Uso:
-    python scripts/baseline_metrics.py                    # analisa goldens
-    python scripts/baseline_metrics.py --timing           # + roda 3 PDFs com cronômetro
-    python scripts/baseline_metrics.py --golden DIR
+    python scripts/testing/baseline_metrics.py                    # analisa goldens
+    python scripts/testing/baseline_metrics.py --timing           # + roda 3 PDFs com cronômetro
+    python scripts/testing/baseline_metrics.py --golden DIR
 
 Métricas coletadas:
 - Cobertura de campos obrigatórios do JSON estruturado
@@ -24,7 +27,7 @@ import sys
 import time
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 # Campos obrigatórios esperados no structured_data
 REQUIRED_TOP_KEYS = [

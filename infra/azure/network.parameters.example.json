@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "appName": { "value": "pdfhealth" },
+    "environment": { "value": "dev" },
+    "vnetAddressPrefix": { "value": "10.200.0.0/24" },
+    "subnetPePrefix": { "value": "10.200.0.0/26" },
+    "hubVnetId": { "value": "" },
+    "createDnsZones": { "value": true },
+    "existingDnsZoneResourceGroup": { "value": "" },
+    "ownerEmail": { "value": "CHANGE_ME@example.com" }
+  }
+}

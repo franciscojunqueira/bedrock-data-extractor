@@ -4,8 +4,8 @@
 // Provisiona: Document Intelligence, Language Service, Vision, Key Vault,
 // Storage, Managed Identity, Log Analytics, App Insights.
 //
-// Foundry (GPT / Mistral) é provisionado separadamente em foundry.bicep por
-// conta da disponibilidade regional (East US 2 / Sweden Central).
+// Foundry (Mistral / GPT) é provisionado separadamente em foundry.bicep.
+// Ambos os templates usam brazilsouth por padrão (LGPD — residência de dados).
 //
 // NOTA: Azure Container Registry e Container Apps Environment foram
 // REMOVIDOS deste template em 2026-04. O caminho original do plano Fase 5
@@ -36,6 +36,9 @@ param department string = 'Arquitetura de TI'
 
 @description('Dias de retenção do Log Analytics.')
 param logRetentionDays int = 30
+
+@description('Desabilitar acesso público em todos os serviços (requer Private Endpoints). LGPD: habilitar em produção.')
+param disablePublicAccess bool = false
 
 // ============================================================================
 // Variables
@@ -95,8 +98,8 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
     Application_Type: 'web'
     WorkspaceResourceId: logAnalytics.id
     IngestionMode: 'LogAnalytics'
-    publicNetworkAccessForIngestion: 'Enabled'
-    publicNetworkAccessForQuery: 'Enabled'
+    publicNetworkAccessForIngestion: disablePublicAccess ? 'Disabled' : 'Enabled'
+    publicNetworkAccessForQuery: disablePublicAccess ? 'Disabled' : 'Enabled'
   }
 }
 
@@ -114,7 +117,13 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     enableSoftDelete: true
     softDeleteRetentionInDays: 7
     enablePurgeProtection: null
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: disablePublicAccess ? 'Disabled' : 'Enabled'
+    networkAcls: disablePublicAccess ? {
+      defaultAction: 'Deny'
+      bypass: 'AzureServices'
+    } : {
+      defaultAction: 'Allow'
+    }
   }
 }
 
@@ -187,7 +196,7 @@ resource docIntel 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
   identity: { type: 'SystemAssigned' }
   properties: {
     customSubDomainName: names.docIntel
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: disablePublicAccess ? 'Disabled' : 'Enabled'
     disableLocalAuth: false
   }
 }
@@ -204,7 +213,7 @@ resource language 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
   identity: { type: 'SystemAssigned' }
   properties: {
     customSubDomainName: names.language
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: disablePublicAccess ? 'Disabled' : 'Enabled'
   }
 }
 
@@ -220,7 +229,7 @@ resource vision 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
   identity: { type: 'SystemAssigned' }
   properties: {
     customSubDomainName: names.vision
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: disablePublicAccess ? 'Disabled' : 'Enabled'
   }
 }
 
@@ -350,3 +359,10 @@ output blobContainerName string = names.blobContainer
 output logAnalyticsWorkspaceId string = logAnalytics.id
 output appInsightsConnectionString string = appInsights.properties.ConnectionString
 output appInsightsInstrumentationKey string = appInsights.properties.InstrumentationKey
+
+// Resource IDs para Private Endpoints (usados por private-endpoints.bicep)
+output docIntelId string = docIntel.id
+output languageId string = language.id
+output visionId string = vision.id
+output keyVaultId string = keyVault.id
+output storageId string = storage.id

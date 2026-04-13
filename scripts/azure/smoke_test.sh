@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # ============================================================================
 # azure_smoke_test.sh — Testa invocação real dos serviços Azure
+# Autor: Arquitetura de TI — Orizon
+# Data:  2026-04-12
+#
 # ============================================================================
 
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 ENV="${1:-dev}"
 ENV_FILE=".env.azure.${ENV}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
-  echo "✗ $ENV_FILE não encontrado. Rode: ./scripts/azure_provision.sh $ENV" >&2
+  echo "✗ $ENV_FILE não encontrado. Rode: ./scripts/azure/provision.sh $ENV" >&2
   exit 1
 fi
 

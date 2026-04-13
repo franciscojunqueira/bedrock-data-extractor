@@ -31,6 +31,7 @@ OIDC_ISSUER = os.getenv("OIDC_ISSUER", "").rstrip("/")
 OIDC_CLIENT_ID = os.getenv("OIDC_CLIENT_ID", "document-extractor-web")
 OIDC_CLIENT_SECRET = os.getenv("OIDC_CLIENT_SECRET", "")
 OIDC_API_AUDIENCE = os.getenv("OIDC_API_AUDIENCE", "document-extractor-api")
+OIDC_DEPARTMENT_CLAIM = os.getenv("OIDC_DEPARTMENT_CLAIM", "department")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "change-me-in-production-please")
 SESSION_MAX_AGE = 8 * 3600
 APP_BASE_URL = os.getenv("APP_BASE_URL", "").rstrip("/")
@@ -139,6 +140,7 @@ def _set_session(response, user_info: dict, id_token: str = "") -> None:
         "sub": user_info.get("sub", ""),
         "name": user_info.get("name", user_info.get("preferred_username", "")),
         "email": user_info.get("email", ""),
+        "department": user_info.get("department", ""),
         "id_token": id_token,
     })
     signed = _serializer.dumps(payload)
@@ -249,6 +251,7 @@ async def handle_callback(request: Request):
         "sub": claims.get("sub", ""),
         "name": claims.get("name", claims.get("preferred_username", "")),
         "email": claims.get("email", ""),
+        "department": claims.get(OIDC_DEPARTMENT_CLAIM, ""),
     }
 
     response = RedirectResponse(state, status_code=302)

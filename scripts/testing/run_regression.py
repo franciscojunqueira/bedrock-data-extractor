@@ -3,6 +3,9 @@
 Roda o pipeline atual contra ``tests/regression/inputs/`` e compara os
 resultados com os golden files em ``tests/regression/golden/``.
 
+Autor: Arquitetura de TI — Orizon
+Data:  2026-04-12
+
 Reporta:
 - Campos faltando / extras
 - Divergências por campo (com diff resumido)
@@ -10,10 +13,10 @@ Reporta:
 - Exit code != 0 se a paridade global for < threshold
 
 Uso:
-    python scripts/run_regression.py                          # provider aws
-    python scripts/run_regression.py --provider azure         # quando disponível
-    python scripts/run_regression.py --threshold 0.98
-    python scripts/run_regression.py --json reports/last.json
+    python scripts/testing/run_regression.py                          # provider aws
+    python scripts/testing/run_regression.py --provider azure         # quando disponível
+    python scripts/testing/run_regression.py --threshold 0.98
+    python scripts/testing/run_regression.py --json reports/last.json
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 

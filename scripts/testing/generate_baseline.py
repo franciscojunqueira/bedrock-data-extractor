@@ -3,11 +3,14 @@
 Gera golden files de baseline rodando o pipeline sobre cada PDF
 em ``tests/regression/inputs/`` e salvando o JSON resultante.
 
+Autor: Arquitetura de TI — Orizon
+Data:  2026-04-12
+
 Uso:
-    python scripts/generate_baseline.py                          # provider aws
-    python scripts/generate_baseline.py --provider azure         # provider azure
-    python scripts/generate_baseline.py --force                  # sobrescreve goldens
-    python scripts/generate_baseline.py --inputs DIR --golden DIR
+    python scripts/testing/generate_baseline.py                          # provider aws
+    python scripts/testing/generate_baseline.py --provider azure         # provider azure
+    python scripts/testing/generate_baseline.py --force                  # sobrescreve goldens
+    python scripts/testing/generate_baseline.py --inputs DIR --golden DIR
 
 Pré-requisitos:
 - Variáveis do provider configuradas (.env / .env.azure.dev)
@@ -36,7 +39,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
