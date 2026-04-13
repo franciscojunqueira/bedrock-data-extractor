@@ -40,19 +40,16 @@ ALLOWED_EXTENSIONS = ('.pdf', '.jpg', '.jpeg', '.png', '.tiff', '.tif', '.bmp')
 app = FastAPI(title="Document Extractor API")
 
 # Instrumentacao explicita do FastAPI — garante que requests HTTP inbound
-# aparecem na tabela 'requests' do Application Insights. O
-# configure_azure_monitor faz auto-instrumentacao via monkey-patch na
-# classe, mas com Uvicorn multi-worker a instrumentacao pode nao hookear
-# a instancia correta. instrument_app() aplica o middleware OTEL
-# diretamente nesta instancia.
+# aparecem na tabela 'requests' do Application Insights.
 try:
     from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
     FastAPIInstrumentor.instrument_app(
         app,
         excluded_urls="livez,readyz,health",
     )
-except Exception:  # noqa: BLE001
-    pass  # no-op se pacote nao instalado ou ja instrumentado
+    print("✓ FastAPIInstrumentor.instrument_app OK")
+except Exception as _inst_err:  # noqa: BLE001
+    print(f"⚠ FastAPIInstrumentor falhou: {_inst_err}")
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
