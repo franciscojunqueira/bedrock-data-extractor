@@ -368,7 +368,47 @@ curl $APICAST/api/schemas/gaps \
 # }
 </pre>
 
-    <h4 style="margin-top: 20px;">8.3. Sugestao automatica de schema</h4>
+    <h4 style="margin-top: 20px;">8.3. Flag <code>is_health</code> (gate de TA4H)</h4>
+    <p style="color: var(--orizon-text-muted);">
+      Cada schema tem um campo booleano <code>is_health</code> (default
+      <code>false</code>) que controla o acionamento do
+      <strong>Azure Text Analytics for Health</strong> (TA4H).
+      Quando a plataforma esta rodando com <code>USE_HEALTH_ANALYTICS=true</code>,
+      TA4H so enriquece o OCR com entidades medicas se o schema selecionado
+      tiver <code>is_health=true</code>. Isso evita custo (~US$ 5/1k records)
+      e inferencias medicas espurias em documentos administrativos (CPF, RG,
+      comprovantes).
+    </p>
+    <p style="color: var(--orizon-text-muted);">
+      <strong>Diretriz</strong>: marque <code>is_health=true</code> apenas
+      para documentos clinicos (laudos, prescricoes, prontuarios). O seed
+      <code>tiss-medico</code> ja vem com <code>is_health=true</code>.
+      O classificador automatico (<code>schema=auto</code>) propaga o
+      <code>is_health</code> do schema inferido no bloco
+      <code>classification</code> do response &mdash; util para auditoria e
+      dashboards de FinOps.
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+# Criar schema administrativo (NAO aciona TA4H)
+curl -X POST $APICAST/api/schemas \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "cpf-comprovante",
+    "display_name": "CPF / Comprovante",
+    "prompt_template": "... {DOCUMENT_TEXT} ... {JSON_SCHEMA}",
+    "json_schema": {"cpf": ""},
+    "is_health": false
+  }'
+
+# Alterar flag em schema existente
+curl -X PUT $APICAST/api/schemas/receita-medica \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"is_health": true}'
+</pre>
+
+    <h4 style="margin-top: 20px;">8.4. Sugestao automatica de schema</h4>
     <p style="color: var(--orizon-text-muted);">
       Envie um documento-exemplo e receba uma proposta de schema completo
       gerada via LLM (json_schema, prompt_template, classification_hints).

@@ -268,14 +268,29 @@ Tentativa 3: Azure AI Vision Read
 Texto extraido (markdown)
 ```
 
-### 3.2. NER Medico (opcional)
+### 3.2. NER Medico (opcional, gated)
 
-Quando `USE_HEALTH_ANALYTICS=true`:
+O TA4H (Text Analytics for Health) e acionado apenas quando **ambas** as
+condicoes sao verdadeiras:
+
+1. Env global `USE_HEALTH_ANALYTICS=true` no backend.
+2. Flag `is_health=true` no schema resolvido (ou `schema_name=auto`/`None`
+   quando o schema ainda nao foi classificado — comportamento legado).
+
+O gate serve dois propositos: **(a) FinOps** — evita custo (~US$ 5/1k records)
+em documentos administrativos (CPF, RG, comprovantes) que nao se beneficiam
+de NER clinico; **(b) privacidade** — nao gera inferencias medicas sobre
+PII nao-clinico. Quando TA4H e pulado por gate, a extracao registra o
+contador `ta4h.skipped{reason="not_health"}` em Application Insights.
 
 ```
 Texto extraido
     |
     v
+Gate: USE_HEALTH_ANALYTICS=true E (schema.is_health=true OU schema=auto/None)?
+    |-- NAO --> pula (contador ta4h.skipped)
+    |
+    v  (SIM)
 Azure AI Language — Text Analytics for Health (PT-BR)
     |
     +-- Medicamentos (nome, dosagem, via, frequencia)
@@ -289,6 +304,11 @@ Azure AI Language — Text Analytics for Health (PT-BR)
     v
 Texto + entidades medicas (concatenados no prompt do LLM)
 ```
+
+**Onde marcar `is_health`**: o campo esta disponivel no CRUD de schemas
+(UI em `/schemas` e via `POST`/`PUT /api/schemas/{name}`). O seed
+`tiss-medico` ja vem com `is_health=true`. Schemas legados sem a chave
+carregam `False` (backward-compat em `ExtractionSchema.from_json`).
 
 ### 3.2.5. Classificacao de documento (quando schema=auto)
 

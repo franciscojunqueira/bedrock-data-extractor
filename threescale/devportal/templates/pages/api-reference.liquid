@@ -256,15 +256,26 @@
     "display_name": "TISS - Guia Medica",
     "description": "...",
     "classification_hints": ["GUIA TISS", "SP/SADT", "TUSS"],
+    "is_health": true,
     "created_at": "...",
     "updated_at": "..."
   }
 ]</pre>
+        <div class="info-note" style="margin-top: 12px;">
+          <strong>Flag <code>is_health</code></strong> (default <code>false</code>): controla o
+          acionamento do <em>Azure Text Analytics for Health</em> (TA4H). Marque
+          <code>true</code> apenas para documentos clinicos (laudos, prescricoes,
+          prontuarios). Documentos administrativos (CPF, RG, comprovantes) devem
+          permanecer <code>false</code> &mdash; evita custo extra (~US$ 5/1k records) e
+          inferencias medicas indevidas em PII nao-clinico. O gate so aciona TA4H
+          quando <code>USE_HEALTH_ANALYTICS=true</code> no backend E
+          <code>is_health=true</code> no schema.
+        </div>
       </div>
 
       <div class="endpoint-block" id="schemas-get">
         <h3><span class="http-method http-get">GET</span>/api/schemas/&#123;name&#125;</h3>
-        <div class="summary">Detalhe de um schema especifico (inclui prompt_template e json_schema).</div>
+        <div class="summary">Detalhe de um schema especifico (inclui prompt_template, json_schema e flag <code>is_health</code>).</div>
 <pre>curl $APICAST/api/schemas/tiss-medico -H "Authorization: Bearer $TOKEN"</pre>
       </div>
 
@@ -273,6 +284,7 @@
         <div class="summary">
           Cria um novo schema. <code>prompt_template</code> deve conter placeholders
           <code>&#123;DOCUMENT_TEXT&#125;</code> e <code>&#123;JSON_SCHEMA&#125;</code>.
+          O campo <code>is_health</code> e opcional (default <code>false</code>).
         </div>
 <pre>curl -X POST $APICAST/api/schemas \
   -H "Authorization: Bearer $TOKEN" \
@@ -284,17 +296,18 @@
   "description": "Extracao de receitas e prescricoes",
   "prompt_template": "Voce e... {DOCUMENT_TEXT}... {JSON_SCHEMA}...",
   "json_schema": { "medicamentos": [...], "posologia": [...] },
-  "classification_hints": ["RECEITUARIO", "POSOLOGIA", "VIA ORAL"]
+  "classification_hints": ["RECEITUARIO", "POSOLOGIA", "VIA ORAL"],
+  "is_health": true
 }</pre>
       </div>
 
       <div class="endpoint-block" id="schemas-update">
         <h3><span class="http-method http-put">PUT</span>/api/schemas/&#123;name&#125;</h3>
-        <div class="summary">Atualiza campos de um schema existente. Apenas os campos enviados sao modificados.</div>
+        <div class="summary">Atualiza campos de um schema existente. Apenas os campos enviados sao modificados &mdash; omitir <code>is_health</code> preserva o valor atual.</div>
 <pre>curl -X PUT $APICAST/api/schemas/receita-medica \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"classification_hints": ["RECEITUARIO", "POSOLOGIA", "RP"]}'</pre>
+  -d '{"is_health": true, "classification_hints": ["RECEITUARIO", "POSOLOGIA", "RP"]}'</pre>
       </div>
 
       <div class="endpoint-block" id="schemas-delete">

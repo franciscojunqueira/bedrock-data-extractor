@@ -223,8 +223,32 @@ e persistidos em Redis. Cada schema contém:
 - `prompt_template` com placeholders `{DOCUMENT_TEXT}` e `{JSON_SCHEMA}`
 - `json_schema` — estrutura JSON esperada
 - `classification_hints` — palavras-chave para classificacao automatica de documentos
+- `is_health` (bool, default `false`) — gate para Text Analytics for Health (TA4H)
 
-Schema default `tiss-medico` é semeado na primeira inicialização.
+Schema default `tiss-medico` é semeado na primeira inicialização com
+`is_health=true`.
+
+### Gate `is_health` (FinOps + privacidade)
+
+O TA4H (`USE_HEALTH_ANALYTICS=true`) só enriquece o OCR com entidades
+médicas quando o schema resolvido tem `is_health=true`. Schemas
+administrativos (`cpf-comprovante`, `rg-identidade`, etc.) devem manter
+`is_health=false` — evita custo (~US$ 5/1k records) e inferências
+médicas indevidas em PII não-clínico. O contador
+`ta4h.skipped{reason="not_health"}` em Application Insights quantifica
+economia em produção. Schemas legados (pre-campo) carregam `false` por
+backward-compat via `ExtractionSchema.from_json`.
+
+Migração Redis idempotente para schemas pré-existentes:
+
+```bash
+# dry-run (default) — só imprime o plano
+python scripts/migrations/2026-04-is-health.py
+
+# aplicar — adiciona is_health=false a schemas sem a chave,
+# promove tiss-medico para is_health=true
+python scripts/migrations/2026-04-is-health.py --apply
+```
 
 ### Classificacao automatica de documentos
 
@@ -276,6 +300,9 @@ Config per-model automática (temperatura otimizada por modelo). Ver
 ## Documentação
 
 - [Plano de classificacao de documentos](docs/plans/DOCUMENT_CLASSIFICATION_PLAN.md)
+- [Plano de perfis de acesso + Jira Service Desk](docs/plans/ACCESS_PROFILES_PLAN.md)
+- [Plano de Tesseract OCR na cascata](docs/plans/TESSERACT_OCR_PLAN.md)
+- [Estudo de viabilidade do Tesseract (FinOps-driven)](docs/plans/TESSERACT_FEASIBILITY_STUDY.md)
 - [Plano de migração AWS → Azure](docs/AZURE_MIGRATION_PLAN.md)
 - [Relatório de paridade](docs/PARITY_REPORT.md)
 - [Benchmark de modelos](docs/MODEL_BENCHMARK.md)

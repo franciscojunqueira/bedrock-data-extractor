@@ -1050,6 +1050,11 @@
             },
             "description": "Palavras-chave para classificacao automatica por keyword fast-path"
           },
+          "is_health": {
+            "type": "boolean",
+            "default": false,
+            "description": "Se true, documentos deste schema passam por Text Analytics for Health (TA4H) quando USE_HEALTH_ANALYTICS=true. Marque apenas para documentos clinicos (laudos, prescricoes, prontuarios). Documentos administrativos (CPF, RG, comprovantes) devem permanecer false para evitar custo desnecessario e inferencias medicas indevidas."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -1113,6 +1118,11 @@
             },
             "default": [],
             "description": "Palavras-chave para classificacao automatica (ex: [\"LAUDO\", \"RESULTADO DE EXAME\"])"
+          },
+          "is_health": {
+            "type": "boolean",
+            "default": false,
+            "description": "Marque true apenas para documentos clinicos que devem acionar Text Analytics for Health (TA4H). Default false — conservador, evita custo e inferencias medicas em PII administrativo."
           }
         }
       },
@@ -1137,6 +1147,10 @@
               "type": "string"
             },
             "description": "Palavras-chave para classificacao automatica"
+          },
+          "is_health": {
+            "type": "boolean",
+            "description": "Ativa/desativa gate de TA4H para este schema. Omitir o campo deixa o valor existente inalterado."
           }
         }
       },
@@ -1192,6 +1206,10 @@
                 }
               }
             }
+          },
+          "is_health": {
+            "type": "boolean",
+            "description": "Flag is_health do schema recomendado. true indica que o documento sera enriquecido com Text Analytics for Health caso USE_HEALTH_ANALYTICS esteja habilitado."
           }
         }
       },
@@ -1237,6 +1255,10 @@
                 }
               }
             }
+          },
+          "is_health": {
+            "type": "boolean",
+            "description": "Flag is_health do schema selecionado. Util para debugging do gate TA4H e dashboards de FinOps."
           }
         }
       }
