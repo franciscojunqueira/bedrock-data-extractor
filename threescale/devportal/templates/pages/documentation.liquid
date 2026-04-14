@@ -21,6 +21,203 @@
         var url = "{{ spec.url }}";
         var serviceEndpoint = "{{ spec.api_product_production_public_base_url }}";
         SwaggerUI({ url: url, dom_id: "#swagger-ui-container" }, serviceEndpoint);
+
+        // ===================================================================
+        // Auto-refresh de access_token (OAuth2 client_credentials grant).
+        //
+        // RFC 6749 §4.4.3: client_credentials NAO retorna refresh_token — o
+        // cliente deve re-chamar o tokenUrl com as mesmas credenciais quando
+        // o access_token expira. O Swagger UI 2.x nativo nao faz isso, o que
+        // obriga o usuario a clicar Authorize de novo a cada ~5min.
+        //
+        // Este snippet:
+        //  1. Intercepta a chamada inicial ao tokenUrl (o Swagger UI faz via
+        //     XHR apos o usuario clicar Authorize) e extrai creds + expiry.
+        //  2. Guarda em sessionStorage (tab-scoped, limpa ao fechar a aba).
+        //  3. Monkey-patch em fetch + XMLHttpRequest — antes de cada request
+        //     ao serviceEndpoint, verifica se o token expira em <30s e refaz
+        //     o POST ao tokenUrl, injetando o novo Bearer no header.
+        //
+        // Escopo estrito: so mexe em requests para SERVICE_ORIGIN. Nenhuma
+        // alteracao no comportamento do dev portal ou do Swagger UI.
+        // ===================================================================
+        var SERVICE_ORIGIN = (function () {
+          try { return new URL(serviceEndpoint).origin; } catch (e) { return ""; }
+        })();
+        var TOKEN_URL = null;       // preenchido on-the-fly via interceptor
+        var STORAGE_KEY = "pdfExtractor.oauthToken";
+        var REFRESH_SLACK_MS = 30 * 1000; // renova 30s antes de expirar
+
+        function loadCache() {
+          try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null"); }
+          catch (e) { return null; }
+        }
+        function saveCache(c) {
+          try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(c)); } catch (e) {}
+        }
+        function clearCache() {
+          try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        }
+
+        function parseFormBody(body) {
+          if (!body) return {};
+          if (typeof body === "string") {
+            var out = {};
+            body.split("&").forEach(function (kv) {
+              var p = kv.split("=");
+              if (p[0]) out[decodeURIComponent(p[0])] = decodeURIComponent((p[1] || "").replace(/\+/g, " "));
+            });
+            return out;
+          }
+          if (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) {
+            var o = {}; body.forEach(function (v, k) { o[k] = v; }); return o;
+          }
+          if (typeof FormData !== "undefined" && body instanceof FormData) {
+            var o2 = {}; body.forEach(function (v, k) { o2[k] = v; }); return o2;
+          }
+          return {};
+        }
+
+        function captureToken(urlStr, body, responseText) {
+          try {
+            var data = JSON.parse(responseText);
+            if (!data || !data.access_token) return;
+            var form = parseFormBody(body);
+            if (!form.client_id || !form.client_secret) return;
+            TOKEN_URL = urlStr;
+            saveCache({
+              access_token: data.access_token,
+              token_type: data.token_type || "Bearer",
+              expires_at: Date.now() + ((data.expires_in || 300) * 1000),
+              client_id: form.client_id,
+              client_secret: form.client_secret,
+              token_url: urlStr
+            });
+            console.debug("[pdf-extractor] token capturado, expira em", data.expires_in, "s");
+          } catch (e) { /* resposta nao-JSON, ignora */ }
+        }
+
+        function refreshTokenSync() {
+          var c = loadCache();
+          if (!c || !c.client_id || !c.client_secret || !c.token_url) return null;
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", c.token_url, false); // sincrono — precisa terminar antes do request original prosseguir
+          xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+          try {
+            xhr.send(
+              "grant_type=client_credentials" +
+              "&client_id=" + encodeURIComponent(c.client_id) +
+              "&client_secret=" + encodeURIComponent(c.client_secret)
+            );
+          } catch (e) {
+            console.warn("[pdf-extractor] falha de rede ao renovar token", e);
+            return null;
+          }
+          if (xhr.status !== 200) {
+            console.warn("[pdf-extractor] tokenUrl retornou", xhr.status, "— usuario precisa clicar Authorize");
+            clearCache();
+            return null;
+          }
+          try {
+            var data = JSON.parse(xhr.responseText);
+            if (!data.access_token) return null;
+            c.access_token = data.access_token;
+            c.expires_at = Date.now() + ((data.expires_in || 300) * 1000);
+            saveCache(c);
+            console.debug("[pdf-extractor] token renovado automaticamente");
+            return c.access_token;
+          } catch (e) { return null; }
+        }
+
+        function ensureFreshToken() {
+          var c = loadCache();
+          if (!c || !c.access_token) return null;
+          if (c.expires_at && (c.expires_at - Date.now()) < REFRESH_SLACK_MS) {
+            return refreshTokenSync();
+          }
+          return c.access_token;
+        }
+
+        function isApiRequest(urlStr) {
+          if (!SERVICE_ORIGIN) return false;
+          try { return new URL(urlStr, window.location.origin).origin === SERVICE_ORIGIN; }
+          catch (e) { return false; }
+        }
+
+        function isTokenRequest(urlStr) {
+          if (!urlStr) return false;
+          return urlStr.indexOf("/protocol/openid-connect/token") !== -1;
+        }
+
+        // --- Patch XMLHttpRequest -----------------------------------------
+        var _xhrOpen = XMLHttpRequest.prototype.open;
+        var _xhrSend = XMLHttpRequest.prototype.send;
+        var _xhrSetHeader = XMLHttpRequest.prototype.setRequestHeader;
+
+        XMLHttpRequest.prototype.open = function (method, url) {
+          this.__pdfx_url = url;
+          this.__pdfx_method = method;
+          return _xhrOpen.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+          if (!this.__pdfx_headers) this.__pdfx_headers = {};
+          this.__pdfx_headers[name.toLowerCase()] = value;
+          return _xhrSetHeader.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.send = function (body) {
+          var self = this;
+          var url = self.__pdfx_url || "";
+
+          // (1) Captura do token apos chamada ao tokenUrl feita pelo Swagger UI
+          if (isTokenRequest(url)) {
+            self.addEventListener("load", function () {
+              if (self.status === 200) captureToken(url, body, self.responseText);
+            });
+          }
+
+          // (2) Injeta Bearer renovado em requests para a API
+          if (isApiRequest(url)) {
+            var token = ensureFreshToken();
+            if (token) {
+              // Sobrescreve qualquer Authorization stale que o Swagger UI possa ter setado
+              _xhrSetHeader.call(self, "Authorization", "Bearer " + token);
+            }
+          }
+          return _xhrSend.apply(self, arguments);
+        };
+
+        // --- Patch fetch (alguns ActiveDocs usam) -------------------------
+        if (typeof window.fetch === "function") {
+          var _fetch = window.fetch.bind(window);
+          window.fetch = function (input, init) {
+            var urlStr = (typeof input === "string") ? input : (input && input.url) || "";
+            init = init || {};
+
+            if (isTokenRequest(urlStr)) {
+              return _fetch(input, init).then(function (resp) {
+                var clone = resp.clone();
+                clone.text().then(function (txt) { captureToken(urlStr, init.body, txt); });
+                return resp;
+              });
+            }
+
+            if (isApiRequest(urlStr)) {
+              var token = ensureFreshToken();
+              if (token) {
+                init.headers = new Headers(init.headers || {});
+                init.headers.set("Authorization", "Bearer " + token);
+              }
+            }
+            return _fetch(input, init);
+          };
+        }
+
+        // Aviso visual quando a sessao de autorizacao expira sem poder renovar
+        window.addEventListener("storage", function (e) {
+          if (e.key === STORAGE_KEY && !e.newValue) {
+            console.info("[pdf-extractor] token invalidado — clique Authorize novamente");
+          }
+        });
       }());
     </script>
   {% endif %}
