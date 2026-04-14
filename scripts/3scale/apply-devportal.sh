@@ -298,6 +298,9 @@ ensure_templates() {
   upsert_template "page" "api-reference" "Referencia detalhada" "/api-reference" "main_layout" \
     "$DEVPORTAL_DIR/templates/pages/api-reference.liquid"
 
+  upsert_template "page" "schema-wizard" "Schema Wizard" "/schema-wizard" "main_layout" \
+    "$DEVPORTAL_DIR/templates/pages/schema-wizard.liquid"
+
 }
 
 # ============================================================================

@@ -18,6 +18,9 @@
       <li {% if page.url contains '/guia' %}class="active"{% endif %}>
         <a href="/guia">Guia de integracao</a>
       </li>
+      <li {% if page.url contains '/schema-wizard' %}class="active"{% endif %}>
+        <a href="/schema-wizard">Schema Wizard</a>
+      </li>
       {% if current_user %}
         <li {% if page.url contains '/admin/applications' %}class="active"{% endif %}>
           <a href="/admin/applications">Minhas Aplicacoes</a>

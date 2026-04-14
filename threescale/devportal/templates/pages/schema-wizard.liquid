@@ -1,0 +1,526 @@
+{% disable_client_cache %}
+
+<style>
+  .wizard-container { max-width: 900px; margin: 32px auto; padding: 0 16px; }
+  .wizard-card { background: var(--orizon-card-bg, #fff); border: 1px solid var(--orizon-border, #e0e4e9); border-radius: 8px; padding: 24px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .wizard-card h3 { margin-top: 0; color: var(--orizon-blue, #1769FF); }
+  .creds-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
+  .creds-grid input { width: 100%; padding: 8px 10px; border: 1px solid var(--orizon-border, #ccc); border-radius: 4px; font-family: monospace; font-size: 13px; }
+  .creds-grid label { font-size: 12px; color: var(--orizon-text-muted, #666); font-weight: 600; text-transform: uppercase; }
+  .creds-status { font-size: 12px; margin-top: 8px; }
+  .creds-status.ok { color: #28a745; }
+  .creds-status.err { color: #d9534f; }
+  .dropzone { border: 2px dashed var(--orizon-border, #b4bbc3); border-radius: 8px; padding: 48px 24px; text-align: center; color: var(--orizon-text-muted, #555); cursor: pointer; transition: all 0.18s ease; background: rgba(23, 105, 255, 0.02); }
+  .dropzone:hover, .dropzone.drag-over { border-color: var(--orizon-blue, #1769FF); background: rgba(23, 105, 255, 0.08); color: var(--orizon-blue, #1769FF); }
+  .dropzone .dz-icon { font-size: 48px; margin-bottom: 8px; }
+  .dropzone .dz-hint { font-size: 13px; margin-top: 6px; opacity: 0.7; }
+  .dropzone input[type="file"] { display: none; }
+  .file-picked { display: none; align-items: center; gap: 12px; padding: 12px 16px; background: rgba(23, 105, 255, 0.06); border-left: 3px solid var(--orizon-blue, #1769FF); border-radius: 4px; margin-top: 12px; }
+  .file-picked.show { display: flex; }
+  .file-picked .fp-icon { font-size: 24px; }
+  .file-picked .fp-meta { flex: 1; }
+  .file-picked .fp-name { font-weight: 600; }
+  .file-picked .fp-size { font-size: 12px; color: var(--orizon-text-muted,#666); }
+  .file-picked button { background: none; border: none; color: #d9534f; cursor: pointer; font-size: 18px; }
+  .wizard-actions { margin-top: 16px; display: flex; gap: 8px; justify-content: flex-end; }
+  .btn-primary { background: var(--orizon-blue, #1769FF); color: #fff; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 14px; }
+  .btn-primary:hover { background: #0f51c4; }
+  .btn-primary:disabled { background: #9eb6d8; cursor: not-allowed; }
+  .btn-secondary { background: #fff; color: var(--orizon-blue, #1769FF); border: 1px solid var(--orizon-blue, #1769FF); padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 14px; }
+  .btn-secondary:hover { background: rgba(23, 105, 255, 0.08); }
+  .progress-card { display: none; }
+  .progress-card.show { display: block; }
+  .progress-bar-outer { width: 100%; height: 10px; background: #e8ecf0; border-radius: 6px; overflow: hidden; margin: 12px 0; }
+  .progress-bar-inner { height: 100%; background: linear-gradient(90deg, #1769FF, #5c9aff); width: 0%; transition: width 0.4s ease; }
+  .progress-stages { display: flex; justify-content: space-between; font-size: 13px; color: var(--orizon-text-muted, #666); margin-top: 8px; }
+  .progress-stages span { flex: 1; text-align: center; position: relative; padding-top: 18px; }
+  .progress-stages span::before { content: "&#9675;"; position: absolute; top: 0; left: 50%; transform: translateX(-50%); font-size: 14px; }
+  .progress-stages span.active { color: var(--orizon-blue, #1769FF); font-weight: 600; }
+  .progress-stages span.active::before { content: "&#9679;"; }
+  .progress-stages span.done { color: #28a745; }
+  .progress-stages span.done::before { content: "&#10003;"; }
+  .progress-meta { font-size: 12px; color: var(--orizon-text-muted, #888); font-family: monospace; }
+  .result-card { display: none; }
+  .result-card.show { display: block; }
+  .result-card.err { border-left: 4px solid #d9534f; }
+  .result-ok-badge { color: #28a745; font-weight: 600; margin-bottom: 8px; }
+  .result-err-badge { color: #d9534f; font-weight: 600; margin-bottom: 8px; }
+  .result-grid { display: grid; grid-template-columns: 140px 1fr; gap: 8px 16px; margin: 12px 0; }
+  .result-grid dt { font-weight: 600; color: var(--orizon-text-muted, #555); }
+  .result-grid dd { margin: 0; word-break: break-word; }
+  .result-grid dd code { background: #f5f7fa; padding: 2px 6px; border-radius: 3px; }
+  details { margin: 12px 0; background: #f5f7fa; border-radius: 4px; padding: 8px 12px; }
+  details summary { cursor: pointer; font-weight: 600; color: var(--orizon-blue, #1769FF); }
+  details pre { background: #000029; color: #e8f0ff; padding: 12px; border-radius: 4px; overflow-x: auto; margin-top: 10px; font-size: 12px; line-height: 1.4; }
+  .similar-list { padding-left: 20px; font-size: 13px; }
+  .similar-list li { margin: 4px 0; }
+  .wizard-toast { position: fixed; bottom: 24px; right: 24px; padding: 12px 18px; border-radius: 6px; font-weight: 600; z-index: 9999; box-shadow: 0 4px 12px rgba(0,0,0,0.18); display: none; }
+  .wizard-toast.show { display: block; animation: slide-in 0.25s ease; }
+  .wizard-toast.ok { background: #28a745; color: #fff; }
+  .wizard-toast.err { background: #d9534f; color: #fff; }
+  @keyframes slide-in { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+</style>
+
+<div class="wizard-container">
+  <h1>Schema Wizard</h1>
+  <p style="color: var(--orizon-text-muted, #666); font-size: 15px;">
+    Envie um documento-exemplo e receba um <strong>schema de extracao sugerido</strong>
+    (json_schema, prompt_template, classification_hints) gerado via OCR + LLM
+    meta-analise. Nada e salvo automaticamente &mdash; revise e clique em
+    <em>Criar schema</em> se concordar. Custo tipico ~R$ 0.04-0.08 por sugestao.
+  </p>
+
+  <div class="wizard-card">
+    <h3>Credenciais (OAuth2 client_credentials)</h3>
+    <p style="color: var(--orizon-text-muted,#666); font-size: 13px; margin-top: 0;">
+      Cole o <code>client_id</code> e <code>client_secret</code> da sua
+      Aplicacao. Ficam armazenados em <code>sessionStorage</code> (descartados
+      ao fechar a aba). As mesmas credenciais funcionam no Swagger UI em
+      <a href="/docs">/docs</a>.
+    </p>
+    <div class="creds-grid">
+      <div>
+        <label for="wiz-client-id">client_id</label>
+        <input type="text" id="wiz-client-id" autocomplete="off" spellcheck="false" />
+      </div>
+      <div>
+        <label for="wiz-client-secret">client_secret</label>
+        <input type="password" id="wiz-client-secret" autocomplete="off" spellcheck="false" />
+      </div>
+    </div>
+    <div class="creds-status" id="wiz-creds-status"></div>
+  </div>
+
+  <div class="wizard-card" id="wiz-upload-card">
+    <h3>Documento-exemplo</h3>
+    <label class="dropzone" id="wiz-dropzone" for="wiz-file">
+      <div class="dz-icon">&#128196;</div>
+      <div><strong>Arraste um PDF aqui</strong> ou clique para selecionar</div>
+      <div class="dz-hint">PDF / JPG / PNG / TIFF / BMP &middot; ate 20 MB</div>
+      <input type="file" id="wiz-file" accept=".pdf,.jpg,.jpeg,.png,.tiff,.bmp" />
+    </label>
+    <div class="file-picked" id="wiz-file-picked">
+      <span class="fp-icon">&#128196;</span>
+      <div class="fp-meta">
+        <div class="fp-name" id="wiz-fp-name"></div>
+        <div class="fp-size" id="wiz-fp-size"></div>
+      </div>
+      <button type="button" id="wiz-fp-clear" title="Remover">&times;</button>
+    </div>
+    <div class="wizard-actions">
+      <button type="button" class="btn-primary" id="wiz-submit" disabled>
+        &#9654; Sugerir schema
+      </button>
+    </div>
+  </div>
+
+  <div class="wizard-card progress-card" id="wiz-progress-card">
+    <h3>Processando</h3>
+    <div class="progress-meta" id="wiz-progress-meta">job: —</div>
+    <div class="progress-bar-outer">
+      <div class="progress-bar-inner" id="wiz-progress-bar"></div>
+    </div>
+    <div class="progress-stages">
+      <span id="wiz-stage-queued">Enfileirado</span>
+      <span id="wiz-stage-ocr">OCR</span>
+      <span id="wiz-stage-llm">LLM</span>
+      <span id="wiz-stage-done">Concluido</span>
+    </div>
+  </div>
+
+  <div class="wizard-card result-card" id="wiz-result-card">
+    <div id="wiz-result-body"></div>
+  </div>
+</div>
+
+<div class="wizard-toast" id="wiz-toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var APICAST = "https://pdf-extractor-lab-arquitetura-dev-apicast-production.api.ocpdh.orizon.com.br";
+  var TOKEN_URL = "https://sso-dev.orizon.com.br/auth/realms/lab-arquitetura/protocol/openid-connect/token";
+  var STORAGE_KEY = "pdfExtractor.oauthToken";
+
+  // --- Helpers ---
+  function el(tag, props, children) {
+    var e = document.createElement(tag);
+    if (props) {
+      for (var k in props) {
+        if (k === "className") e.className = props[k];
+        else if (k === "onclick") e.addEventListener("click", props[k]);
+        else if (k === "text") e.textContent = props[k];
+        else e.setAttribute(k, props[k]);
+      }
+    }
+    if (children) {
+      children.forEach(function (c) {
+        if (c == null) return;
+        if (typeof c === "string") e.appendChild(document.createTextNode(c));
+        else e.appendChild(c);
+      });
+    }
+    return e;
+  }
+  function clearNode(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  // --- Credenciais ---
+  function loadCreds() {
+    try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null"); }
+    catch (e) { return null; }
+  }
+  function saveCreds(cid, csec, token, expiresIn) {
+    var entry = { client_id: cid, client_secret: csec, token_url: TOKEN_URL };
+    if (token) {
+      entry.access_token = token;
+      entry.token_type = "Bearer";
+      entry.expires_at = Date.now() + ((expiresIn || 300) * 1000);
+    }
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(entry));
+  }
+  function fetchToken(cid, csec) {
+    return fetch(TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "grant_type=client_credentials&client_id=" + encodeURIComponent(cid) +
+            "&client_secret=" + encodeURIComponent(csec)
+    }).then(function (r) {
+      if (!r.ok) throw new Error("RHSSO retornou " + r.status);
+      return r.json();
+    });
+  }
+  function ensureFreshToken() {
+    var c = loadCreds();
+    if (!c || !c.client_id || !c.client_secret) return Promise.reject(new Error("Credenciais ausentes"));
+    var slack = 30 * 1000;
+    if (c.access_token && c.expires_at && (c.expires_at - Date.now()) > slack) {
+      return Promise.resolve(c.access_token);
+    }
+    return fetchToken(c.client_id, c.client_secret).then(function (data) {
+      if (!data.access_token) throw new Error("token invalido");
+      saveCreds(c.client_id, c.client_secret, data.access_token, data.expires_in);
+      return data.access_token;
+    });
+  }
+
+  // --- DOM refs ---
+  var $cid = document.getElementById("wiz-client-id");
+  var $csec = document.getElementById("wiz-client-secret");
+  var $credsStatus = document.getElementById("wiz-creds-status");
+  var $dropzone = document.getElementById("wiz-dropzone");
+  var $file = document.getElementById("wiz-file");
+  var $filePicked = document.getElementById("wiz-file-picked");
+  var $fpName = document.getElementById("wiz-fp-name");
+  var $fpSize = document.getElementById("wiz-fp-size");
+  var $fpClear = document.getElementById("wiz-fp-clear");
+  var $submit = document.getElementById("wiz-submit");
+  var $progressCard = document.getElementById("wiz-progress-card");
+  var $progressBar = document.getElementById("wiz-progress-bar");
+  var $progressMeta = document.getElementById("wiz-progress-meta");
+  var $resultCard = document.getElementById("wiz-result-card");
+  var $resultBody = document.getElementById("wiz-result-body");
+  var $toast = document.getElementById("wiz-toast");
+  var $stages = {
+    queued: document.getElementById("wiz-stage-queued"),
+    ocr: document.getElementById("wiz-stage-ocr"),
+    llm_suggesting: document.getElementById("wiz-stage-llm"),
+    done: document.getElementById("wiz-stage-done")
+  };
+
+  var currentFile = null;
+  var polling = false;
+
+  function toast(msg, kind) {
+    $toast.textContent = msg;
+    $toast.className = "wizard-toast show " + (kind || "ok");
+    setTimeout(function () { $toast.className = "wizard-toast"; }, 3500);
+  }
+
+  function prefillCreds() {
+    var c = loadCreds();
+    if (c && c.client_id) $cid.value = c.client_id;
+    if (c && c.client_secret) $csec.value = c.client_secret;
+    updateCredsStatus();
+  }
+  function updateCredsStatus() {
+    var cid = $cid.value.trim();
+    var csec = $csec.value.trim();
+    if (cid && csec) {
+      $credsStatus.textContent = "[OK] pronto — validaremos ao submeter";
+      $credsStatus.className = "creds-status ok";
+    } else {
+      $credsStatus.textContent = "Informe client_id e client_secret para habilitar o submit.";
+      $credsStatus.className = "creds-status err";
+    }
+    refreshSubmitState();
+  }
+  $cid.addEventListener("input", updateCredsStatus);
+  $csec.addEventListener("input", updateCredsStatus);
+
+  function setFile(f) {
+    if (!f) { currentFile = null; $filePicked.classList.remove("show"); refreshSubmitState(); return; }
+    if (f.size > 20 * 1024 * 1024) { toast("Arquivo maior que 20 MB", "err"); return; }
+    currentFile = f;
+    $fpName.textContent = f.name;
+    $fpSize.textContent = formatBytes(f.size) + " · " + (f.type || "application/octet-stream");
+    $filePicked.classList.add("show");
+    refreshSubmitState();
+  }
+  function formatBytes(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / 1024 / 1024).toFixed(2) + " MB";
+  }
+  $file.addEventListener("change", function (e) {
+    if (e.target.files && e.target.files[0]) setFile(e.target.files[0]);
+  });
+  $fpClear.addEventListener("click", function (e) {
+    e.preventDefault();
+    $file.value = "";
+    setFile(null);
+  });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    $dropzone.addEventListener(ev, function (e) {
+      e.preventDefault(); e.stopPropagation();
+      $dropzone.classList.add("drag-over");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    $dropzone.addEventListener(ev, function (e) {
+      e.preventDefault(); e.stopPropagation();
+      $dropzone.classList.remove("drag-over");
+    });
+  });
+  $dropzone.addEventListener("drop", function (e) {
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+
+  function refreshSubmitState() {
+    $submit.disabled = !($cid.value.trim() && $csec.value.trim() && currentFile) || polling;
+  }
+
+  function setStage(stage) {
+    Object.keys($stages).forEach(function (k) { $stages[k].className = ""; });
+    var order = ["queued", "ocr", "llm_suggesting", "done"];
+    var idx = order.indexOf(stage);
+    if (idx === -1) return;
+    for (var i = 0; i < idx; i++) $stages[order[i]].className = "done";
+    $stages[order[idx]].className = (idx === order.length - 1) ? "done" : "active";
+    $progressBar.style.width = (((idx + 1) / order.length) * 100) + "%";
+  }
+
+  $submit.addEventListener("click", function () {
+    if (!currentFile) return;
+    var cid = $cid.value.trim();
+    var csec = $csec.value.trim();
+    if (!cid || !csec) { toast("Informe as credenciais", "err"); return; }
+
+    saveCreds(cid, csec);
+
+    polling = true;
+    $submit.disabled = true;
+    $resultCard.classList.remove("show", "err");
+    clearNode($resultBody);
+    $progressCard.classList.add("show");
+    setStage("queued");
+    $progressMeta.textContent = "solicitando token...";
+
+    ensureFreshToken()
+      .then(function (token) {
+        $progressMeta.textContent = "submetendo arquivo...";
+        var fd = new FormData();
+        fd.append("file", currentFile);
+        return fetch(APICAST + "/api/schemas/suggest", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + token, "Accept": "application/json" },
+          body: fd
+        }).then(function (r) {
+          if (r.status !== 202) {
+            return r.text().then(function (t) { throw new Error("HTTP " + r.status + ": " + t); });
+          }
+          return r.json();
+        });
+      })
+      .then(function (submitResp) {
+        $progressMeta.textContent = "job: " + submitResp.suggestion_id;
+        return pollUntilDone(submitResp.suggestion_id);
+      })
+      .then(function (state) {
+        renderResult(state);
+        toast("Schema sugerido com sucesso", "ok");
+      })
+      .catch(function (err) {
+        renderError(err);
+        toast("Falhou: " + (err.message || err), "err");
+      })
+      .then(function () {
+        polling = false;
+        refreshSubmitState();
+      });
+  });
+
+  function pollUntilDone(sid) {
+    var start = Date.now();
+    return new Promise(function (resolve, reject) {
+      function tick() {
+        ensureFreshToken()
+          .then(function (token) {
+            return fetch(APICAST + "/api/schemas/suggest/jobs/" + encodeURIComponent(sid), {
+              headers: { "Authorization": "Bearer " + token, "Accept": "application/json" }
+            });
+          })
+          .then(function (r) {
+            if (!r.ok) throw new Error("polling HTTP " + r.status);
+            return r.json();
+          })
+          .then(function (state) {
+            var elapsed = Math.round((Date.now() - start) / 1000);
+            $progressMeta.textContent = "job: " + sid + " · status: " + state.status + " · " + elapsed + "s decorridos";
+            if (state.status === "done") { setStage("done"); resolve(state); return; }
+            if (state.status === "error") { reject(new Error(state.error || "job terminou com erro")); return; }
+            var progressStage = state.progress === "llm_suggesting" ? "llm_suggesting"
+                              : (state.progress === "ocr" || state.progress === "starting") ? "ocr"
+                              : "queued";
+            setStage(progressStage);
+            if (elapsed > 180) { reject(new Error("timeout apos 3 minutos")); return; }
+            setTimeout(tick, 3000);
+          })
+          .catch(reject);
+      }
+      tick();
+    });
+  }
+
+  function renderResult(state) {
+    var r = (state && state.result) || {};
+    var s = r.suggested_schema || {};
+    clearNode($resultBody);
+
+    $resultBody.appendChild(el("div", { className: "result-ok-badge",
+      text: "Schema sugerido em " + elapsedFrom(state) + " \u00b7 confidence " + formatConfidence(r.confidence) }));
+
+    var grid = el("dl", { className: "result-grid" });
+    [
+      ["Nome", s.name, true],
+      ["Display", s.display_name, false],
+      ["Descricao", s.description, false],
+      ["Hints", (s.classification_hints || []).join(", ") || "(nenhum)", false]
+    ].forEach(function (row) {
+      grid.appendChild(el("dt", { text: row[0] }));
+      var dd = el("dd");
+      if (row[2]) dd.appendChild(el("code", { text: row[1] || "—" }));
+      else dd.appendChild(document.createTextNode(row[1] || "—"));
+      grid.appendChild(dd);
+    });
+    $resultBody.appendChild(grid);
+
+    var similar = r.similar_existing_schemas || [];
+    if (similar.length) {
+      var det = el("details");
+      det.appendChild(el("summary", { text: "Schemas similares existentes (" + similar.length + ")" }));
+      var ul = el("ul", { className: "similar-list" });
+      similar.forEach(function (x) {
+        var li = el("li");
+        li.appendChild(el("code", { text: String(x.schema_name || "") }));
+        if (x.overlapping_hints && x.overlapping_hints.length) {
+          li.appendChild(document.createTextNode(" · overlap: " + x.overlapping_hints.join(", ")));
+        }
+        ul.appendChild(li);
+      });
+      det.appendChild(ul);
+      $resultBody.appendChild(det);
+    }
+    if (r.reasoning) {
+      var det2 = el("details");
+      det2.appendChild(el("summary", { text: "Reasoning do LLM" }));
+      det2.appendChild(el("pre", { text: String(r.reasoning) }));
+      $resultBody.appendChild(det2);
+    }
+    if (s.json_schema) {
+      var det3 = el("details", { open: "open" });
+      det3.appendChild(el("summary", { text: "json_schema" }));
+      det3.appendChild(el("pre", { text: JSON.stringify(s.json_schema, null, 2) }));
+      $resultBody.appendChild(det3);
+    }
+    if (s.prompt_template) {
+      var det4 = el("details");
+      det4.appendChild(el("summary", { text: "prompt_template" }));
+      det4.appendChild(el("pre", { text: String(s.prompt_template) }));
+      $resultBody.appendChild(det4);
+    }
+
+    var actions = el("div", { className: "wizard-actions" });
+    var btnCopy = el("button", { type: "button", className: "btn-secondary", text: "Copiar JSON" });
+    var btnCreate = el("button", { type: "button", className: "btn-primary", text: "+ Criar schema agora" });
+    btnCopy.addEventListener("click", function () {
+      var payload = {
+        name: s.name, display_name: s.display_name, description: s.description,
+        prompt_template: s.prompt_template, json_schema: s.json_schema,
+        classification_hints: s.classification_hints || [], is_health: false
+      };
+      navigator.clipboard.writeText(JSON.stringify(payload, null, 2))
+        .then(function () { toast("JSON copiado", "ok"); })
+        .catch(function () { toast("Falha ao copiar", "err"); });
+    });
+    btnCreate.addEventListener("click", function () { createSchemaNow(s); });
+    actions.appendChild(btnCopy);
+    actions.appendChild(btnCreate);
+    $resultBody.appendChild(actions);
+
+    $resultCard.classList.add("show");
+    $resultCard.classList.remove("err");
+  }
+
+  function createSchemaNow(s) {
+    if (!confirm("Criar o schema '" + s.name + "' no catalogo agora? Acao imediata.")) return;
+    ensureFreshToken()
+      .then(function (token) {
+        return fetch(APICAST + "/api/schemas", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify({
+            name: s.name, display_name: s.display_name, description: s.description || "",
+            prompt_template: s.prompt_template, json_schema: s.json_schema,
+            classification_hints: s.classification_hints || [], is_health: false
+          })
+        });
+      })
+      .then(function (r) {
+        if (r.status === 201 || r.status === 200) {
+          toast("Schema '" + s.name + "' criado no catalogo", "ok");
+        } else if (r.status === 409) {
+          toast("Schema '" + s.name + "' ja existe — edite em /schemas do app", "err");
+        } else {
+          return r.text().then(function (t) { toast("Erro HTTP " + r.status + ": " + t.substring(0, 120), "err"); });
+        }
+      })
+      .catch(function (err) { toast("Falha: " + err.message, "err"); });
+  }
+
+  function renderError(err) {
+    clearNode($resultBody);
+    $resultBody.appendChild(el("div", { className: "result-err-badge", text: "Falhou" }));
+    var pre = el("pre", { text: err.message || String(err) });
+    pre.setAttribute("style", "background:#f5f7fa;padding:12px;border-radius:4px;white-space:pre-wrap;");
+    $resultBody.appendChild(pre);
+    $resultCard.classList.add("show", "err");
+  }
+
+  function elapsedFrom(state) {
+    try {
+      var c = new Date(state.created_at).getTime();
+      var u = new Date(state.updated_at).getTime();
+      return Math.round((u - c) / 1000) + "s";
+    } catch (e) { return "—"; }
+  }
+  function formatConfidence(c) { return (typeof c === "number") ? c.toFixed(2) : "—"; }
+
+  prefillCreds();
+  refreshSubmitState();
+})();
+</script>
