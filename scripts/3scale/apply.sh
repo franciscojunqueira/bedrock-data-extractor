@@ -460,6 +460,7 @@ for m in json.load(sys.stdin)['metrics']:
     "GET|/api/schemas/keyword-analysis"
     "GET|/api/schemas/gaps"
     "POST|/api/schemas/suggest"
+    "GET|/api/schemas/suggest/jobs/{job_id}"
     "POST|/api/classifications/{job_id}/feedback"
     "GET|/api/classifications/quality"
     "GET|/api/classifications/export"

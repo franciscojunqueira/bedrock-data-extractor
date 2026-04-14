@@ -89,6 +89,11 @@ spec:
       metricMethodRef: requests
       increment: 1
       last: false
+    - httpMethod: GET
+      pattern: "/api/schemas/suggest/jobs/{job_id}"
+      metricMethodRef: requests
+      increment: 1
+      last: false
     - httpMethod: POST
       pattern: "/api/classifications/{job_id}/feedback"
       metricMethodRef: requests

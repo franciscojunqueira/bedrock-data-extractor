@@ -472,33 +472,67 @@ curl -X PUT $APICAST/api/schemas/receita-medica \
   -d '{"is_health": true}'
 </pre>
 
-    <h4 style="margin-top: 20px;">8.4. Sugestao automatica de schema</h4>
+    <h4 style="margin-top: 20px;">8.4. Sugestao automatica de schema (async)</h4>
     <p style="color: var(--orizon-text-muted);">
       Envie um documento-exemplo e receba uma proposta de schema completo
-      gerada via LLM (json_schema, prompt_template, classification_hints).
-      <strong>Nunca salva automaticamente</strong> — requer revisao humana
-      via UI ou <code>POST /api/schemas</code>. Custo: ~R$ 0.04-0.08 por sugestao.
+      gerada via LLM (<code>json_schema</code>, <code>prompt_template</code>,
+      <code>classification_hints</code>). O fluxo e <strong>assincrono</strong>
+      (pattern identico a <code>/api/extract/async</code>) porque OCR +
+      meta-analise LLM levam 30-60s em PDFs reais &mdash; acima do timeout
+      do gateway.
+    </p>
+    <p style="color: var(--orizon-text-muted);">
+      <strong>Nunca salva automaticamente</strong> &mdash; o cliente revisa
+      o <code>result.suggested_schema</code> e submete via
+      <code>POST /api/schemas</code>. Custo: ~R$ 0.04-0.08 por sugestao.
     </p>
 <pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
-curl -X POST $APICAST/api/schemas/suggest \
+# 1) Submete (retorna 202 imediatamente)
+SUG=$(curl -sS -X POST $APICAST/api/schemas/suggest \
   -H "Authorization: Bearer $TOKEN" \
-  -F "file=@documento-novo-tipo.pdf"
+  -F "file=@documento-novo-tipo.pdf" \
+  | jq -r .suggestion_id)
+echo "suggestion_id=$SUG"
 
-# Resposta:
+# 2) Polling ate concluir
+while true; do
+  BODY=$(curl -sS "$APICAST/api/schemas/suggest/jobs/$SUG" \
+    -H "Authorization: Bearer $TOKEN")
+  STATUS=$(echo "$BODY" | jq -r .status)
+  echo "status=$STATUS"
+  case "$STATUS" in
+    done)  echo "$BODY" | jq .result; break ;;
+    error) echo "$BODY" | jq .error; exit 1 ;;
+    *)     sleep 5 ;;
+  esac
+done
+
+# Resposta quando done:
 # {
-#   "suggested_schema": {
-#     "name": "receita-medica",
-#     "display_name": "Receita Medica",
-#     "description": "...",
-#     "json_schema": { ... },
-#     "prompt_template": "...",
-#     "classification_hints": ["RECEITUARIO", "POSOLOGIA"]
-#   },
-#   "confidence": 0.85,
-#   "reasoning": "...",
-#   "similar_existing_schemas": []
+#   "suggestion_id": "s_9b9ffc6bf441",
+#   "status": "done",
+#   "progress": "done",
+#   "result": {
+#     "suggested_schema": {
+#       "name": "receita-medica",
+#       "display_name": "Receita Medica",
+#       "description": "...",
+#       "json_schema": { ... },
+#       "prompt_template": "...",
+#       "classification_hints": ["RECEITUARIO", "POSOLOGIA"]
+#     },
+#     "confidence": 0.85,
+#     "reasoning": "...",
+#     "similar_existing_schemas": []
+#   }
 # }
 </pre>
+    <p style="color: var(--orizon-text-muted);">
+      O job expira em ~5 minutos apos criacao. Apenas o caller que o
+      criou pode consultar (isolamento por <code>azp</code> do JWT).
+      O header <code>Retry-After: 5</code> e retornado enquanto o status
+      e <code>queued</code>/<code>processing</code>.
+    </p>
   </div>
 
   <div class="card">

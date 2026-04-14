@@ -410,7 +410,7 @@
       "post": {
         "tags": ["Schema Intelligence"],
         "summary": "Sugere novo schema a partir de documento-exemplo",
-        "description": "Envia um documento-exemplo (PDF ou imagem) e recebe uma sugestao de schema completo gerada via LLM meta-analise. O schema sugerido inclui json_schema, prompt_template e classification_hints. **Nunca salva automaticamente** — requer revisao humana antes de publicar via POST /api/schemas. Custo: ~R$ 0.04-0.08 por sugestao.",
+        "description": "Submete um job **assincrono** de sugestao de schema a partir de documento-exemplo. Retorna HTTP 202 imediato com um `suggestion_id`; o pipeline (OCR + LLM meta-analise) roda em background. Custo: ~R$ 0.04-0.08 por sugestao.\n\nMotivo do pattern async: OCR + LLM levam 30-60s em PDFs reais, acima do timeout de 30s do Route HAProxy do APIcast. Cliente faz polling via GET /api/schemas/suggest/jobs/{id} ate `status=done`.\n\n**Nunca salva automaticamente** o schema — o cliente deve revisar o `result.suggested_schema` e postar em POST /api/schemas quando estiver de acordo.",
         "operationId": "suggestSchema",
         "requestBody": {
           "required": true,
@@ -427,42 +427,118 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Schema sugerido",
+          "202": {
+            "description": "Job de sugestao aceito — fazer polling no `poll_url`",
+            "headers": {
+              "Location": {
+                "description": "URL absoluta/relativa para polling",
+                "schema": { "type": "string" }
+              },
+              "Retry-After": {
+                "description": "Segundos sugeridos entre polls",
+                "schema": { "type": "string" }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "suggested_schema": {
-                      "type": "object",
-                      "properties": {
-                        "name": { "type": "string" },
-                        "display_name": { "type": "string" },
-                        "description": { "type": "string" },
-                        "json_schema": { "type": "object" },
-                        "prompt_template": { "type": "string" },
-                        "classification_hints": { "type": "array", "items": { "type": "string" } }
-                      }
+                    "suggestion_id": { "type": "string", "example": "s_9b9ffc6bf441" },
+                    "status": { "type": "string", "enum": ["queued"] },
+                    "poll_url": { "type": "string", "example": "/api/schemas/suggest/jobs/s_9b9ffc6bf441" },
+                    "expires_at": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Arquivo vazio ou excede o tamanho maximo" },
+          "500": { "description": "Falha inesperada ao submeter o job" }
+        }
+      }
+    },
+    "/api/schemas/suggest/jobs/{job_id}": {
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string" },
+          "description": "Identificador retornado por POST /api/schemas/suggest (formato s_<hash>)"
+        }
+      ],
+      "get": {
+        "tags": ["Schema Intelligence"],
+        "summary": "Consulta o estado de um job de sugestao",
+        "description": "Retorna o estado atual do job. Quando `status=done`, o campo `result` contem o schema sugerido + reasoning + schemas similares existentes. Quando `status=error`, `error` contem a mensagem. Enquanto `queued`/`processing`, o header `Retry-After` sugere o intervalo de polling.\n\nApenas o caller (azp) que criou o job pode consultar (403 para outros). Job expira ~5min apos criacao.",
+        "operationId": "getSuggestJob",
+        "responses": {
+          "200": {
+            "description": "Estado do job",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos sugeridos ate o proximo poll (apenas enquanto queued/processing)",
+                "schema": { "type": "string" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "suggestion_id": { "type": "string" },
+                    "status": {
+                      "type": "string",
+                      "enum": ["queued", "processing", "done", "error"]
                     },
-                    "confidence": { "type": "number" },
-                    "reasoning": { "type": "string" },
-                    "similar_existing_schemas": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "schema_name": { "type": "string" },
-                          "overlapping_hints": { "type": "array", "items": { "type": "string" } }
+                    "progress": {
+                      "type": "string",
+                      "description": "Etapa atual: starting | ocr | llm_suggesting | done | error"
+                    },
+                    "created_at": { "type": "string", "format": "date-time" },
+                    "updated_at": { "type": "string", "format": "date-time" },
+                    "pdf_size": { "type": "integer" },
+                    "result": {
+                      "type": "object",
+                      "description": "Presente apenas quando status=done",
+                      "properties": {
+                        "suggested_schema": {
+                          "type": "object",
+                          "properties": {
+                            "name": { "type": "string" },
+                            "display_name": { "type": "string" },
+                            "description": { "type": "string" },
+                            "json_schema": { "type": "object" },
+                            "prompt_template": { "type": "string" },
+                            "classification_hints": { "type": "array", "items": { "type": "string" } }
+                          }
+                        },
+                        "confidence": { "type": "number" },
+                        "reasoning": { "type": "string" },
+                        "similar_existing_schemas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "schema_name": { "type": "string" },
+                              "overlapping_hints": { "type": "array", "items": { "type": "string" } }
+                            }
+                          }
                         }
                       }
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Presente apenas quando status=error"
                     }
                   }
                 }
               }
             }
           },
-          "400": { "description": "Arquivo vazio ou texto nao extraivel" }
+          "403": { "description": "Job pertence a outro caller" },
+          "404": { "description": "Sugestao nao encontrada ou expirada" }
         }
       }
     },

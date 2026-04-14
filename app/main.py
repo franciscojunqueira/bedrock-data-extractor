@@ -762,47 +762,84 @@ async def api_schema_gaps(request: Request):
     return JSONResponse(content=result)
 
 
-@app.post("/api/schemas/suggest")
+@app.post("/api/schemas/suggest", status_code=202)
 async def api_schema_suggest(
     request: Request,
     file: UploadFile = File(...),
 ):
-    """Sugere novo schema a partir de documento-exemplo via LLM meta-analise."""
-    from app.schema_suggest import suggest_schema
+    """Submete um job assincrono de sugestao de schema — retorna 202 imediato.
 
-    _get_api_user(request)
+    Pipeline: OCR (Document Intelligence) + LLM meta-analise. Pode levar
+    30-60s em PDFs reais. O Route HAProxy do APIcast tem timeout de 30s
+    (gerenciado pelo Zync), portanto exposer o endpoint como sincrono
+    geraria 504 Gateway Timeout persistente. Padrao async alinhado com
+    /api/extract/async.
+
+    - 202: ``{suggestion_id, status, poll_url, expires_at}``
+    - Cliente faz polling via GET /api/schemas/suggest/jobs/{id}
+    - Job expira em ~5min apos criacao (``SUGGEST_JOB_TTL_SECONDS``)
+    - Isolamento: apenas o mesmo ``azp`` do JWT pode recuperar o resultado
+    """
+    from app import suggest_jobs
+
+    caller = _get_api_user(request)
+    azp = _caller_azp(caller, request)
+
     file_content = await file.read()
-    if not file_content:
-        raise HTTPException(status_code=400, detail="Arquivo vazio")
 
-    provider = get_provider()
-
-    # OCR do documento — ValueError sinaliza erro de input (PDF sem texto
-    # extraivel), que mapeamos para 400. Outras excecoes sao genuinamente
-    # falhas internas (5xx).
     try:
-        extraction = await asyncio.to_thread(provider.extract_text, file_content)
-    except ValueError as ve:
-        raise HTTPException(status_code=400, detail=str(ve))
-    if not extraction.text or len(extraction.text.strip()) < 10:
-        raise HTTPException(status_code=400, detail="Nao foi possivel extrair texto do documento")
+        state = await suggest_jobs.submit_suggest_job(
+            file_bytes=file_content,
+            azp=azp,
+            filename=file.filename or "document.pdf",
+        )
+    except suggest_jobs.SuggestJobError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"ERRO submit_suggest_job: {e}")
+        raise HTTPException(status_code=500, detail=f"Falha ao submeter job: {e}")
 
-    # Catalogo de schemas existentes
-    schemas = await asyncio.to_thread(list_schemas)
-    existing = [
-        {"name": s.name, "description": s.description, "hints": s.classification_hints}
-        for s in schemas
-    ]
-
-    # LLM meta-analise
-    result = await asyncio.to_thread(
-        suggest_schema,
-        extraction.text,
-        provider.llm_client,
-        provider.models,
-        existing,
+    return JSONResponse(
+        status_code=202,
+        content={
+            "suggestion_id": state.job_id,
+            "status": state.status,
+            "poll_url": f"/api/schemas/suggest/jobs/{state.job_id}",
+            "expires_at": suggest_jobs._expires_at_iso(),  # noqa: SLF001
+        },
+        headers={
+            "Location": f"/api/schemas/suggest/jobs/{state.job_id}",
+            "Retry-After": "5",
+        },
     )
-    return JSONResponse(content=result)
+
+
+@app.get("/api/schemas/suggest/jobs/{job_id}")
+async def api_get_suggest_job(request: Request, job_id: str):
+    """Retorna o estado atual de um job de sugestao de schema.
+
+    - 200 + state (com ``result`` se ``status=done``, com ``error`` se
+      ``status=error``)
+    - 404 se o job nao existe ou expirou
+    - 403 se o caller nao e o azp dono do job
+    """
+    from app import suggest_jobs
+
+    caller = _get_api_user(request)
+    azp = _caller_azp(caller, request)
+
+    try:
+        state = suggest_jobs.get_suggest_job_state(job_id, azp)
+    except suggest_jobs.SuggestJobNotFound:
+        raise HTTPException(status_code=404, detail="sugestao nao encontrada ou expirada")
+    except suggest_jobs.SuggestJobForbidden:
+        raise HTTPException(status_code=403, detail="sugestao pertence a outro caller")
+
+    headers = {}
+    if state.status in (suggest_jobs.STATUS_QUEUED, suggest_jobs.STATUS_PROCESSING):
+        headers["Retry-After"] = "5"
+
+    return JSONResponse(content=state.to_api_dict(), headers=headers)
 
 
 @app.get("/api/schemas/{name}")
