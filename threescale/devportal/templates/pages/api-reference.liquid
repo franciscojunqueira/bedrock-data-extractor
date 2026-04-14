@@ -1,0 +1,493 @@
+{% disable_client_cache %}
+
+<style>
+.endpoint-toc { position: sticky; top: 16px; font-size: 13px; }
+.endpoint-toc ul { list-style: none; padding-left: 0; }
+.endpoint-toc li { margin: 4px 0; }
+.endpoint-toc li.section { margin-top: 12px; font-weight: 600; color: var(--orizon-text, #000029); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+.endpoint-toc a { color: var(--orizon-text-muted, #4a5266); text-decoration: none; display: block; padding: 2px 0; }
+.endpoint-toc a:hover { color: var(--orizon-blue, #1769FF); }
+
+.endpoint-block { margin-bottom: 36px; padding-bottom: 24px; border-bottom: 1px solid var(--orizon-border, #e5e7eb); }
+.endpoint-block:last-child { border-bottom: none; }
+.endpoint-block h3 { margin-top: 0; font-size: 17px; font-family: monospace; }
+.endpoint-block .http-method {
+  display: inline-block; padding: 2px 8px; border-radius: 3px;
+  font-size: 11px; font-weight: 700; margin-right: 8px; vertical-align: 2px;
+  font-family: monospace; letter-spacing: .4px;
+}
+.http-get    { background: #d1fae5; color: #065f46; }
+.http-post   { background: #dbeafe; color: #1e40af; }
+.http-put    { background: #fef3c7; color: #92400e; }
+.http-delete { background: #fee2e2; color: #991b1b; }
+
+.endpoint-block .summary { color: var(--orizon-text-muted, #4a5266); margin: 8px 0 12px; font-size: 14px; line-height: 1.5; }
+.endpoint-block h4 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--orizon-text-muted, #4a5266); margin: 18px 0 8px; }
+.endpoint-block pre { background: #000029; color: #e8f0ff; padding: 14px 16px; border-radius: 4px; overflow-x: auto; font-size: 12px; line-height: 1.5; margin: 6px 0; }
+.endpoint-block table { width: 100%; font-size: 12px; margin: 4px 0; }
+.endpoint-block table th { text-align: left; padding: 6px 10px; background: #f3f4f6; color: var(--orizon-text, #000029); font-weight: 600; border-bottom: 1px solid var(--orizon-border, #e5e7eb); }
+.endpoint-block table td { padding: 6px 10px; border-bottom: 1px solid #f3f4f6; font-family: monospace; font-size: 11px; }
+.endpoint-block table td:first-child { color: var(--orizon-blue, #1769FF); font-weight: 600; white-space: nowrap; }
+
+.section-header {
+  margin-top: 40px; margin-bottom: 8px;
+  padding: 10px 14px; background: var(--orizon-blue, #1769FF); color: #fff;
+  border-radius: 4px; font-size: 14px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .5px;
+}
+.section-header:first-child { margin-top: 20px; }
+
+.info-note {
+  padding: 10px 14px; background: #eff6ff; border-left: 3px solid var(--orizon-blue, #1769FF);
+  border-radius: 3px; font-size: 13px; color: var(--orizon-text, #000029); margin: 10px 0;
+}
+.warning-note {
+  padding: 10px 14px; background: #fffbeb; border-left: 3px solid #b85c00;
+  border-radius: 3px; font-size: 13px; color: var(--orizon-text, #000029); margin: 10px 0;
+}
+</style>
+
+<div class="container" style="margin-top: 32px;">
+  <h1>Referencia detalhada da API</h1>
+  <p class="lead" style="color: var(--orizon-text-muted);">
+    Todos os endpoints do <strong>PDF Health Data Extractor</strong> com descricao, parametros, exemplos de request/response
+    e observacoes de uso. Use o <a href="/docs">Swagger UI</a> para explorar interativamente ou o
+    <a href="/guia">Guia de integracao</a> para o fluxo passo-a-passo.
+  </p>
+
+  <div class="row">
+    <!-- Indice lateral -->
+    <div class="col-md-3">
+      <div class="endpoint-toc">
+        <ul>
+          <li class="section">Extracao</li>
+          <li><a href="#extract">POST /api/extract</a></li>
+          <li><a href="#extract-async">POST /api/extract/async</a></li>
+          <li><a href="#extract-jobs">GET /api/extract/jobs/&#123;id&#125;</a></li>
+          <li class="section">Classificacao</li>
+          <li><a href="#classify">POST /api/classify</a></li>
+          <li class="section">Schemas</li>
+          <li><a href="#schemas-list">GET /api/schemas</a></li>
+          <li><a href="#schemas-get">GET /api/schemas/&#123;name&#125;</a></li>
+          <li><a href="#schemas-create">POST /api/schemas</a></li>
+          <li><a href="#schemas-update">PUT /api/schemas/&#123;name&#125;</a></li>
+          <li><a href="#schemas-delete">DELETE /api/schemas/&#123;name&#125;</a></li>
+          <li class="section">Feedback</li>
+          <li><a href="#feedback-submit">POST /api/classifications/&#123;id&#125;/feedback</a></li>
+          <li><a href="#feedback-quality">GET /api/classifications/quality</a></li>
+          <li><a href="#feedback-export">GET /api/classifications/export</a></li>
+          <li class="section">Schema Intelligence</li>
+          <li><a href="#keyword-analysis">GET /api/schemas/keyword-analysis</a></li>
+          <li><a href="#schemas-gaps">GET /api/schemas/gaps</a></li>
+          <li><a href="#schemas-suggest">POST /api/schemas/suggest</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Conteudo -->
+    <div class="col-md-9">
+
+      <div class="info-note">
+        <strong>Base URL</strong>: <code>https://pdf-extractor-lab-arquitetura-dev-apicast-production.api.ocpdh.orizon.com.br</code><br>
+        <strong>Autenticacao</strong>: <code>Authorization: Bearer &lt;JWT&gt;</code> obtido via RHSSO <code>client_credentials</code>.
+        Veja como obter o token no <a href="/guia">Guia de integracao</a>.
+      </div>
+
+      <!-- =================================================================== -->
+      <div class="section-header">1. Extracao de dados</div>
+
+      <div class="endpoint-block" id="extract">
+        <h3><span class="http-method http-post">POST</span>/api/extract</h3>
+        <div class="summary">
+          Extracao sincrona — processa o PDF no mesmo request e retorna o JSON estruturado.
+          Recomendado apenas para documentos pequenos (&lt;30s). Para producao, use <code>/api/extract/async</code>.
+        </div>
+
+        <h4>Parametros (multipart/form-data)</h4>
+        <table>
+          <tr><th>Nome</th><th>Tipo</th><th>Obrigatorio</th><th>Descricao</th></tr>
+          <tr><td>file</td><td>binary</td><td>Sim</td><td>PDF, JPG, PNG, TIFF ou BMP (max 20 MB)</td></tr>
+          <tr><td>schema</td><td>string</td><td>Nao</td><td>System name do schema (ex: <code>tiss-medico</code>) ou <code>auto</code> para classificacao automatica. Default: <code>tiss-medico</code></td></tr>
+        </table>
+
+        <h4>Exemplo</h4>
+<pre>curl -X POST $APICAST/api/extract \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@documento.pdf" \
+  -F "schema=auto"</pre>
+
+        <h4>Response 200</h4>
+<pre>{
+  "success": true,
+  "schema": "tiss-medico",
+  "data": {
+    "protocolo": { "numeroGuia": "...", "dataAtendimento": "..." },
+    "beneficiario": { "cpf": "...", "nomeCompleto": "..." },
+    "procedimentosSolicitados": [...]
+  },
+  "classification": {
+    "id": "c_9b9ffc6bf441",
+    "detected_type": "Guia TISS SP/SADT",
+    "confidence": 0.92,
+    "method": "keyword"
+  }
+}</pre>
+        <div class="warning-note">
+          O bloco <code>classification</code> so aparece quando <code>schema=auto</code>.
+          O <code>id</code> pode ser usado em <code>/api/classifications/&#123;id&#125;/feedback</code>.
+        </div>
+      </div>
+
+      <div class="endpoint-block" id="extract-async">
+        <h3><span class="http-method http-post">POST</span>/api/extract/async</h3>
+        <div class="summary">
+          Extracao assincrona — enfileira o job e retorna <code>HTTP 202</code> com <code>job_id</code> em &lt;200ms.
+          Resultado recuperavel via polling ou callback webhook assinado (HMAC-SHA256).
+        </div>
+
+        <h4>Parametros (multipart/form-data)</h4>
+        <table>
+          <tr><th>Nome</th><th>Tipo</th><th>Obrigatorio</th><th>Descricao</th></tr>
+          <tr><td>file</td><td>binary</td><td>Sim</td><td>Documento (max 20 MB)</td></tr>
+          <tr><td>schema</td><td>string</td><td>Sim</td><td>Schema name ou <code>auto</code></td></tr>
+          <tr><td>callback_url</td><td>string</td><td>Nao</td><td>HTTPS para webhook (HTTP permitido so em dev)</td></tr>
+          <tr><td>callback_secret</td><td>string</td><td>Se callback_url</td><td>Min 16 chars. Usado para HMAC-SHA256</td></tr>
+        </table>
+
+        <h4>Exemplo</h4>
+<pre>curl -X POST $APICAST/api/extract/async \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@documento.pdf" \
+  -F "schema=auto"</pre>
+
+        <h4>Response 202</h4>
+<pre>{
+  "job_id": "j_a1b2c3d4e5f6",
+  "status": "queued",
+  "poll_url": "/api/extract/jobs/j_a1b2c3d4e5f6",
+  "expires_at": "2026-04-13T21:00:00Z"
+}</pre>
+      </div>
+
+      <div class="endpoint-block" id="extract-jobs">
+        <h3><span class="http-method http-get">GET</span>/api/extract/jobs/&#123;job_id&#125;</h3>
+        <div class="summary">
+          Consulta o estado de um job assincrono. Retorna status, progress e (quando <code>done</code>) o resultado completo.
+          TTL: 5 min apos conclusao.
+        </div>
+
+        <h4>Exemplo</h4>
+<pre>curl $APICAST/api/extract/jobs/j_a1b2c3d4e5f6 \
+  -H "Authorization: Bearer $TOKEN"</pre>
+
+        <h4>Response 200 (em processamento)</h4>
+<pre>{
+  "job_id": "j_a1b2c3d4e5f6",
+  "status": "processing",
+  "progress": "ocr"
+}</pre>
+
+        <h4>Response 200 (concluido)</h4>
+<pre>{
+  "job_id": "j_a1b2c3d4e5f6",
+  "status": "done",
+  "schema": "tiss-medico",
+  "result": { ... JSON extraido ... },
+  "classification": {
+    "id": "j_a1b2c3d4e5f6",
+    "detected_type": "Guia TISS SP/SADT",
+    "confidence": 0.92,
+    "method": "keyword"
+  }
+}</pre>
+        <div class="info-note">
+          <strong>Progress stages</strong>: <code>queued</code> &rarr; <code>ocr</code> &rarr; <code>ta4h</code> (opcional) &rarr;
+          <code>classifying</code>/<code>classified</code> (se <code>schema=auto</code>) &rarr; <code>llm_running</code> &rarr; <code>done</code>.
+        </div>
+      </div>
+
+      <!-- =================================================================== -->
+      <div class="section-header">2. Classificacao</div>
+
+      <div class="endpoint-block" id="classify">
+        <h3><span class="http-method http-post">POST</span>/api/classify</h3>
+        <div class="summary">
+          Classifica o tipo do documento sem executar a extracao LLM. Rapido e barato (~10ms em keyword
+          fast-path). Use para triagem, roteamento ou analise de volume.
+        </div>
+
+        <h4>Exemplo</h4>
+<pre>curl -X POST $APICAST/api/classify \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@documento.pdf"</pre>
+
+        <h4>Response 200</h4>
+<pre>{
+  "document_type": "Guia TISS SP/SADT",
+  "recommended_schema": "tiss-medico",
+  "confidence": 0.92,
+  "method": "keyword",
+  "candidates": [
+    { "schema_name": "tiss-medico", "confidence": 0.92, "reason": "..." },
+    { "schema_name": "laudo-exame", "confidence": 0.15, "reason": "..." }
+  ]
+}</pre>
+
+        <h4>Metodos possiveis</h4>
+        <table>
+          <tr><th>method</th><th>Latencia</th><th>Quando</th></tr>
+          <tr><td>single_schema</td><td>&lt;1ms</td><td>Catalogo tem 1 schema apenas</td></tr>
+          <tr><td>keyword</td><td>~10ms</td><td>Hints do schema batem no texto (>=2 hits)</td></tr>
+          <tr><td>llm</td><td>2-5s</td><td>Keywords ambiguas — modelo LLM decide</td></tr>
+          <tr><td>default</td><td>&lt;1ms</td><td>Fallback quando LLM falha (1o schema alfabetico)</td></tr>
+        </table>
+      </div>
+
+      <!-- =================================================================== -->
+      <div class="section-header">3. Schemas (CRUD)</div>
+
+      <div class="endpoint-block" id="schemas-list">
+        <h3><span class="http-method http-get">GET</span>/api/schemas</h3>
+        <div class="summary">Lista todos os schemas de extracao disponiveis no catalogo.</div>
+<pre>curl $APICAST/api/schemas -H "Authorization: Bearer $TOKEN"</pre>
+<pre>[
+  {
+    "name": "tiss-medico",
+    "display_name": "TISS - Guia Medica",
+    "description": "...",
+    "classification_hints": ["GUIA TISS", "SP/SADT", "TUSS"],
+    "created_at": "...",
+    "updated_at": "..."
+  }
+]</pre>
+      </div>
+
+      <div class="endpoint-block" id="schemas-get">
+        <h3><span class="http-method http-get">GET</span>/api/schemas/&#123;name&#125;</h3>
+        <div class="summary">Detalhe de um schema especifico (inclui prompt_template e json_schema).</div>
+<pre>curl $APICAST/api/schemas/tiss-medico -H "Authorization: Bearer $TOKEN"</pre>
+      </div>
+
+      <div class="endpoint-block" id="schemas-create">
+        <h3><span class="http-method http-post">POST</span>/api/schemas</h3>
+        <div class="summary">
+          Cria um novo schema. <code>prompt_template</code> deve conter placeholders
+          <code>&#123;DOCUMENT_TEXT&#125;</code> e <code>&#123;JSON_SCHEMA&#125;</code>.
+        </div>
+<pre>curl -X POST $APICAST/api/schemas \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d @schema.json</pre>
+<pre>{
+  "name": "receita-medica",
+  "display_name": "Receita Medica",
+  "description": "Extracao de receitas e prescricoes",
+  "prompt_template": "Voce e... {DOCUMENT_TEXT}... {JSON_SCHEMA}...",
+  "json_schema": { "medicamentos": [...], "posologia": [...] },
+  "classification_hints": ["RECEITUARIO", "POSOLOGIA", "VIA ORAL"]
+}</pre>
+      </div>
+
+      <div class="endpoint-block" id="schemas-update">
+        <h3><span class="http-method http-put">PUT</span>/api/schemas/&#123;name&#125;</h3>
+        <div class="summary">Atualiza campos de um schema existente. Apenas os campos enviados sao modificados.</div>
+<pre>curl -X PUT $APICAST/api/schemas/receita-medica \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"classification_hints": ["RECEITUARIO", "POSOLOGIA", "RP"]}'</pre>
+      </div>
+
+      <div class="endpoint-block" id="schemas-delete">
+        <h3><span class="http-method http-delete">DELETE</span>/api/schemas/&#123;name&#125;</h3>
+        <div class="summary">Remove um schema do catalogo. O schema seed <code>tiss-medico</code> nao pode ser removido.</div>
+<pre>curl -X DELETE $APICAST/api/schemas/receita-medica \
+  -H "Authorization: Bearer $TOKEN"</pre>
+      </div>
+
+      <!-- =================================================================== -->
+      <div class="section-header">4. Feedback de classificacao</div>
+
+      <div class="endpoint-block" id="feedback-submit">
+        <h3><span class="http-method http-post">POST</span>/api/classifications/&#123;id&#125;/feedback</h3>
+        <div class="summary">
+          Envia feedback sobre uma classificacao automatica (<code>schema=auto</code>). Use para confirmar
+          ou corrigir a classificacao. Alimenta metricas de qualidade e dataset de treinamento.
+        </div>
+
+        <h4>Body (JSON)</h4>
+        <table>
+          <tr><th>Campo</th><th>Tipo</th><th>Obrigatorio</th><th>Descricao</th></tr>
+          <tr><td>confirmed</td><td>boolean</td><td>Sim</td><td><code>true</code> se correto, <code>false</code> se precisa correcao</td></tr>
+          <tr><td>corrected_schema</td><td>string</td><td>Se confirmed=false</td><td>System name do schema correto</td></tr>
+        </table>
+
+        <h4>Exemplos</h4>
+<pre># Confirmar
+curl -X POST $APICAST/api/classifications/c_9b9ffc6bf441/feedback \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"confirmed": true}'
+
+# Corrigir
+curl -X POST $APICAST/api/classifications/c_9b9ffc6bf441/feedback \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"confirmed": false, "corrected_schema": "laudo-exame"}'</pre>
+
+        <div class="info-note">
+          <strong>LGPD</strong>: o sistema armazena apenas hash SHA-256 truncado (16 chars) dos primeiros
+          2.000 caracteres — nunca texto OCR. TTL: 90 dias.
+        </div>
+      </div>
+
+      <div class="endpoint-block" id="feedback-quality">
+        <h3><span class="http-method http-get">GET</span>/api/classifications/quality</h3>
+        <div class="summary">
+          Metricas de qualidade agregadas das classificacoes (acuracia observada, breakdown por metodo,
+          timeseries diario).
+        </div>
+
+        <h4>Query parameters</h4>
+        <table>
+          <tr><th>Nome</th><th>Tipo</th><th>Default</th><th>Descricao</th></tr>
+          <tr><td>days</td><td>integer</td><td>30</td><td>Janela de agregacao em dias</td></tr>
+        </table>
+
+        <h4>Exemplo</h4>
+<pre>curl "$APICAST/api/classifications/quality?days=30" \
+  -H "Authorization: Bearer $TOKEN"</pre>
+
+        <h4>Response 200</h4>
+<pre>{
+  "period_days": 30,
+  "total_registered": 250,
+  "total_feedbacks": 127,
+  "total_correct": 98,
+  "total_incorrect": 29,
+  "accuracy_pct": 77.2,
+  "method_accuracy": {
+    "keyword":   { "total": 85, "correct": 79, "accuracy_pct": 92.9 },
+    "llm":       { "total": 42, "correct": 19, "accuracy_pct": 45.2 }
+  },
+  "timeseries": [
+    { "date": "2026-04-13", "feedbacks": 12, "correct": 9, "incorrect": 3 }
+  ]
+}</pre>
+      </div>
+
+      <div class="endpoint-block" id="feedback-export">
+        <h3><span class="http-method http-get">GET</span>/api/classifications/export</h3>
+        <div class="summary">
+          Exporta feedbacks confirmados/corrigidos como JSON ou CSV. <strong>LGPD-safe</strong>:
+          exporta apenas <code>text_hash</code>, nunca o texto OCR original.
+        </div>
+
+        <h4>Query parameters</h4>
+        <table>
+          <tr><th>Nome</th><th>Tipo</th><th>Default</th><th>Descricao</th></tr>
+          <tr><td>format</td><td>string</td><td>json</td><td><code>json</code> ou <code>csv</code></td></tr>
+        </table>
+
+        <h4>Exemplos</h4>
+<pre># JSON
+curl "$APICAST/api/classifications/export?format=json" \
+  -H "Authorization: Bearer $TOKEN"
+
+# CSV (download)
+curl "$APICAST/api/classifications/export?format=csv" \
+  -H "Authorization: Bearer $TOKEN" \
+  -o feedbacks.csv</pre>
+      </div>
+
+      <!-- =================================================================== -->
+      <div class="section-header">5. Schema Intelligence</div>
+
+      <div class="endpoint-block" id="keyword-analysis">
+        <h3><span class="http-method http-get">GET</span>/api/schemas/keyword-analysis</h3>
+        <div class="summary">
+          Analisa a eficacia dos <code>classification_hints</code> de cada schema com base nos
+          feedbacks recebidos. Util para tuning de keywords.
+        </div>
+
+        <h4>Exemplo</h4>
+<pre>curl $APICAST/api/schemas/keyword-analysis \
+  -H "Authorization: Bearer $TOKEN"</pre>
+
+        <h4>Response 200</h4>
+<pre>[
+  {
+    "schema_name": "tiss-medico",
+    "display_name": "TISS - Guia Medica",
+    "hints": ["GUIA TISS", "SP/SADT", "TUSS"],
+    "classifications": 150,
+    "feedbacks": 127,
+    "correct": 98,
+    "incorrect": 29,
+    "accuracy_pct": 77.2
+  }
+]</pre>
+      </div>
+
+      <div class="endpoint-block" id="schemas-gaps">
+        <h3><span class="http-method http-get">GET</span>/api/schemas/gaps</h3>
+        <div class="summary">
+          Detecta lacunas no catalogo agrupando classificacoes com baixa confidence (&lt; 0.5) por
+          hash de texto. Clusters indicam tipos de documento nao cobertos pelos schemas existentes.
+        </div>
+
+        <h4>Exemplo</h4>
+<pre>curl $APICAST/api/schemas/gaps \
+  -H "Authorization: Bearer $TOKEN"</pre>
+
+        <h4>Response 200</h4>
+<pre>{
+  "gaps": [
+    {
+      "text_hash": "a3f2b891e4c7d5f6",
+      "document_count": 15,
+      "avg_confidence": 0.32,
+      "schemas": ["tiss-medico"],
+      "sample_job_ids": ["j_abc123", "j_def456"]
+    }
+  ],
+  "threshold": 0.5
+}</pre>
+      </div>
+
+      <div class="endpoint-block" id="schemas-suggest">
+        <h3><span class="http-method http-post">POST</span>/api/schemas/suggest</h3>
+        <div class="summary">
+          Envia um documento-exemplo e recebe uma proposta de schema completo gerada via LLM
+          meta-analise (<code>json_schema</code>, <code>prompt_template</code>, <code>classification_hints</code>).
+          <strong>Nunca salva automaticamente</strong> — requer revisao humana antes de publicar via
+          <code>POST /api/schemas</code>. Custo: ~R$ 0.04-0.08 por sugestao.
+        </div>
+
+        <h4>Exemplo</h4>
+<pre>curl -X POST $APICAST/api/schemas/suggest \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@documento-novo-tipo.pdf"</pre>
+
+        <h4>Response 200</h4>
+<pre>{
+  "suggested_schema": {
+    "name": "receita-medica",
+    "display_name": "Receita Medica",
+    "description": "Extracao de receitas e prescricoes medicas brasileiras",
+    "json_schema": { "medicamentos": [...], "posologia": [...] },
+    "prompt_template": "Voce e... {DOCUMENT_TEXT}... {JSON_SCHEMA}...",
+    "classification_hints": ["RECEITUARIO", "POSOLOGIA"]
+  },
+  "confidence": 0.85,
+  "reasoning": "Documento contem campos de medicamentos, posologia e dados do prescritor que nao sao cobertos pelos schemas existentes",
+  "similar_existing_schemas": []
+}</pre>
+      </div>
+
+      <p style="margin-top: 32px;">
+        <a class="btn btn-primary" href="/docs"><i class="fa fa-code"></i> Swagger UI interativo</a>
+        <a class="btn btn-default" href="/guia"><i class="fa fa-book"></i> Guia de integracao passo-a-passo</a>
+      </p>
+    </div>
+  </div>
+</div>

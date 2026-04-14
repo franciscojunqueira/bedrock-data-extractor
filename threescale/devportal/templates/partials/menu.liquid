@@ -9,8 +9,11 @@
       <li {% if page.url == '/' %}class="active"{% endif %}>
         <a href="/">Inicio</a>
       </li>
-      <li {% if page.url contains '/docs' %}class="active"{% endif %}>
+      <li {% if page.url == '/docs' %}class="active"{% endif %}>
         <a href="/docs">API Reference</a>
+      </li>
+      <li {% if page.url contains '/api-reference' %}class="active"{% endif %}>
+        <a href="/api-reference">Endpoints</a>
       </li>
       <li {% if page.url contains '/guia' %}class="active"{% endif %}>
         <a href="/guia">Guia de integracao</a>

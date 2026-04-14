@@ -295,6 +295,9 @@ ensure_templates() {
   upsert_template "page" "guia"          "Guia de integracao"  "/guia"  "main_layout" \
     "$DEVPORTAL_DIR/templates/pages/guia.liquid"
 
+  upsert_template "page" "api-reference" "Referencia detalhada" "/api-reference" "main_layout" \
+    "$DEVPORTAL_DIR/templates/pages/api-reference.liquid"
+
 }
 
 # ============================================================================
@@ -306,7 +309,7 @@ cmd_plan() {
   info "product esperado:   $PRODUCT_SYSTEM_NAME"
   info "plan desejado:      '$PLAN_NAME' (approval_required=true)"
   info "activedoc:          $ACTIVEDOC_SYSTEM_NAME  ($ACTIVEDOC_FILE)"
-  info "templates:          layouts/main_layout, partials/menu, pages/{homepage,documentation,guia}"
+  info "templates:          layouts/main_layout, partials/menu, pages/{homepage,documentation,guia,api-reference}"
   printf '\n'
 
   local sid; sid=$(find_product_id || true)

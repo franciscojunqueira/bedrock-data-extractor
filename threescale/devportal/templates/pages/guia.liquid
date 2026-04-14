@@ -164,7 +164,241 @@ def verify(raw_body: bytes, header_sig: str, secret: str) -> bool:
   </div>
 
   <div class="card">
-    <h3>5. Rotacao e revogacao</h3>
+    <h3>5. Classificacao automatica de documentos</h3>
+    <p>
+      Se voce nao sabe de antemao o tipo do documento (guia TISS, laudo,
+      receita, etc.), a API pode classificar automaticamente e escolher o
+      schema mais adequado. Ha dois caminhos:
+    </p>
+
+    <h4 style="margin-top: 20px;">5.1. Classificacao pura (sem extracao)</h4>
+    <p style="color: var(--orizon-text-muted);">
+      Use <code>POST /api/classify</code> quando voce quer apenas triar o
+      tipo do documento (mais rapido e barato, nao executa a extracao LLM).
+      Util para pre-filtros, roteamento ou analise de volume.
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+curl -X POST $APICAST/api/classify \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@documento.pdf"
+
+# Resposta:
+# {
+#   "document_type": "Guia TISS SP/SADT",
+#   "recommended_schema": "tiss-medico",
+#   "confidence": 0.92,
+#   "method": "keyword",
+#   "candidates": [
+#     {"schema_name": "tiss-medico", "confidence": 0.92, "reason": "..."},
+#     {"schema_name": "laudo-exame", "confidence": 0.15, "reason": "..."}
+#   ]
+# }
+</pre>
+
+    <h4 style="margin-top: 20px;">5.2. Extracao com schema=auto</h4>
+    <p style="color: var(--orizon-text-muted);">
+      Passe <code>schema=auto</code> em <code>/api/extract</code> ou
+      <code>/api/extract/async</code>. O pipeline classifica internamente
+      e ja executa a extracao com o schema detectado. O response inclui
+      um bloco <code>classification</code> com o <code>id</code> usado
+      para feedback.
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+curl -X POST $APICAST/api/extract \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@documento.pdf" \
+  -F "schema=auto"
+
+# Resposta:
+# {
+#   "success": true,
+#   "schema": "tiss-medico",
+#   "data": { ... JSON extraido ... },
+#   "classification": {
+#     "id": "c_9b9ffc6bf441",
+#     "detected_type": "Guia TISS SP/SADT",
+#     "confidence": 0.92,
+#     "method": "keyword"
+#   }
+# }
+</pre>
+    <p style="color: var(--orizon-text-muted);">
+      <strong>Metodos</strong>:
+      <code>single_schema</code> (so ha 1 schema no catalogo),
+      <code>keyword</code> (~10ms, sem custo LLM),
+      <code>llm</code> (~2-5s, quando keywords sao ambiguas),
+      <code>default</code> (fallback quando LLM falha).
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>6. Feedback de classificacao</h3>
+    <p>
+      Ao usar <code>schema=auto</code>, o response retorna um
+      <code>classification.id</code>. Envie feedback (confirmar ou corrigir)
+      via <code>POST /api/classifications/&lcub;id&rcub;/feedback</code>
+      para alimentar o sistema de qualidade e o dataset de treinamento.
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+# Confirmar classificacao
+curl -X POST $APICAST/api/classifications/c_9b9ffc6bf441/feedback \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"confirmed": true}'
+
+# Corrigir classificacao
+curl -X POST $APICAST/api/classifications/c_9b9ffc6bf441/feedback \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"confirmed": false, "corrected_schema": "laudo-exame"}'
+</pre>
+    <p style="color: var(--orizon-text-muted);">
+      <i class="fa fa-shield"></i>
+      <strong>LGPD</strong>: o sistema armazena apenas um hash SHA-256
+      truncado (16 chars) dos primeiros 2.000 caracteres — nunca o texto
+      OCR completo. TTL: 90 dias.
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>7. Qualidade e dataset</h3>
+    <p>
+      Os feedbacks alimentam metricas de qualidade e um dataset de
+      treinamento (exportavel, LGPD-safe).
+    </p>
+
+    <h4 style="margin-top: 20px;">7.1. Metricas de qualidade</h4>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+curl "$APICAST/api/classifications/quality?days=30" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Resposta agregada dos ultimos 30 dias:
+# {
+#   "total_feedbacks": 127,
+#   "total_correct": 98,
+#   "total_incorrect": 29,
+#   "accuracy_pct": 77.2,
+#   "method_accuracy": {
+#     "keyword": {"total": 85, "correct": 79, "accuracy_pct": 92.9},
+#     "llm":     {"total": 42, "correct": 19, "accuracy_pct": 45.2}
+#   },
+#   "timeseries": [...]
+# }
+</pre>
+
+    <h4 style="margin-top: 20px;">7.2. Export de dataset</h4>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+# JSON
+curl "$APICAST/api/classifications/export?format=json" \
+  -H "Authorization: Bearer $TOKEN"
+
+# CSV (download)
+curl "$APICAST/api/classifications/export?format=csv" \
+  -H "Authorization: Bearer $TOKEN" \
+  -o feedbacks.csv
+</pre>
+    <p style="color: var(--orizon-text-muted);">
+      Campos exportados: <code>text_hash</code>, <code>schema_name</code>,
+      <code>confirmed</code>, <code>corrected_to</code>, <code>method</code>,
+      <code>confidence</code>, <code>created_at</code>, <code>feedback_at</code>.
+      <strong>Nunca inclui texto OCR nem dados de pacientes.</strong>
+    </p>
+
+    <h4 style="margin-top: 20px;">7.3. Analise de keywords</h4>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+curl "$APICAST/api/schemas/keyword-analysis" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Retorna por schema: hints configurados + feedbacks + acuracia
+# [
+#   {
+#     "schema_name": "tiss-medico",
+#     "display_name": "TISS - Guia Medica",
+#     "hints": ["GUIA TISS", "SP/SADT", "TUSS"],
+#     "classifications": 150,
+#     "feedbacks": 127,
+#     "correct": 98,
+#     "accuracy_pct": 77.2
+#   }
+# ]
+</pre>
+  </div>
+
+  <div class="card">
+    <h3>8. Gestao e inteligencia de schemas</h3>
+    <p>
+      O catalogo de schemas e configuravel em runtime. Voce pode listar,
+      consultar detalhes e (se tiver permissao) sugerir novos schemas via
+      LLM meta-analise.
+    </p>
+
+    <h4 style="margin-top: 20px;">8.1. Listar schemas</h4>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+# Todos os schemas
+curl $APICAST/api/schemas \
+  -H "Authorization: Bearer $TOKEN"
+
+# Detalhe de um schema
+curl $APICAST/api/schemas/tiss-medico \
+  -H "Authorization: Bearer $TOKEN"
+</pre>
+
+    <h4 style="margin-top: 20px;">8.2. Deteccao de lacunas</h4>
+    <p style="color: var(--orizon-text-muted);">
+      <code>GET /api/schemas/gaps</code> agrupa classificacoes com baixa
+      confidence (&lt; 0.5) por hash de texto. Clusters indicam tipos de
+      documento que o catalogo atual nao cobre bem.
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+curl $APICAST/api/schemas/gaps \
+  -H "Authorization: Bearer $TOKEN"
+
+# Exemplo de resposta quando ha lacunas:
+# {
+#   "gaps": [
+#     {
+#       "text_hash": "a3f2b891e4c7d5f6",
+#       "document_count": 15,
+#       "avg_confidence": 0.32,
+#       "schemas": ["tiss-medico"],
+#       "sample_job_ids": [...]
+#     }
+#   ],
+#   "threshold": 0.5
+# }
+</pre>
+
+    <h4 style="margin-top: 20px;">8.3. Sugestao automatica de schema</h4>
+    <p style="color: var(--orizon-text-muted);">
+      Envie um documento-exemplo e receba uma proposta de schema completo
+      gerada via LLM (json_schema, prompt_template, classification_hints).
+      <strong>Nunca salva automaticamente</strong> — requer revisao humana
+      via UI ou <code>POST /api/schemas</code>. Custo: ~R$ 0.04-0.08 por sugestao.
+    </p>
+<pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
+curl -X POST $APICAST/api/schemas/suggest \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@documento-novo-tipo.pdf"
+
+# Resposta:
+# {
+#   "suggested_schema": {
+#     "name": "receita-medica",
+#     "display_name": "Receita Medica",
+#     "description": "...",
+#     "json_schema": { ... },
+#     "prompt_template": "...",
+#     "classification_hints": ["RECEITUARIO", "POSOLOGIA"]
+#   },
+#   "confidence": 0.85,
+#   "reasoning": "...",
+#   "similar_existing_schemas": []
+# }
+</pre>
+  </div>
+
+  <div class="card">
+    <h3>9. Rotacao e revogacao</h3>
     <ul>
       <li><strong>Rotacionar o secret</strong>: em
         {% if current_user %}<a href="/admin/applications">Minhas Aplicacoes</a>{% else %}Minhas Aplicacoes{% endif %},

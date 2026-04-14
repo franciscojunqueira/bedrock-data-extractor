@@ -33,11 +33,14 @@
                 <a href="/docs">{{ service.name }}</a>
               </h4>
               <p style="color: var(--orizon-text-muted); margin-bottom: 8px;">
-                {{ service.description | default: 'Extracao de dados estruturados de PDFs clinicos (TISS, laudos) via Azure Document Intelligence + LLM.' }}
+                {{ service.description | default: 'Extracao de dados estruturados de PDFs clinicos (TISS, laudos, receitas) via Azure Document Intelligence + LLM. Inclui classificacao automatica de tipo de documento, feedback loop para melhoria continua e sugestao de schemas via LLM.' }}
               </p>
               <span class="label label-default">OIDC / RHSSO</span>
               <span class="label label-default">Client Credentials</span>
               <span class="label label-default">JSON</span>
+              <span class="label label-default">Async + Webhook</span>
+              <span class="label label-default">Classificacao automatica</span>
+              <span class="label label-default">Multi-schema</span>
             </div>
           {% endif %}
         {% endfor %}
