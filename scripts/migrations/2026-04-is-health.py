@@ -20,10 +20,16 @@ import os
 import sys
 from pathlib import Path
 
-# Garante que ``app`` esteja no sys.path quando rodando direto
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
+# Garante que ``app`` esteja no sys.path quando rodando direto.
+# Robusto: funciona quando o script vive em scripts/migrations/ (layout do repo)
+# e e no-op quando o script foi copiado para /tmp dentro de um pod (o app ja
+# esta instalado via pip, entao sys.path injection nao e necessario).
+try:
+    _REPO_ROOT = Path(__file__).resolve().parents[2]
+    if str(_REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(_REPO_ROOT))
+except IndexError:
+    pass
 
 import redis  # noqa: E402
 
