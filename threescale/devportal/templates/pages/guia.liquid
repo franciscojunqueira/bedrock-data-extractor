@@ -188,12 +188,18 @@ curl -X POST $APICAST/api/classify \
 #   "recommended_schema": "tiss-medico",
 #   "confidence": 0.92,
 #   "method": "keyword",
+#   "is_health": true,
 #   "candidates": [
 #     {"schema_name": "tiss-medico", "confidence": 0.92, "reason": "..."},
 #     {"schema_name": "laudo-exame", "confidence": 0.15, "reason": "..."}
 #   ]
 # }
 </pre>
+    <p style="color: var(--orizon-text-muted);">
+      O campo <code>is_health</code> reflete a flag do schema recomendado &mdash;
+      util para decidir, antes de chamar <code>/api/extract</code>, se voce
+      quer realmente acionar o pipeline clinico (ver <a href="#sec-is-health">secao 8.3</a>).
+    </p>
 
     <h4 style="margin-top: 20px;">5.2. Extracao com schema=auto</h4>
     <p style="color: var(--orizon-text-muted);">
@@ -218,7 +224,9 @@ curl -X POST $APICAST/api/extract \
 #     "id": "c_9b9ffc6bf441",
 #     "detected_type": "Guia TISS SP/SADT",
 #     "confidence": 0.92,
-#     "method": "keyword"
+#     "method": "keyword",
+#     "selected_schema": "tiss-medico",
+#     "is_health": true
 #   }
 # }
 </pre>
@@ -338,7 +346,29 @@ curl "$APICAST/api/schemas/keyword-analysis" \
 curl $APICAST/api/schemas \
   -H "Authorization: Bearer $TOKEN"
 
-# Detalhe de um schema
+# Resposta (resumo de cada schema):
+# [
+#   {
+#     "name": "tiss-medico",
+#     "display_name": "TISS - Guia Medica",
+#     "description": "...",
+#     "classification_hints": ["GUIA TISS", "SP/SADT", "TUSS"],
+#     "is_health": true,
+#     "created_at": "...",
+#     "updated_at": "..."
+#   },
+#   {
+#     "name": "cpf-comprovante",
+#     "display_name": "CPF / Comprovante",
+#     "description": "...",
+#     "classification_hints": ["CPF", "COMPROVANTE"],
+#     "is_health": false,
+#     "created_at": "...",
+#     "updated_at": "..."
+#   }
+# ]
+
+# Detalhe de um schema (inclui prompt_template + json_schema)
 curl $APICAST/api/schemas/tiss-medico \
   -H "Authorization: Bearer $TOKEN"
 </pre>
@@ -368,7 +398,7 @@ curl $APICAST/api/schemas/gaps \
 # }
 </pre>
 
-    <h4 style="margin-top: 20px;">8.3. Flag <code>is_health</code> (gate de TA4H)</h4>
+    <h4 id="sec-is-health" style="margin-top: 20px;">8.3. Flag <code>is_health</code> (gate de TA4H)</h4>
     <p style="color: var(--orizon-text-muted);">
       Cada schema tem um campo booleano <code>is_health</code> (default
       <code>false</code>) que controla o acionamento do
@@ -379,15 +409,36 @@ curl $APICAST/api/schemas/gaps \
       e inferencias medicas espurias em documentos administrativos (CPF, RG,
       comprovantes).
     </p>
+    <div class="alert alert-info" style="margin-top: 12px; border-left: 4px solid #1769FF;">
+      <strong>Regra de gate</strong> &mdash; TA4H so roda quando
+      <strong>AMBAS</strong> as condicoes sao verdadeiras:
+      <ol style="margin-top: 6px; margin-bottom: 6px;">
+        <li>Env global <code>USE_HEALTH_ANALYTICS=true</code> no backend; E</li>
+        <li><code>schema.is_health=true</code> no schema resolvido.</li>
+      </ol>
+      Quando <code>schema=auto</code> ou sem schema pre-selecionado, o
+      provider mantem o comportamento legado (TA4H gated apenas por env) —
+      o gate por <code>is_health</code> so vale quando o schema esta
+      resolvido antes do OCR.
+    </div>
     <p style="color: var(--orizon-text-muted);">
-      <strong>Diretriz</strong>: marque <code>is_health=true</code> apenas
-      para documentos clinicos (laudos, prescricoes, prontuarios). O seed
-      <code>tiss-medico</code> ja vem com <code>is_health=true</code>.
-      O classificador automatico (<code>schema=auto</code>) propaga o
-      <code>is_health</code> do schema inferido no bloco
-      <code>classification</code> do response &mdash; util para auditoria e
-      dashboards de FinOps.
+      <strong>Diretrizes</strong>:
     </p>
+    <ul style="color: var(--orizon-text-muted);">
+      <li><strong>Marque <code>is_health=true</code></strong> para laudos,
+        prescricoes, prontuarios, guias TISS, relatorios clinicos.</li>
+      <li><strong>Mantenha <code>is_health=false</code></strong> para CPF,
+        RG, comprovantes de residencia, contratos, boletos &mdash; qualquer
+        documento administrativo ou sem contexto clinico.</li>
+      <li>O seed <code>tiss-medico</code> ja vem com <code>is_health=true</code>.</li>
+      <li>O classificador automatico (<code>schema=auto</code>) propaga o
+        <code>is_health</code> do schema inferido no bloco
+        <code>classification</code> do response &mdash; util para auditoria
+        e dashboards de FinOps.</li>
+      <li>A economia e visivel na metrica
+        <code>ta4h.skipped{reason="not_health"}</code> em Application
+        Insights.</li>
+    </ul>
 <pre style="background: #000029; color: #e8f0ff; padding: 16px; border-radius: 4px; overflow-x: auto;">
 # Criar schema administrativo (NAO aciona TA4H)
 curl -X POST $APICAST/api/schemas \
@@ -401,7 +452,20 @@ curl -X POST $APICAST/api/schemas \
     "is_health": false
   }'
 
-# Alterar flag em schema existente
+# Criar schema clinico (aciona TA4H quando env habilitado)
+curl -X POST $APICAST/api/schemas \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "receita-medica",
+    "display_name": "Receita Medica",
+    "prompt_template": "... {DOCUMENT_TEXT} ... {JSON_SCHEMA}",
+    "json_schema": {"medicamentos": []},
+    "classification_hints": ["RECEITUARIO", "POSOLOGIA"],
+    "is_health": true
+  }'
+
+# Alternar flag em schema existente (omitir o campo preserva o valor atual)
 curl -X PUT $APICAST/api/schemas/receita-medica \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
@@ -455,12 +519,27 @@ curl -X POST $APICAST/api/schemas/suggest \
 
   <div class="card">
     <h3>Boas praticas</h3>
+    <h4 style="margin-top: 12px;">Autenticacao e uso</h4>
     <ul>
       <li>Uma aplicacao 3scale por consumidor logico (servico, cronjob, equipe).</li>
-      <li>Nao compartilhe credenciais entre times — crie uma Application por time.</li>
+      <li>Nao compartilhe credenciais entre times &mdash; crie uma Application por time.</li>
       <li>Monitore 401/403 no seu lado: frequentes 401 indicam clock skew
           ou token expirado; 403 indica revogacao ou bloqueio administrativo.</li>
       <li>Use o ambiente de <em>staging</em> do APIcast para testes iniciais.</li>
+    </ul>
+    <h4 style="margin-top: 20px;">FinOps e privacidade</h4>
+    <ul>
+      <li>Prefira <code>/api/extract/async</code> ao sync &mdash; evita
+          504 e reduz pressao no APIcast em volume.</li>
+      <li>Configure <code>is_health</code> com cuidado: deixe <code>false</code>
+          para schemas administrativos. Schemas com <code>is_health=true</code>
+          custam extra (~US$ 5/1k records em TA4H) e geram inferencias medicas
+          que podem nao fazer sentido em PII nao-clinico.</li>
+      <li>Use <code>POST /api/classify</code> (sem extracao) quando voce so
+          precisa triar &mdash; e significativamente mais rapido e barato que
+          <code>/api/extract</code>.</li>
+      <li>Submeta feedback em <code>schema=auto</code> &mdash; alimenta a
+          acuracia do classificador e reduz quedas de qualidade em producao.</li>
     </ul>
   </div>
 
