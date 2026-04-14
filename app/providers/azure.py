@@ -40,6 +40,7 @@ from app.telemetry import (
     llm_tokens_in,
     llm_tokens_out,
     ocr_fallback_used,
+    ta4h_skipped_counter,
     tracer,
 )
 
@@ -167,7 +168,11 @@ class AzureProvider(ExtractorProvider):
     def _is_pdf(data: bytes) -> bool:
         return data[:5] == b'%PDF-'
 
-    def extract_text(self, pdf_bytes: bytes) -> ExtractionResult:
+    def extract_text(
+        self,
+        pdf_bytes: bytes,
+        schema_name: Optional[str] = None,
+    ) -> ExtractionResult:
         """Cascata OCR Azure-only: Document Intelligence → pypdf → Vision Read.
 
         - **Tentativa 1 — Document Intelligence** (``prebuilt-layout`` com
@@ -289,10 +294,27 @@ class AzureProvider(ExtractorProvider):
 
             # Fase 6 — Enriquecimento opcional com Text Analytics for Health.
             # Flag default: false (paridade com USE_COMPREHEND_MEDICAL legado).
-            # Isolamos o try/except aqui para que falha do TA4H NUNCA mate o
-            # resultado do OCR — só zera as entidades médicas.
+            # Gate de custo: se schema_name resolve para um schema com
+            # is_health=False, pulamos TA4H (documentos administrativos nao
+            # precisam de inferencia medica). Quando schema_name eh None ou
+            # "auto" (schema ainda nao resolvido no pipeline), mantemos o
+            # comportamento legado controlado apenas por USE_HEALTH_ANALYTICS.
             medical_entities: dict = {}
-            if os.getenv("USE_HEALTH_ANALYTICS", "false").lower() == "true":
+            env_enabled = os.getenv("USE_HEALTH_ANALYTICS", "false").lower() == "true"
+            schema_allows_ta4h = True
+            gate_reason = ""
+            if schema_name and schema_name != "auto":
+                try:
+                    from app.schema_store import get_schema
+
+                    resolved = get_schema(schema_name)
+                    if resolved is not None and not resolved.is_health:
+                        schema_allows_ta4h = False
+                        gate_reason = "not_health"
+                except Exception as e:  # noqa: BLE001 — gate nao deve quebrar extracao
+                    print(f"⚠ gate is_health falhou (preservando comportamento default): {str(e)[:150]}")
+
+            if env_enabled and schema_allows_ta4h:
                 print("📋 USE_HEALTH_ANALYTICS=true → chamando Text Analytics for Health...")
                 try:
                     from app.azure.health_analytics import analyze_health_entities
@@ -303,6 +325,10 @@ class AzureProvider(ExtractorProvider):
                 except Exception as e:  # noqa: BLE001 — enhancer é opcional
                     print(f"⚠ TA4H falhou (resultado OCR preservado): {str(e)[:150]}")
                     medical_entities = {}
+            elif env_enabled and not schema_allows_ta4h:
+                ta4h_skipped_counter.add(1, {"reason": gate_reason or "not_health"})
+                span.set_attribute("ta4h.skipped", True)
+                span.set_attribute("ta4h.skip_reason", gate_reason or "not_health")
 
             elapsed_ms = (time.perf_counter() - start_ts) * 1000.0
             extraction_duration.record(

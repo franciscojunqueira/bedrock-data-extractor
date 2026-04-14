@@ -65,6 +65,94 @@ def test_seed_schema_cannot_be_deleted(app_client):
     assert r.status_code == 403
 
 
+def test_create_schema_with_is_health_true(app_client):
+    payload = {
+        "name": "clinico-test",
+        "display_name": "Clinico",
+        "description": "Schema de saude",
+        "prompt_template": "Extract: {DOCUMENT_TEXT}\n\n{JSON_SCHEMA}",
+        "json_schema": {"foo": "bar"},
+        "is_health": True,
+    }
+    r = app_client.post("/api/schemas", json=payload)
+    assert r.status_code in (200, 201)
+
+    r = app_client.get("/api/schemas/clinico-test")
+    assert r.status_code == 200
+    assert r.json()["is_health"] is True
+
+    # cleanup
+    app_client.request("DELETE", "/api/schemas/clinico-test")
+
+
+def test_create_schema_default_is_health_false(app_client):
+    payload = {
+        "name": "admin-test",
+        "display_name": "Admin",
+        "description": "Schema administrativo",
+        "prompt_template": "Extract: {DOCUMENT_TEXT}\n\n{JSON_SCHEMA}",
+        "json_schema": {"foo": "bar"},
+        # sem is_health — default deve ser False
+    }
+    r = app_client.post("/api/schemas", json=payload)
+    assert r.status_code in (200, 201)
+
+    r = app_client.get("/api/schemas/admin-test")
+    assert r.status_code == 200
+    assert r.json()["is_health"] is False
+
+    # cleanup
+    app_client.request("DELETE", "/api/schemas/admin-test")
+
+
+def test_update_is_health_toggle(app_client):
+    payload = {
+        "name": "toggle-test",
+        "display_name": "Toggle",
+        "description": "",
+        "prompt_template": "Extract: {DOCUMENT_TEXT}\n\n{JSON_SCHEMA}",
+        "json_schema": {"foo": "bar"},
+        "is_health": False,
+    }
+    app_client.post("/api/schemas", json=payload)
+
+    # false -> true
+    r = app_client.request("PUT", "/api/schemas/toggle-test", json={"is_health": True})
+    assert r.status_code == 200
+    assert app_client.get("/api/schemas/toggle-test").json()["is_health"] is True
+
+    # true -> false
+    r = app_client.request("PUT", "/api/schemas/toggle-test", json={"is_health": False})
+    assert r.status_code == 200
+    assert app_client.get("/api/schemas/toggle-test").json()["is_health"] is False
+
+    app_client.request("DELETE", "/api/schemas/toggle-test")
+
+
+def test_seed_tiss_medico_is_health_true(app_client):
+    r = app_client.get("/api/schemas/tiss-medico")
+    assert r.status_code == 200
+    assert r.json()["is_health"] is True
+
+
+def test_extraction_schema_from_json_backward_compat():
+    """Schemas salvos antes do campo is_health devem assumir False."""
+    from app.schema_store import ExtractionSchema
+
+    legacy_raw = """{
+        "name": "legacy",
+        "display_name": "Legacy",
+        "description": "",
+        "prompt_template": "x",
+        "json_schema": {},
+        "classification_hints": [],
+        "created_at": "2026-01-01T00:00:00+00:00",
+        "updated_at": "2026-01-01T00:00:00+00:00"
+    }"""
+    s = ExtractionSchema.from_json(legacy_raw)
+    assert s.is_health is False
+
+
 def test_about_page_renders(app_client):
     """Puxa o helper _app_context que tem muita logica de feature flags."""
     # /sobre requires web auth — with OIDC disabled it falls through to

@@ -188,6 +188,14 @@ classification_confidence = meter.create_histogram(
     description="Distribuição de confidence das classificações (0.0-1.0)",
 )
 
+ta4h_skipped_counter = meter.create_counter(
+    name="ta4h.skipped",
+    description=(
+        "Contagem de extracoes em que o Text Analytics for Health foi pulado "
+        "por gate (is_health=false no schema, ou schema desconhecido)."
+    ),
+)
+
 
 __all__ = [
     "configure_telemetry",
@@ -199,4 +207,5 @@ __all__ = [
     "classification_duration",
     "classification_method_counter",
     "classification_confidence",
+    "ta4h_skipped_counter",
 ]

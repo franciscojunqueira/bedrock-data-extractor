@@ -244,6 +244,17 @@
         <input type="text" id="f-hints" placeholder="GUIA TISS, SP/SADT, TUSS">
         <div class="hint">Palavras-chave para classificacao automatica, separadas por virgula</div>
       </div>
+      <div class="form-group">
+        <label for="f-is-health" class="checkbox-inline">
+          <input type="checkbox" id="f-is-health" name="is_health">
+          Schema de saude &mdash; acionar Text Analytics for Health (TA4H)
+        </label>
+        <div class="hint">
+          Marque apenas para documentos clinicos (laudos, prescricoes, prontuarios).
+          Documentos administrativos (CPF, RG, comprovantes) nao devem ser marcados &mdash;
+          evita custo desnecessario e inferencias medicas indevidas.
+        </div>
+      </div>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button type="button" class="btn btn-secondary" id="btn-cancel2">Cancelar</button>
         <button type="submit" class="btn btn-primary" id="btn-save">Salvar</button>
@@ -269,6 +280,7 @@
   var fPrompt = document.getElementById('f-prompt');
   var fSchema = document.getElementById('f-schema');
   var fHints = document.getElementById('f-hints');
+  var fIsHealth = document.getElementById('f-is-health');
   var editMode = false;
 
   document.getElementById('btn-new').addEventListener('click', openCreate);
@@ -367,6 +379,7 @@
     fName.value = ''; fName.readOnly = false;
     fDisplay.value = ''; fDesc.value = '';
     fPrompt.value = ''; fSchema.value = ''; fHints.value = '';
+    fIsHealth.checked = false;
     formSection.classList.remove('hidden');
     fName.focus();
   }
@@ -383,6 +396,7 @@
         fPrompt.value = s.prompt_template;
         fSchema.value = JSON.stringify(s.json_schema, null, 2);
         fHints.value = (s.classification_hints || []).join(', ');
+        fIsHealth.checked = Boolean(s.is_health);
         formSection.classList.remove('hidden');
         fDisplay.focus();
       });
@@ -413,7 +427,8 @@
       description: fDesc.value.trim(),
       prompt_template: fPrompt.value,
       json_schema: jsonSchema,
-      classification_hints: hints
+      classification_hints: hints,
+      is_health: fIsHealth.checked
     };
 
     var url = editMode ? '/api/schemas/' + encodeURIComponent(fName.value) : '/api/schemas';

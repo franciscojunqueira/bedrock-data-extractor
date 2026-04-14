@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import Optional, Protocol, runtime_checkable
 
 
 @dataclass
@@ -19,8 +19,18 @@ class ExtractionResult:
 class ExtractorProvider(Protocol):
     """Interface de provider de extracao."""
 
-    def extract_text(self, pdf_bytes: bytes) -> ExtractionResult:
-        """Extrai texto de um PDF."""
+    def extract_text(
+        self,
+        pdf_bytes: bytes,
+        schema_name: Optional[str] = None,
+    ) -> ExtractionResult:
+        """Extrai texto de um PDF.
+
+        ``schema_name`` permite ao provider decidir se deve acionar TA4H
+        (Text Analytics for Health). Quando ``None`` ou ``"auto"`` (schema
+        ainda nao resolvido), mantem o comportamento default baseado apenas
+        em ``USE_HEALTH_ANALYTICS``.
+        """
         ...
 
     def extract_structured_data(self, text: str, schema_name: str = "tiss-medico") -> dict:

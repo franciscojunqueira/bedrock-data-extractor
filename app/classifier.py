@@ -70,6 +70,7 @@ class ClassificationResult:
     document_type: str
     method: str  # "keyword" | "llm" | "single_schema" | "default"
     candidates: list[dict] = field(default_factory=list)
+    is_health: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -118,6 +119,7 @@ def classify_document(
             document_type=s.display_name,
             method="single_schema",
             candidates=[{"schema_name": s.name, "confidence": 1.0, "reason": "unico schema disponivel"}],
+            is_health=s.is_health,
         )
         _record_metrics(result, t0, cache_key)
         return result
@@ -131,6 +133,11 @@ def classify_document(
     # LLM classification
     try:
         result = _classify_by_llm(text, schemas, llm_client)
+        # Propaga is_health do schema inferido (LLM apenas retorna o nome)
+        result.is_health = next(
+            (s.is_health for s in schemas if s.name == result.schema_name),
+            False,
+        )
         _record_metrics(result, t0, cache_key)
         return result
     except Exception as exc:  # noqa: BLE001
@@ -143,6 +150,7 @@ def classify_document(
             document_type=first.display_name,
             method="default",
             candidates=[{"schema_name": first.name, "confidence": 0.0, "reason": "fallback — LLM indisponivel"}],
+            is_health=first.is_health,
         )
         _record_metrics(result, t0, cache_key)
         return result
@@ -248,6 +256,7 @@ def _classify_by_keywords(
         document_type=best_schema.display_name,
         method="keyword",
         candidates=candidates,
+        is_health=best_schema.is_health,
     )
 
 

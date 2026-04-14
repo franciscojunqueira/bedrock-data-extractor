@@ -491,6 +491,7 @@ async def classify_document_endpoint(
             "confidence": result.confidence,
             "method": result.method,
             "candidates": result.candidates,
+            "is_health": result.is_health,
         })
 
     except HTTPException:
@@ -560,6 +561,7 @@ async def extract_data(
                 "method": result.classification.method,
                 "selected_schema": result.classification.schema_name,
                 "candidates": result.classification.candidates,
+                "is_health": result.classification.is_health,
             }
             try:
                 await asyncio.to_thread(
@@ -714,6 +716,7 @@ class SchemaCreate(BaseModel):
     prompt_template: str
     json_schema: dict
     classification_hints: list[str] = []
+    is_health: bool = False
 
 
 class SchemaUpdate(BaseModel):
@@ -722,6 +725,7 @@ class SchemaUpdate(BaseModel):
     prompt_template: Optional[str] = None
     json_schema: Optional[dict] = None
     classification_hints: Optional[list[str]] = None
+    is_health: Optional[bool] = None
 
 
 @app.get("/api/schemas")
@@ -734,6 +738,7 @@ async def api_list_schemas(request: Request):
             "display_name": s.display_name,
             "description": s.description,
             "classification_hints": s.classification_hints,
+            "is_health": s.is_health,
             "created_at": s.created_at,
             "updated_at": s.updated_at,
         }
@@ -808,6 +813,7 @@ async def api_get_schema(request: Request, name: str):
         "prompt_template": schema.prompt_template,
         "json_schema": schema.json_schema,
         "classification_hints": schema.classification_hints,
+        "is_health": schema.is_health,
         "created_at": schema.created_at,
         "updated_at": schema.updated_at,
     }
@@ -831,6 +837,7 @@ async def api_create_schema(request: Request, body: SchemaCreate):
         prompt_template=body.prompt_template,
         json_schema=body.json_schema,
         classification_hints=body.classification_hints,
+        is_health=body.is_health,
     )
     await asyncio.to_thread(save_schema, schema)
     return {"message": f"Schema '{body.name}' criado", "name": body.name}
@@ -857,6 +864,8 @@ async def api_update_schema(request: Request, name: str, body: SchemaUpdate):
         schema.json_schema = body.json_schema
     if body.classification_hints is not None:
         schema.classification_hints = body.classification_hints
+    if body.is_health is not None:
+        schema.is_health = body.is_health
 
     await asyncio.to_thread(save_schema, schema)
     return {"message": f"Schema '{name}' atualizado"}

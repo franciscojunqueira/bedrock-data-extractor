@@ -49,7 +49,7 @@ class _FakeExtractionResult:
 class _FakeProvider:
     """Provider determinıstico para testes — retorna JSON canned."""
 
-    def extract_text(self, pdf_bytes: bytes):
+    def extract_text(self, pdf_bytes: bytes, schema_name=None):
         if not pdf_bytes or len(pdf_bytes) < 5:
             return _FakeExtractionResult(text="")
         return _FakeExtractionResult(

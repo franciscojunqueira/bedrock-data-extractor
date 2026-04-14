@@ -222,7 +222,11 @@ def run_pipeline(
     provider = get_provider()
 
     _emit("ocr")
-    extraction = provider.extract_text(file_bytes)
+    # Passamos schema_name para o provider decidir se aciona TA4H.
+    # Quando schema_name == "auto", o provider mantem o comportamento legado
+    # (TA4H habilitado apenas por env) — o gate por is_health so vale quando
+    # o schema esta resolvido antes do OCR.
+    extraction = provider.extract_text(file_bytes, schema_name=schema_name)
     _emit("ocr_done")
 
     if not extraction.text or len(extraction.text.strip()) < 10:
@@ -293,7 +297,9 @@ def classify_only(
     provider = get_provider()
 
     _emit("ocr")
-    extraction = provider.extract_text(file_bytes)
+    # classify_only nunca tem schema pre-selecionado — passa "auto" para
+    # preservar o comportamento default de TA4H (gated apenas por env).
+    extraction = provider.extract_text(file_bytes, schema_name="auto")
     _emit("ocr_done")
 
     if not extraction.text or len(extraction.text.strip()) < 10:
