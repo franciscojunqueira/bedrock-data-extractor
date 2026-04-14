@@ -34,18 +34,40 @@
 .candidates-table th, .candidates-table td { padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); text-align: left; }
 .candidates-table th { background: var(--bg-input); font-weight: 600; color: var(--text-secondary); text-transform: uppercase; font-size: 10px; letter-spacing: .4px; }
 .cl-actions { display: flex; gap: 8px; margin-top: 14px; }
+.cl-progress { padding: 22px 24px 18px; color: var(--text-secondary); font-size: 13px; }
+.cl-progress .cp-title { font-weight: 600; color: var(--text-primary); font-size: 13px; margin-bottom: 4px; }
+.cl-progress .cp-meta { font-size: 11px; color: var(--text-tertiary); font-family: var(--font-mono); margin-bottom: 10px; }
+.cl-progress .bar-outer { width: 100%; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.cl-progress .bar-inner { height: 100%; background: linear-gradient(90deg, var(--accent), var(--orizon-blue-light)); width: 0%; transition: width 0.4s ease; animation: cl-pulse 1.4s ease-in-out infinite; }
+.cl-progress .stages { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-tertiary); margin-top: 10px; gap: 6px; }
+.cl-progress .stages span { flex: 1; text-align: center; position: relative; padding-top: 18px; }
+.cl-progress .stages span::before { content: "o"; position: absolute; top: 0; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 700; }
+.cl-progress .stages span.active { color: var(--accent); font-weight: 600; }
+.cl-progress .stages span.active::before { content: "*"; }
+.cl-progress .stages span.done { color: var(--success); }
+.cl-progress .stages span.done::before { content: "v"; }
+@keyframes cl-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
 {% endblock %}
 
 {% block content %}
+<div style="max-width: 1400px; margin-bottom: 16px;">
+  <p style="font-size: 13px; color: var(--text-secondary); margin: 0 0 4px 0; line-height: 1.55;">
+    <strong>Triagem rapida</strong>: executa OCR + classificacao automatica (keyword
+    ou LLM) e retorna o <strong>tipo de documento</strong> + <strong>schema
+    recomendado</strong> + confidence. <strong>Nao</strong> faz extracao de dados
+    &mdash; use para rotear documentos antes de decidir qual pipeline acionar.
+  </p>
+  <p style="font-size: 12px; color: var(--text-tertiary); margin: 0;">
+    Mais barato e rapido que <a href="/">Extrair</a>. Cada classificacao gera
+    um <code>classification.id</code> que aparece em <a href="/insights">Insights</a>
+    para analise de qualidade.
+  </p>
+</div>
 <div class="cl-grid">
   <div>
     <div class="card upload-card">
       <div class="card-header"><h2>Documento</h2></div>
       <div class="card-body">
-        <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
-          Triagem rapida (OCR + classificacao). Nao executa a extracao LLM &mdash;
-          mais rapido que a <a href="/">extracao completa</a>.
-        </p>
         <label class="upload-zone" id="cl-dz" for="cl-file">
           <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           <div class="uz-title">Arraste ou clique para selecionar</div>
@@ -133,10 +155,40 @@
     $elapsed.classList.add("hidden");
 
     clearNode($result);
-    var spinWrap = el("div", { className: "processing-state", style: "padding:72px 24px;display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--text-secondary);font-size:13px;" });
-    spinWrap.appendChild(el("div", { className: "spinner" }));
-    spinWrap.appendChild(el("div", { text: "Classificando documento..." }));
-    $result.appendChild(spinWrap);
+    // Progress bar estilo stages — sync mas simula transicoes visuais
+    var wrap = el("div", { className: "cl-progress" });
+    wrap.appendChild(el("div", { className: "cp-title", text: "Classificando documento" }));
+    wrap.appendChild(el("div", { className: "cp-meta", id: "cp-meta", text: "submetendo arquivo..." }));
+    var outer = el("div", { className: "bar-outer" });
+    var inner = el("div", { className: "bar-inner" });
+    outer.appendChild(inner); wrap.appendChild(outer);
+    var stages = el("div", { className: "stages" });
+    ["queued", "ocr", "classify", "done"].forEach(function (key, i) {
+      var labels = ["Enfileirado", "OCR", "Classificando", "Concluido"];
+      var sp = el("span", { id: "cp-st-" + key, text: labels[i] });
+      stages.appendChild(sp);
+    });
+    wrap.appendChild(stages);
+    $result.appendChild(wrap);
+
+    // Avanca visual de stages em intervalos (endpoint e sync, nao ha polling)
+    var step = 0;
+    var tick = setInterval(function () {
+      step++;
+      var order = ["queued", "ocr", "classify"];
+      if (step <= order.length) {
+        var active = order[step - 1];
+        order.forEach(function (k, i) {
+          var el2 = document.getElementById("cp-st-" + k);
+          if (el2) el2.className = (i < step - 1) ? "done" : (k === active ? "active" : "");
+        });
+        var barEl = wrap.querySelector(".bar-inner");
+        if (barEl) barEl.style.width = (step / 4 * 100) + "%";
+        var metaEl = document.getElementById("cp-meta");
+        if (metaEl) metaEl.textContent = step === 1 ? "aguardando OCR..." : (step === 2 ? "classificando via keyword/LLM..." : "finalizando...");
+      }
+    }, 1800);
+    $result._clStageTicker = tick;
 
     var fd = new FormData();
     fd.append("file", currentFile);
@@ -157,7 +209,12 @@
       .then(function () { busy = false; refreshSubmit(); });
   });
 
+  function stopStageTicker() {
+    if ($result._clStageTicker) { clearInterval($result._clStageTicker); $result._clStageTicker = null; }
+  }
+
   function render(body) {
+    stopStageTicker();
     clearNode($result);
     var pct = Math.round((body.confidence || 0) * 100);
     var isHealth = body.is_health === true;
@@ -219,6 +276,7 @@
   }
 
   function renderError(err) {
+    stopStageTicker();
     clearNode($result);
     var box = el("div", { className: "error-state" });
     box.appendChild(el("strong", { text: "Falhou" }));

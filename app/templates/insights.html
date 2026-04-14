@@ -38,6 +38,21 @@
 {% endblock %}
 
 {% block content %}
+<div style="max-width: 1400px; margin-bottom: 16px;">
+  <p style="font-size: 13px; color: var(--text-secondary); margin: 0 0 4px 0; line-height: 1.55;">
+    <strong>Observabilidade do classificador automatico</strong>. Reune tres
+    dashboards: (1) <strong>Qualidade</strong> agregada dos feedbacks dados em
+    <code>schema=auto</code> com acuracia por metodo; (2) <strong>Keyword analysis</strong>
+    &mdash; eficacia dos hints configurados em cada schema (candidatos a tuning
+    quando acuracia baixa); (3) <strong>Lacunas</strong> &mdash; clusters de
+    documentos com confidence &lt; 0.5 que indicam tipos ainda nao cobertos.
+  </p>
+  <p style="font-size: 12px; color: var(--text-tertiary); margin: 0;">
+    Dados dependem do volume de feedback: use o botao <em>Corrigir</em> apos cada
+    extracao com <code>schema=auto</code> em <a href="/">Extrair</a> para alimentar
+    o dataset (LGPD-safe &mdash; apenas hashes, nunca texto OCR).
+  </p>
+</div>
 <div class="ins-container">
 
   <div class="card">

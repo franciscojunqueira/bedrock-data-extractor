@@ -210,6 +210,18 @@
 {% endblock %}
 
 {% block content %}
+<div style="max-width: 1280px; margin-bottom: 16px;">
+  <p style="font-size: 13px; color: var(--text-secondary); margin: 0 0 4px 0; line-height: 1.55;">
+    <strong>Dashboard FinOps</strong> com telemetria de uso e custo do pipeline
+    de extracao. Mostra <strong>volume de jobs</strong> (total, sucesso, erro),
+    <strong>distribuicao por schema</strong>, <strong>consumidores por azp</strong>
+    (client_id das aplicacoes 3scale) e <strong>latencia media</strong> agregada
+    em rollups hora/dia/mes. Permite exportar CSV/JSON do periodo.
+  </p>
+  <p style="font-size: 12px; color: var(--text-tertiary); margin: 0;">
+    Dados persistidos em Redis com TTL 48h (hora), 90d (dia), 2 anos (mes).
+  </p>
+</div>
 <div class="stats-wrap">
   <div class="stats-toolbar">
     <div class="title" id="stats-period">Carregando…</div>

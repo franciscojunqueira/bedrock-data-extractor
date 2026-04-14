@@ -43,16 +43,30 @@ details pre { background: var(--bg-code); color: #d4d4dc; padding: 12px; border-
 {% endblock %}
 
 {% block content %}
+<div style="max-width: 1400px; margin-bottom: 16px;">
+  <p style="font-size: 13px; color: var(--text-secondary); margin: 0 0 4px 0; line-height: 1.55;">
+    <strong>Assistente de criacao de schema</strong>: envie um documento-exemplo
+    e o LLM propoe um schema de extracao <strong>completo</strong> &mdash;
+    <code>json_schema</code> (estrutura de saida), <code>prompt_template</code>
+    (com instrucoes e placeholders) e <code>classification_hints</code>
+    (palavras-chave para o classificador automatico). Tempo tipico 30-60s
+    (OCR + LLM meta-analise); o fluxo e <strong>assincrono</strong> com
+    progresso em tempo real.
+  </p>
+  <p style="font-size: 12px; color: var(--text-tertiary); margin: 0;">
+    <strong>Nada e salvo automaticamente</strong> &mdash; revise o resultado e
+    clique em <em>Criar schema agora</em> para publicar no catalogo.
+    Custo: ~R$ 0.04-0.08 por sugestao.
+  </p>
+</div>
 <div class="sg-grid">
   <div>
     <div class="card">
       <div class="card-header"><h2>Documento exemplo</h2></div>
       <div class="card-body">
         <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
-          Envie um PDF-exemplo e o LLM propoe um schema completo
-          (json_schema, prompt_template, classification_hints). <strong>Nada
-          e salvo automaticamente</strong> &mdash; revise e clique
-          &quot;Criar schema&quot; se concordar.
+          Pipeline: OCR &rarr; LLM meta-analise. Resultado inclui confidence,
+          reasoning e eventuais schemas similares que ja existem no catalogo.
         </p>
         <label class="upload-zone" id="sg-dz" for="sg-file">
           <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>

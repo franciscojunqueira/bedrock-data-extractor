@@ -112,10 +112,19 @@
   margin-top: 12px; font-weight: 600;
 }
 .suggest-spinner {
-  display: flex; flex-direction: column; align-items: center;
-  justify-content: center; padding: 32px 24px; gap: 12px;
-  color: var(--text-secondary); font-size: 13px;
+  padding: 22px 24px 18px; color: var(--text-secondary); font-size: 13px;
 }
+.suggest-spinner .ss-title { font-weight: 600; color: var(--text-primary); font-size: 13px; margin-bottom: 4px; }
+.suggest-spinner .ss-meta { font-size: 11px; color: var(--text-tertiary); font-family: var(--font-mono); margin-bottom: 10px; word-break: break-all; }
+.suggest-spinner .bar-outer { width: 100%; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.suggest-spinner .bar-inner { height: 100%; background: linear-gradient(90deg, var(--accent), var(--orizon-blue-light)); width: 0%; transition: width 0.4s ease; }
+.suggest-spinner .stages { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-tertiary); margin-top: 10px; gap: 6px; }
+.suggest-spinner .stages span { flex: 1; text-align: center; position: relative; padding-top: 18px; }
+.suggest-spinner .stages span::before { content: "o"; position: absolute; top: 0; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 700; }
+.suggest-spinner .stages span.active { color: var(--accent); font-weight: 600; }
+.suggest-spinner .stages span.active::before { content: "*"; }
+.suggest-spinner .stages span.done { color: var(--success); }
+.suggest-spinner .stages span.done::before { content: "v"; }
 .suggest-result { margin-top: 14px; }
 .suggest-result .sr-header {
   display: flex; align-items: center; gap: 8px;
@@ -158,10 +167,23 @@
 {% endblock %}
 
 {% block content %}
+<div style="max-width: 1400px; margin-bottom: 16px;">
+  <p style="font-size: 13px; color: var(--text-secondary); margin: 0 0 4px 0; line-height: 1.55;">
+    Gerencia o catalogo de schemas de extracao. Cada schema define
+    <strong>classification_hints</strong> (palavras-chave para roteamento automatico),
+    <strong>prompt_template</strong> com placeholders <code>&#123;DOCUMENT_TEXT&#125;</code>/<code>&#123;JSON_SCHEMA&#125;</code>,
+    <strong>json_schema</strong> (formato de saida) e a flag <strong>is_health</strong>
+    (gate para Text Analytics for Health &mdash; custo adicional, marque apenas
+    para documentos clinicos).
+  </p>
+  <p style="font-size: 12px; color: var(--text-tertiary); margin: 0;">
+    Para criar um schema a partir de um PDF exemplo use <a href="/suggest">Sugerir Schema</a>
+    ou o card abaixo &mdash; o LLM propoe os 3 campos acima automaticamente.
+  </p>
+</div>
+
 <div class="schemas-header">
-  <div>
-    <p>Gerencie os schemas de extracao. Cada schema define um prompt template e a estrutura JSON de saida.</p>
-  </div>
+  <div></div>
   <button class="btn btn-primary" id="btn-new">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     Novo Schema
@@ -199,8 +221,15 @@
       Analisar e sugerir schema
     </button>
     <div id="suggest-spinner" class="suggest-spinner hidden">
-      <div class="spinner"></div>
-      <div>Analisando documento via LLM... (10-30s)</div>
+      <div class="ss-title">Processando documento</div>
+      <div class="ss-meta" id="ss-meta">aguardando...</div>
+      <div class="bar-outer"><div class="bar-inner" id="ss-bar"></div></div>
+      <div class="stages">
+        <span id="ss-queued">Enfileirado</span>
+        <span id="ss-ocr">OCR</span>
+        <span id="ss-llm">LLM</span>
+        <span id="ss-done">Concluido</span>
+      </div>
     </div>
     <div id="suggest-result" class="suggest-result hidden"></div>
   </div>
@@ -520,21 +549,68 @@
     }
   }
 
+  // Stages do suggest async: Enfileirado -> OCR -> LLM -> Concluido
+  var SS_STAGE_IDX = {
+    "": 0, "starting": 1, "ocr": 1, "ocr_done": 1,
+    "llm_suggesting": 2,
+    "done": 3
+  };
+  var SS_STAGE_IDS = ["queued", "ocr", "llm", "done"];
+  function ssSetStage(progress, status) {
+    var idx = SS_STAGE_IDX[progress];
+    if (idx === undefined) idx = (status === "done") ? 3 : 0;
+    SS_STAGE_IDS.forEach(function (s, i) {
+      var el = document.getElementById("ss-" + s);
+      if (!el) return;
+      el.className = (i < idx) ? "done" : (i === idx ? (idx === SS_STAGE_IDS.length - 1 ? "done" : "active") : "");
+    });
+    var bar = document.getElementById("ss-bar");
+    if (bar) bar.style.width = (((idx + 1) / SS_STAGE_IDS.length) * 100) + "%";
+  }
+  function ssSetMeta(t) { var m = document.getElementById("ss-meta"); if (m) m.textContent = t; }
+
+  function pollSuggestJob(sid) {
+    var t0 = Date.now();
+    return new Promise(function (resolve, reject) {
+      function tick() {
+        fetch('/api/schemas/suggest/jobs/' + encodeURIComponent(sid), { credentials: 'same-origin' })
+          .then(function (r) { if (!r.ok) throw new Error('polling HTTP ' + r.status); return r.json(); })
+          .then(function (state) {
+            var elapsed = Math.round((Date.now() - t0) / 1000);
+            ssSetMeta("job: " + sid + " · status: " + state.status + " · " + elapsed + "s");
+            ssSetStage(state.progress || "", state.status);
+            if (state.status === "done") { resolve(state); return; }
+            if (state.status === "error") { reject(new Error(state.error || "job terminou com erro")); return; }
+            if (elapsed > 180) { reject(new Error("timeout apos 3 minutos")); return; }
+            setTimeout(tick, 3000);
+          }).catch(reject);
+      }
+      tick();
+    });
+  }
+
   btnSuggest.addEventListener('click', function() {
     if (!suggestFile.files.length) return;
     suggestSpinner.classList.remove('hidden');
     suggestResult.classList.add('hidden');
     btnSuggest.disabled = true;
+    ssSetStage("", "queued");
+    ssSetMeta("submetendo arquivo...");
 
     var fd = new FormData();
     fd.append('file', suggestFile.files[0]);
 
-    fetch('/api/schemas/suggest', { method: 'POST', body: fd })
+    fetch('/api/schemas/suggest', { method: 'POST', credentials: 'same-origin', body: fd })
       .then(function(r) {
-        if (!r.ok) return r.json().then(function(d) { throw new Error(d.detail || 'Erro'); });
+        if (r.status !== 202) return r.text().then(function(t) { throw new Error('HTTP ' + r.status + ': ' + t.substring(0, 200)); });
         return r.json();
       })
-      .then(function(d) {
+      .then(function(submit) {
+        ssSetMeta("job: " + submit.suggestion_id);
+        return pollSuggestJob(submit.suggestion_id);
+      })
+      .then(function(state) {
+        var d = state.result || {};
         suggestSpinner.classList.add('hidden');
         btnSuggest.disabled = false;
         var s = d.suggested_schema || {};
