@@ -278,8 +278,12 @@ class AzureProvider(ExtractorProvider):
                     print(f"⚠ Vision Read falhou: {str(e)[:150]}")
 
             if extracted_text is None or method is None:
-                raise Exception(
-                    "OCR falhou — Document Intelligence, pypdf e Vision Read esgotados"
+                # ValueError para sinalizar erro de INPUT (PDF sem texto
+                # extraivel) em vez de Exception generica que vira 500. Os
+                # handlers HTTP em app/main.py mapeiam ValueError -> 400.
+                raise ValueError(
+                    "Nao foi possivel extrair texto do documento "
+                    "(OCR esgotou Document Intelligence, pypdf e Vision Read)"
                 )
 
             # Anota o span com o resultado e emite métricas.

@@ -777,8 +777,13 @@ async def api_schema_suggest(
 
     provider = get_provider()
 
-    # OCR do documento
-    extraction = await asyncio.to_thread(provider.extract_text, file_content)
+    # OCR do documento — ValueError sinaliza erro de input (PDF sem texto
+    # extraivel), que mapeamos para 400. Outras excecoes sao genuinamente
+    # falhas internas (5xx).
+    try:
+        extraction = await asyncio.to_thread(provider.extract_text, file_content)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
     if not extraction.text or len(extraction.text.strip()) < 10:
         raise HTTPException(status_code=400, detail="Nao foi possivel extrair texto do documento")
 
