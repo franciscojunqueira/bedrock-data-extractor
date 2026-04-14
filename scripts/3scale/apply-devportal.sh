@@ -252,17 +252,30 @@ for t in json.load(sys.stdin)['collection']:
     _curl PUT "/admin/api/cms/templates/$tid.json" "${args[@]}" >/dev/null
   else
     info "  criando template $sn (type=$ttype)"
-    local args=(
+    # Workaround: alguns conteudos (>10KB ou com certos chars) fazem o POST
+    # retornar 500. Criamos sempre com placeholder minimal e atualizamos
+    # via PUT com o conteudo real na sequencia — comportamento identico ao
+    # caminho "ja existe" acima.
+    local create_args=(
       --data-urlencode "type=$ttype"
       --data-urlencode "system_name=$sn"
+      --data-urlencode "draft=placeholder"
+      --data-urlencode "liquid_enabled=true"
+    )
+    [[ -n "$title"     ]] && create_args+=(--data-urlencode "title=$title")
+    [[ -n "$path"      ]] && create_args+=(--data-urlencode "path=$path")
+    [[ -n "$layout_id" ]] && create_args+=(--data-urlencode "layout_id=$layout_id")
+    tid=$(_curl POST "/admin/api/cms/templates.json" "${create_args[@]}" \
+      | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")
+    # PUT com o conteudo real
+    local update_args=(
       --data-urlencode "draft=$content"
       --data-urlencode "liquid_enabled=true"
     )
-    [[ -n "$title"     ]] && args+=(--data-urlencode "title=$title")
-    [[ -n "$path"      ]] && args+=(--data-urlencode "path=$path")
-    [[ -n "$layout_id" ]] && args+=(--data-urlencode "layout_id=$layout_id")
-    tid=$(_curl POST "/admin/api/cms/templates.json" "${args[@]}" \
-      | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")
+    [[ -n "$title"     ]] && update_args+=(--data-urlencode "title=$title")
+    [[ -n "$path"      ]] && update_args+=(--data-urlencode "path=$path")
+    [[ -n "$layout_id" ]] && update_args+=(--data-urlencode "layout_id=$layout_id")
+    _curl PUT "/admin/api/cms/templates/$tid.json" "${update_args[@]}" >/dev/null
   fi
 
   # Publica sempre apos modificar (passa o draft para published)
@@ -300,6 +313,15 @@ ensure_templates() {
 
   upsert_template "page" "schema-wizard" "Schema Wizard" "/schema-wizard" "main_layout" \
     "$DEVPORTAL_DIR/templates/pages/schema-wizard.liquid"
+
+  upsert_template "page" "extract-playground" "Extract Playground" "/extract-playground" "main_layout" \
+    "$DEVPORTAL_DIR/templates/pages/extract-playground.liquid"
+
+  upsert_template "page" "classify" "Classify" "/classify" "main_layout" \
+    "$DEVPORTAL_DIR/templates/pages/classify.liquid"
+
+  upsert_template "page" "insights" "Insights" "/insights" "main_layout" \
+    "$DEVPORTAL_DIR/templates/pages/insights.liquid"
 
 }
 

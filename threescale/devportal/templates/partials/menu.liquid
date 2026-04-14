@@ -15,11 +15,20 @@
       <li {% if page.url contains '/api-reference' %}class="active"{% endif %}>
         <a href="/api-reference">Endpoints</a>
       </li>
-      <li {% if page.url contains '/guia' %}class="active"{% endif %}>
-        <a href="/guia">Guia de integracao</a>
+      <li {% if page.url contains '/extract-playground' %}class="active"{% endif %}>
+        <a href="/extract-playground">Extract</a>
+      </li>
+      <li {% if page.url contains '/classify' and page.url != '/classifications' %}class="active"{% endif %}>
+        <a href="/classify">Classify</a>
       </li>
       <li {% if page.url contains '/schema-wizard' %}class="active"{% endif %}>
         <a href="/schema-wizard">Schema Wizard</a>
+      </li>
+      <li {% if page.url contains '/insights' %}class="active"{% endif %}>
+        <a href="/insights">Insights</a>
+      </li>
+      <li {% if page.url contains '/guia' %}class="active"{% endif %}>
+        <a href="/guia">Guia</a>
       </li>
       {% if current_user %}
         <li {% if page.url contains '/admin/applications' %}class="active"{% endif %}>

@@ -1,0 +1,356 @@
+{% disable_client_cache %}
+
+<style>
+  .cl-container { max-width: 900px; margin: 32px auto; padding: 0 16px; }
+  .cl-card { background: var(--orizon-card-bg, #fff); border: 1px solid var(--orizon-border, #e0e4e9); border-radius: 8px; padding: 24px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .cl-card h3 { margin-top: 0; color: var(--orizon-blue, #1769FF); }
+  .cl-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
+  .cl-field { display: flex; flex-direction: column; gap: 4px; }
+  .cl-field label { font-size: 12px; color: var(--orizon-text-muted, #666); font-weight: 600; text-transform: uppercase; }
+  .cl-field input { padding: 8px 10px; border: 1px solid var(--orizon-border, #ccc); border-radius: 4px; font-family: monospace; font-size: 13px; }
+  .creds-status { font-size: 12px; margin-top: 8px; }
+  .creds-status.ok { color: #28a745; }
+  .creds-status.err { color: #d9534f; }
+  .dz { border: 2px dashed var(--orizon-border, #b4bbc3); border-radius: 8px; padding: 36px 24px; text-align: center; color: var(--orizon-text-muted, #555); cursor: pointer; transition: all 0.18s ease; background: rgba(23, 105, 255, 0.02); }
+  .dz:hover, .dz.drag-over { border-color: var(--orizon-blue, #1769FF); background: rgba(23, 105, 255, 0.08); color: var(--orizon-blue, #1769FF); }
+  .dz .dz-icon { font-size: 42px; margin-bottom: 6px; }
+  .dz input[type="file"] { display: none; }
+  .fp { display: none; align-items: center; gap: 12px; padding: 12px 16px; background: rgba(23, 105, 255, 0.06); border-left: 3px solid var(--orizon-blue, #1769FF); border-radius: 4px; margin-top: 12px; }
+  .fp.show { display: flex; }
+  .fp .fp-icon { font-size: 22px; }
+  .fp .fp-meta { flex: 1; }
+  .fp .fp-name { font-weight: 600; }
+  .fp .fp-size { font-size: 12px; color: var(--orizon-text-muted,#666); }
+  .fp button { background: none; border: none; color: #d9534f; cursor: pointer; font-size: 18px; }
+  .actions { margin-top: 16px; display: flex; gap: 8px; justify-content: flex-end; }
+  .btn { padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 14px; border: none; }
+  .btn-primary { background: var(--orizon-blue, #1769FF); color: #fff; }
+  .btn-primary:hover { background: #0f51c4; }
+  .btn-primary:disabled { background: #9eb6d8; cursor: not-allowed; }
+  .btn-secondary { background: #fff; color: var(--orizon-blue, #1769FF); border: 1px solid var(--orizon-blue, #1769FF); }
+  .btn-secondary:hover { background: rgba(23, 105, 255, 0.08); }
+  .result-card { display: none; }
+  .result-card.show { display: block; }
+  .result-card.err { border-left: 4px solid #d9534f; }
+  .result-grid { display: grid; grid-template-columns: 170px 1fr; gap: 8px 16px; margin: 12px 0; }
+  .result-grid dt { font-weight: 600; color: var(--orizon-text-muted, #555); }
+  .result-grid dd { margin: 0; }
+  .result-grid code { background: #f5f7fa; padding: 2px 6px; border-radius: 3px; }
+  .conf-bar { width: 220px; height: 8px; background: #e8ecf0; border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 8px; }
+  .conf-bar > span { display: block; height: 100%; background: linear-gradient(90deg, #28a745, #5fd77b); }
+  .candidates { margin-top: 12px; }
+  .candidates table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .candidates th, .candidates td { padding: 6px 10px; border-bottom: 1px solid #eee; text-align: left; }
+  .candidates th { background: #f5f7fa; font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; margin-left: 6px; }
+  .badge.health { background: #fce4ec; color: #8e2946; }
+  .badge.admin { background: #e8ecf0; color: #555; }
+  .toast { position: fixed; bottom: 24px; right: 24px; padding: 12px 18px; border-radius: 6px; font-weight: 600; z-index: 9999; box-shadow: 0 4px 12px rgba(0,0,0,0.18); display: none; }
+  .toast.show { display: block; animation: slide-in 0.25s ease; }
+  .toast.ok { background: #28a745; color: #fff; }
+  .toast.err { background: #d9534f; color: #fff; }
+  @keyframes slide-in { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .spinner { display: none; width: 32px; height: 32px; border: 3px solid #e8ecf0; border-top-color: var(--orizon-blue, #1769FF); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto; }
+  .spinner.show { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+
+<div class="cl-container">
+  <h1>Classify</h1>
+  <p style="color: var(--orizon-text-muted, #666); font-size: 15px;">
+    Triagem rapida de documentos. Executa <strong>OCR + classificacao</strong> (keyword
+    ou LLM), mas <strong>nao</strong> faz extracao &mdash; mais rapido e barato que
+    <a href="/extract-playground">/extract-playground</a>.
+    Util para rotear documentos antes de decidir qual pipeline usar.
+  </p>
+
+  <div class="cl-card">
+    <h3>Credenciais</h3>
+    <div class="cl-grid-2">
+      <div class="cl-field">
+        <label for="cl-cid">client_id</label>
+        <input type="text" id="cl-cid" autocomplete="off" spellcheck="false" />
+      </div>
+      <div class="cl-field">
+        <label for="cl-csec">client_secret</label>
+        <input type="password" id="cl-csec" autocomplete="off" spellcheck="false" />
+      </div>
+    </div>
+    <div class="creds-status" id="cl-creds-status"></div>
+  </div>
+
+  <div class="cl-card">
+    <h3>Documento</h3>
+    <label class="dz" id="cl-dz" for="cl-file">
+      <div class="dz-icon">&#128196;</div>
+      <div><strong>Arraste um PDF/imagem aqui</strong> ou clique</div>
+      <div style="font-size:13px; margin-top: 6px; opacity: 0.7;">PDF / JPG / PNG / TIFF / BMP &middot; ate 20 MB</div>
+      <input type="file" id="cl-file" accept=".pdf,.jpg,.jpeg,.png,.tiff,.bmp" />
+    </label>
+    <div class="fp" id="cl-fp">
+      <span class="fp-icon">&#128196;</span>
+      <div class="fp-meta">
+        <div class="fp-name" id="cl-fp-name"></div>
+        <div class="fp-size" id="cl-fp-size"></div>
+      </div>
+      <button type="button" id="cl-fp-clear" title="Remover">&times;</button>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="cl-submit" disabled>&#9654; Classificar</button>
+    </div>
+    <div id="cl-spinner" class="spinner"></div>
+  </div>
+
+  <div class="cl-card result-card" id="cl-result">
+    <div id="cl-result-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="cl-toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var APICAST = "https://pdf-extractor-lab-arquitetura-dev-apicast-production.api.ocpdh.orizon.com.br";
+  var TOKEN_URL = "https://sso-dev.orizon.com.br/auth/realms/lab-arquitetura/protocol/openid-connect/token";
+  var STORAGE_KEY = "pdfExtractor.oauthToken";
+
+  function el(tag, props, children) {
+    var e = document.createElement(tag);
+    if (props) for (var k in props) {
+      if (k === "className") e.className = props[k];
+      else if (k === "onclick") e.addEventListener("click", props[k]);
+      else if (k === "text") e.textContent = props[k];
+      else e.setAttribute(k, props[k]);
+    }
+    if (children) children.forEach(function (c) {
+      if (c == null) return;
+      if (typeof c === "string") e.appendChild(document.createTextNode(c));
+      else e.appendChild(c);
+    });
+    return e;
+  }
+  function clearNode(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  function loadCreds() { try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null"); } catch (e) { return null; } }
+  function saveCreds(cid, csec, tok, exp) {
+    var e = { client_id: cid, client_secret: csec, token_url: TOKEN_URL };
+    if (tok) { e.access_token = tok; e.token_type = "Bearer"; e.expires_at = Date.now() + ((exp || 300) * 1000); }
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(e));
+  }
+  function fetchToken(cid, csec) {
+    return fetch(TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "grant_type=client_credentials&client_id=" + encodeURIComponent(cid) + "&client_secret=" + encodeURIComponent(csec)
+    }).then(function (r) { if (!r.ok) throw new Error("RHSSO " + r.status); return r.json(); });
+  }
+  function ensureFreshToken() {
+    var c = loadCreds();
+    if (!c || !c.client_id || !c.client_secret) return Promise.reject(new Error("Credenciais ausentes"));
+    if (c.access_token && c.expires_at && (c.expires_at - Date.now()) > 30000) return Promise.resolve(c.access_token);
+    return fetchToken(c.client_id, c.client_secret).then(function (d) {
+      if (!d.access_token) throw new Error("token invalido");
+      saveCreds(c.client_id, c.client_secret, d.access_token, d.expires_in);
+      return d.access_token;
+    });
+  }
+
+  var $cid = document.getElementById("cl-cid");
+  var $csec = document.getElementById("cl-csec");
+  var $credsStatus = document.getElementById("cl-creds-status");
+  var $file = document.getElementById("cl-file");
+  var $dz = document.getElementById("cl-dz");
+  var $fp = document.getElementById("cl-fp");
+  var $fpName = document.getElementById("cl-fp-name");
+  var $fpSize = document.getElementById("cl-fp-size");
+  var $fpClear = document.getElementById("cl-fp-clear");
+  var $submit = document.getElementById("cl-submit");
+  var $spinner = document.getElementById("cl-spinner");
+  var $result = document.getElementById("cl-result");
+  var $resultBody = document.getElementById("cl-result-body");
+  var $toast = document.getElementById("cl-toast");
+
+  var currentFile = null;
+  var busy = false;
+
+  function toast(msg, kind) {
+    $toast.textContent = msg;
+    $toast.className = "toast show " + (kind || "ok");
+    setTimeout(function () { $toast.className = "toast"; }, 3500);
+  }
+  function updateCredsStatus() {
+    var cid = $cid.value.trim(), csec = $csec.value.trim();
+    if (cid && csec) {
+      $credsStatus.textContent = "[OK] pronto";
+      $credsStatus.className = "creds-status ok";
+    } else {
+      $credsStatus.textContent = "Informe client_id e client_secret.";
+      $credsStatus.className = "creds-status err";
+    }
+    refreshSubmit();
+  }
+  function refreshSubmit() {
+    $submit.disabled = !($cid.value.trim() && $csec.value.trim() && currentFile) || busy;
+  }
+  $cid.addEventListener("input", updateCredsStatus);
+  $csec.addEventListener("input", updateCredsStatus);
+
+  function prefillCreds() {
+    var c = loadCreds();
+    if (c && c.client_id) $cid.value = c.client_id;
+    if (c && c.client_secret) $csec.value = c.client_secret;
+    updateCredsStatus();
+  }
+
+  function setFile(f) {
+    if (!f) { currentFile = null; $fp.classList.remove("show"); refreshSubmit(); return; }
+    if (f.size > 20 * 1024 * 1024) { toast("Arquivo maior que 20 MB", "err"); return; }
+    currentFile = f;
+    $fpName.textContent = f.name;
+    $fpSize.textContent = formatBytes(f.size) + " · " + (f.type || "application/octet-stream");
+    $fp.classList.add("show");
+    refreshSubmit();
+  }
+  function formatBytes(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / 1024 / 1024).toFixed(2) + " MB";
+  }
+  $file.addEventListener("change", function (e) { if (e.target.files && e.target.files[0]) setFile(e.target.files[0]); });
+  $fpClear.addEventListener("click", function (e) { e.preventDefault(); $file.value = ""; setFile(null); });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    $dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); $dz.classList.add("drag-over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    $dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); $dz.classList.remove("drag-over"); });
+  });
+  $dz.addEventListener("drop", function (e) { if (e.dataTransfer.files && e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
+
+  $submit.addEventListener("click", function () {
+    if (!currentFile) return;
+    saveCreds($cid.value.trim(), $csec.value.trim());
+
+    busy = true;
+    refreshSubmit();
+    $result.classList.remove("show", "err");
+    clearNode($resultBody);
+    $spinner.classList.add("show");
+
+    var fd = new FormData();
+    fd.append("file", currentFile);
+
+    ensureFreshToken()
+      .then(function (t) {
+        return fetch(APICAST + "/api/classify", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + t, "Accept": "application/json" },
+          body: fd
+        });
+      })
+      .then(function (r) {
+        if (!r.ok) return r.text().then(function (t) { throw new Error("HTTP " + r.status + ": " + t.substring(0, 200)); });
+        return r.json();
+      })
+      .then(renderResult)
+      .catch(renderError)
+      .then(function () {
+        $spinner.classList.remove("show");
+        busy = false;
+        refreshSubmit();
+      });
+  });
+
+  function renderResult(body) {
+    clearNode($resultBody);
+    var pct = Math.round(((body.confidence || 0) * 100));
+    var isHealth = body.is_health === true;
+
+    var title = el("div", null, [
+      el("span", { text: "Classificado" , style: "color:#28a745;font-weight:600;" }),
+      el("span", { className: "badge " + (isHealth ? "health" : "admin"),
+        text: isHealth ? "is_health=true (clinico)" : "is_health=false (administrativo)" })
+    ]);
+    title.style.marginBottom = "12px";
+    $resultBody.appendChild(title);
+
+    var dl = el("dl", { className: "result-grid" });
+    dl.appendChild(el("dt", { text: "Tipo detectado" }));
+    dl.appendChild(el("dd", { text: body.document_type || "?" }));
+
+    dl.appendChild(el("dt", { text: "Schema recomendado" }));
+    var ddSchema = el("dd");
+    ddSchema.appendChild(el("code", { text: body.recommended_schema || "?" }));
+    dl.appendChild(ddSchema);
+
+    dl.appendChild(el("dt", { text: "Confidence" }));
+    var ddConf = el("dd");
+    var bar = el("span", { className: "conf-bar" }, [el("span", { style: "width:" + pct + "%" })]);
+    ddConf.appendChild(bar);
+    ddConf.appendChild(document.createTextNode(pct + "%"));
+    dl.appendChild(ddConf);
+
+    dl.appendChild(el("dt", { text: "Metodo" }));
+    dl.appendChild(el("dd", { text: body.method || "?" }));
+
+    $resultBody.appendChild(dl);
+
+    var candidates = body.candidates || [];
+    if (candidates.length > 1) {
+      var box = el("div", { className: "candidates" });
+      box.appendChild(el("h4", { text: "Outros candidatos" }));
+      var tbl = el("table");
+      var thead = el("thead");
+      var trHead = el("tr");
+      ["Schema", "Confidence", "Razao"].forEach(function (h) { trHead.appendChild(el("th", { text: h })); });
+      thead.appendChild(trHead);
+      tbl.appendChild(thead);
+      var tbody = el("tbody");
+      candidates.forEach(function (c) {
+        var tr = el("tr");
+        var tdSn = el("td");
+        tdSn.appendChild(el("code", { text: c.schema_name || "" }));
+        tr.appendChild(tdSn);
+        tr.appendChild(el("td", { text: ((c.confidence || 0) * 100).toFixed(0) + "%" }));
+        tr.appendChild(el("td", { text: c.reason || "" }));
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+      box.appendChild(tbl);
+      $resultBody.appendChild(box);
+    }
+
+    var actions = el("div", { className: "actions" });
+    var btnExtract = el("button", { type: "button", className: "btn btn-primary", text: "Extrair com este schema" });
+    btnExtract.addEventListener("click", function () {
+      var url = "/extract-playground?schema=" + encodeURIComponent(body.recommended_schema || "auto");
+      window.location.href = url;
+    });
+    actions.appendChild(btnExtract);
+    var btnCopy = el("button", { type: "button", className: "btn btn-secondary", text: "Copiar JSON" });
+    btnCopy.addEventListener("click", function () {
+      navigator.clipboard.writeText(JSON.stringify(body, null, 2))
+        .then(function () { toast("JSON copiado", "ok"); })
+        .catch(function () { toast("Falha ao copiar", "err"); });
+    });
+    actions.appendChild(btnCopy);
+    $resultBody.appendChild(actions);
+
+    $result.classList.add("show");
+    $result.classList.remove("err");
+  }
+
+  function renderError(err) {
+    clearNode($resultBody);
+    $resultBody.appendChild(el("div", { text: "Falhou", style: "color:#d9534f;font-weight:600;margin-bottom:8px;" }));
+    var pre = el("pre", { text: err.message || String(err) });
+    pre.setAttribute("style", "background:#f5f7fa;padding:12px;border-radius:4px;white-space:pre-wrap;");
+    $resultBody.appendChild(pre);
+    $result.classList.add("show", "err");
+  }
+
+  prefillCreds();
+  refreshSubmit();
+})();
+</script>

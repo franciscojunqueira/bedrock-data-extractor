@@ -1,0 +1,393 @@
+{% disable_client_cache %}
+
+<style>
+  .ins-container { max-width: 1100px; margin: 32px auto; padding: 0 16px; }
+  .ins-card { background: var(--orizon-card-bg, #fff); border: 1px solid var(--orizon-border, #e0e4e9); border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .ins-card h3 { margin-top: 0; color: var(--orizon-blue, #1769FF); }
+  .ins-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .ins-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .ins-field { display: flex; flex-direction: column; gap: 4px; }
+  .ins-field label { font-size: 12px; color: var(--orizon-text-muted, #666); font-weight: 600; text-transform: uppercase; }
+  .ins-field input, .ins-field select { padding: 8px 10px; border: 1px solid var(--orizon-border, #ccc); border-radius: 4px; font-size: 13px; }
+  .ins-field input[type="text"], .ins-field input[type="password"] { font-family: monospace; }
+  .creds-status { font-size: 12px; margin-top: 8px; }
+  .creds-status.ok { color: #28a745; }
+  .creds-status.err { color: #d9534f; }
+  .metric { background: linear-gradient(135deg, #1769FF, #4a90f0); color: #fff; padding: 16px; border-radius: 8px; text-align: center; }
+  .metric .m-value { font-size: 32px; font-weight: 700; line-height: 1.1; }
+  .metric .m-label { font-size: 12px; opacity: 0.9; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
+  .metric.green { background: linear-gradient(135deg, #28a745, #5fd77b); }
+  .metric.orange { background: linear-gradient(135deg, #f0883b, #f4a65a); }
+  .btn { padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 13px; border: none; }
+  .btn-primary { background: var(--orizon-blue, #1769FF); color: #fff; }
+  .btn-primary:hover { background: #0f51c4; }
+  .btn-primary:disabled { background: #9eb6d8; cursor: not-allowed; }
+  .btn-secondary { background: #fff; color: var(--orizon-blue, #1769FF); border: 1px solid var(--orizon-blue, #1769FF); }
+  .btn-secondary:hover { background: rgba(23, 105, 255, 0.08); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 12px; border-bottom: 1px solid #eee; text-align: left; }
+  th { background: #f5f7fa; font-weight: 600; }
+  .spinner { display: none; width: 28px; height: 28px; border: 3px solid #e8ecf0; border-top-color: var(--orizon-blue, #1769FF); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 8px auto; }
+  .spinner.show { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .empty { text-align: center; color: var(--orizon-text-muted, #888); padding: 24px; font-style: italic; }
+  .toast { position: fixed; bottom: 24px; right: 24px; padding: 12px 18px; border-radius: 6px; font-weight: 600; z-index: 9999; box-shadow: 0 4px 12px rgba(0,0,0,0.18); display: none; }
+  .toast.show { display: block; animation: slide-in 0.25s ease; }
+  .toast.ok { background: #28a745; color: #fff; }
+  .toast.err { background: #d9534f; color: #fff; }
+  @keyframes slide-in { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .hint-chip { display: inline-block; background: #e8ecf0; color: #333; padding: 2px 8px; border-radius: 10px; font-size: 11px; margin: 2px 4px 2px 0; }
+  .acc-bar { display: inline-block; width: 140px; height: 8px; background: #e8ecf0; border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 8px; }
+  .acc-bar > span { display: block; height: 100%; }
+  .acc-bar > span.high { background: #28a745; }
+  .acc-bar > span.mid { background: #f0883b; }
+  .acc-bar > span.low { background: #d9534f; }
+  .method-chip { display: inline-block; background: #dde9ff; color: #0f51c4; padding: 2px 8px; border-radius: 10px; font-size: 11px; margin-right: 4px; font-weight: 600; }
+</style>
+
+<div class="ins-container">
+  <h1>Insights</h1>
+  <p style="color: var(--orizon-text-muted, #666); font-size: 15px;">
+    Observabilidade do classificador: qualidade, lacunas no catalogo, eficacia
+    de keywords e export do dataset de feedback (LGPD-safe). Use para tuning
+    continuo e expansao do catalogo de schemas.
+  </p>
+
+  <div class="ins-card">
+    <h3>Credenciais</h3>
+    <div class="ins-grid-2">
+      <div class="ins-field">
+        <label for="in-cid">client_id</label>
+        <input type="text" id="in-cid" autocomplete="off" spellcheck="false" />
+      </div>
+      <div class="ins-field">
+        <label for="in-csec">client_secret</label>
+        <input type="password" id="in-csec" autocomplete="off" spellcheck="false" />
+      </div>
+    </div>
+    <div class="creds-status" id="in-creds-status"></div>
+  </div>
+
+  <div class="ins-card">
+    <h3>Qualidade da classificacao</h3>
+    <div style="display:flex; gap:12px; align-items:flex-end; margin-bottom: 12px;">
+      <div class="ins-field" style="flex:0 0 auto;">
+        <label for="in-days">Janela</label>
+        <select id="in-days">
+          <option value="7">Ultimos 7 dias</option>
+          <option value="30" selected>Ultimos 30 dias</option>
+          <option value="90">Ultimos 90 dias</option>
+        </select>
+      </div>
+      <button type="button" class="btn btn-primary" id="in-refresh-quality">Atualizar</button>
+      <button type="button" class="btn btn-secondary" id="in-export-csv">Export CSV</button>
+      <button type="button" class="btn btn-secondary" id="in-export-json">Export JSON</button>
+    </div>
+    <div class="spinner" id="in-q-spinner"></div>
+    <div id="in-quality-content"></div>
+  </div>
+
+  <div class="ins-card">
+    <h3>Schemas &mdash; eficacia de keywords</h3>
+    <p style="font-size: 13px; color: var(--orizon-text-muted,#666); margin-top: 0;">
+      Para cada schema: hints configurados + classificacoes recebidas + taxa
+      de acerto observada (baseada no feedback dos usuarios). Hints com baixa
+      acuracia sao candidatos a revisao.
+    </p>
+    <button type="button" class="btn btn-primary" id="in-refresh-keywords">Atualizar</button>
+    <div class="spinner" id="in-kw-spinner"></div>
+    <div id="in-keywords-content" style="margin-top: 12px;"></div>
+  </div>
+
+  <div class="ins-card">
+    <h3>Lacunas no catalogo</h3>
+    <p style="font-size: 13px; color: var(--orizon-text-muted,#666); margin-top: 0;">
+      Clusters de documentos com confidence &lt; 0.5 &mdash; indicam tipos
+      potencialmente nao cobertos. Para criar um novo schema a partir de um
+      destes, use o <a href="/schema-wizard">Schema Wizard</a>.
+    </p>
+    <button type="button" class="btn btn-primary" id="in-refresh-gaps">Atualizar</button>
+    <div class="spinner" id="in-gp-spinner"></div>
+    <div id="in-gaps-content" style="margin-top: 12px;"></div>
+  </div>
+</div>
+
+<div class="toast" id="in-toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var APICAST = "https://pdf-extractor-lab-arquitetura-dev-apicast-production.api.ocpdh.orizon.com.br";
+  var TOKEN_URL = "https://sso-dev.orizon.com.br/auth/realms/lab-arquitetura/protocol/openid-connect/token";
+  var STORAGE_KEY = "pdfExtractor.oauthToken";
+
+  function el(tag, props, children) {
+    var e = document.createElement(tag);
+    if (props) for (var k in props) {
+      if (k === "className") e.className = props[k];
+      else if (k === "onclick") e.addEventListener("click", props[k]);
+      else if (k === "text") e.textContent = props[k];
+      else e.setAttribute(k, props[k]);
+    }
+    if (children) children.forEach(function (c) {
+      if (c == null) return;
+      if (typeof c === "string") e.appendChild(document.createTextNode(c));
+      else e.appendChild(c);
+    });
+    return e;
+  }
+  function clearNode(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  function loadCreds() { try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null"); } catch (e) { return null; } }
+  function saveCreds(cid, csec, tok, exp) {
+    var e = { client_id: cid, client_secret: csec, token_url: TOKEN_URL };
+    if (tok) { e.access_token = tok; e.token_type = "Bearer"; e.expires_at = Date.now() + ((exp || 300) * 1000); }
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(e));
+  }
+  function fetchToken(cid, csec) {
+    return fetch(TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "grant_type=client_credentials&client_id=" + encodeURIComponent(cid) + "&client_secret=" + encodeURIComponent(csec)
+    }).then(function (r) { if (!r.ok) throw new Error("RHSSO " + r.status); return r.json(); });
+  }
+  function ensureFreshToken() {
+    var c = loadCreds();
+    if (!c || !c.client_id || !c.client_secret) return Promise.reject(new Error("Credenciais ausentes"));
+    if (c.access_token && c.expires_at && (c.expires_at - Date.now()) > 30000) return Promise.resolve(c.access_token);
+    return fetchToken(c.client_id, c.client_secret).then(function (d) {
+      if (!d.access_token) throw new Error("token invalido");
+      saveCreds(c.client_id, c.client_secret, d.access_token, d.expires_in);
+      return d.access_token;
+    });
+  }
+  function apiGet(path) {
+    return ensureFreshToken().then(function (t) {
+      return fetch(APICAST + path, { headers: { "Authorization": "Bearer " + t, "Accept": "application/json" } });
+    });
+  }
+
+  var $cid = document.getElementById("in-cid");
+  var $csec = document.getElementById("in-csec");
+  var $credsStatus = document.getElementById("in-creds-status");
+  var $days = document.getElementById("in-days");
+  var $toast = document.getElementById("in-toast");
+
+  function toast(msg, kind) {
+    $toast.textContent = msg;
+    $toast.className = "toast show " + (kind || "ok");
+    setTimeout(function () { $toast.className = "toast"; }, 3500);
+  }
+  function updateCreds() {
+    var cid = $cid.value.trim(), csec = $csec.value.trim();
+    if (cid && csec) {
+      $credsStatus.textContent = "[OK] pronto";
+      $credsStatus.className = "creds-status ok";
+      saveCreds(cid, csec);
+    } else {
+      $credsStatus.textContent = "Informe client_id e client_secret.";
+      $credsStatus.className = "creds-status err";
+    }
+  }
+  $cid.addEventListener("input", updateCreds);
+  $csec.addEventListener("input", updateCreds);
+  function prefillCreds() {
+    var c = loadCreds();
+    if (c && c.client_id) $cid.value = c.client_id;
+    if (c && c.client_secret) $csec.value = c.client_secret;
+    updateCreds();
+  }
+
+  // ===== Quality =====
+  function renderQuality(body) {
+    var root = document.getElementById("in-quality-content");
+    clearNode(root);
+
+    if (!body || (body.total_feedbacks === 0)) {
+      root.appendChild(el("div", { className: "empty", text: "Sem feedback na janela selecionada. Use o playground de extract/classify e clique em 'Dar feedback' ao ver uma classificacao automatica." }));
+      return;
+    }
+
+    var grid = el("div", { className: "ins-grid-3" });
+    grid.appendChild(makeMetric(body.total_feedbacks || 0, "Feedbacks"));
+    grid.appendChild(makeMetric(body.total_correct || 0, "Confirmados", "green"));
+    grid.appendChild(makeMetric((body.accuracy_pct || 0).toFixed(1) + "%", "Acuracia", accuracyColor(body.accuracy_pct || 0)));
+    root.appendChild(grid);
+
+    var methodAcc = body.method_accuracy || {};
+    if (Object.keys(methodAcc).length) {
+      var h = el("h4", { text: "Acuracia por metodo" });
+      h.style.marginTop = "16px";
+      root.appendChild(h);
+      var tbl = el("table");
+      var thead = el("thead"); var thr = el("tr");
+      ["Metodo", "Total", "Corretos", "Acuracia"].forEach(function (c) { thr.appendChild(el("th", { text: c })); });
+      thead.appendChild(thr); tbl.appendChild(thead);
+      var tbody = el("tbody");
+      Object.keys(methodAcc).forEach(function (m) {
+        var row = methodAcc[m] || {};
+        var tr = el("tr");
+        tr.appendChild(el("td", null, [el("span", { className: "method-chip", text: m })]));
+        tr.appendChild(el("td", { text: String(row.total || 0) }));
+        tr.appendChild(el("td", { text: String(row.correct || 0) }));
+        var pct = row.accuracy_pct || 0;
+        var td = el("td");
+        var bar = el("span", { className: "acc-bar" }, [el("span", { className: accuracyBarClass(pct), style: "width:" + pct + "%" })]);
+        td.appendChild(bar);
+        td.appendChild(document.createTextNode(pct.toFixed(1) + "%"));
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+      root.appendChild(tbl);
+    }
+  }
+
+  function makeMetric(value, label, kind) {
+    var d = el("div", { className: "metric" + (kind ? " " + kind : "") });
+    d.appendChild(el("div", { className: "m-value", text: String(value) }));
+    d.appendChild(el("div", { className: "m-label", text: label }));
+    return d;
+  }
+  function accuracyColor(pct) { return (pct >= 80) ? "green" : (pct >= 50 ? "" : "orange"); }
+  function accuracyBarClass(pct) { return (pct >= 80) ? "high" : (pct >= 50 ? "mid" : "low"); }
+
+  document.getElementById("in-refresh-quality").addEventListener("click", function () {
+    var days = $days.value;
+    var spinner = document.getElementById("in-q-spinner");
+    spinner.classList.add("show");
+    apiGet("/api/classifications/quality?days=" + days)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(renderQuality)
+      .catch(function (err) { toast("Falhou: " + err.message, "err"); })
+      .then(function () { spinner.classList.remove("show"); });
+  });
+
+  document.getElementById("in-export-csv").addEventListener("click", function () { download("csv"); });
+  document.getElementById("in-export-json").addEventListener("click", function () { download("json"); });
+  function download(fmt) {
+    apiGet("/api/classifications/export?format=" + fmt)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+      .then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = "feedbacks." + fmt;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        toast("Download iniciado", "ok");
+      })
+      .catch(function (err) { toast("Falhou: " + err.message, "err"); });
+  }
+
+  // ===== Keyword analysis =====
+  function renderKeywords(body) {
+    var root = document.getElementById("in-keywords-content");
+    clearNode(root);
+    if (!Array.isArray(body) || body.length === 0) {
+      root.appendChild(el("div", { className: "empty", text: "Sem dados de keyword analysis." }));
+      return;
+    }
+    var tbl = el("table");
+    var thead = el("thead"); var thr = el("tr");
+    ["Schema", "Hints", "Classificacoes", "Feedbacks", "Acuracia"].forEach(function (c) { thr.appendChild(el("th", { text: c })); });
+    thead.appendChild(thr); tbl.appendChild(thead);
+    var tbody = el("tbody");
+    body.forEach(function (row) {
+      var tr = el("tr");
+      var tdS = el("td");
+      tdS.appendChild(el("strong", { text: row.display_name || row.schema_name }));
+      tdS.appendChild(el("br"));
+      tdS.appendChild(el("code", { text: row.schema_name, style: "font-size: 11px; color: #666;" }));
+      tr.appendChild(tdS);
+
+      var tdH = el("td");
+      (row.hints || []).forEach(function (h) {
+        tdH.appendChild(el("span", { className: "hint-chip", text: h }));
+      });
+      if (!(row.hints || []).length) tdH.appendChild(el("em", { text: "(nenhum)" }));
+      tr.appendChild(tdH);
+
+      tr.appendChild(el("td", { text: String(row.classifications || 0) }));
+      tr.appendChild(el("td", { text: String(row.feedbacks || 0) }));
+
+      var tdAcc = el("td");
+      if (typeof row.accuracy_pct === "number") {
+        var pct = row.accuracy_pct;
+        var bar = el("span", { className: "acc-bar" }, [el("span", { className: accuracyBarClass(pct), style: "width:" + pct + "%" })]);
+        tdAcc.appendChild(bar);
+        tdAcc.appendChild(document.createTextNode(pct.toFixed(1) + "%"));
+      } else {
+        tdAcc.appendChild(document.createTextNode("—"));
+      }
+      tr.appendChild(tdAcc);
+
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    root.appendChild(tbl);
+  }
+  document.getElementById("in-refresh-keywords").addEventListener("click", function () {
+    var spinner = document.getElementById("in-kw-spinner");
+    spinner.classList.add("show");
+    apiGet("/api/schemas/keyword-analysis")
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(renderKeywords)
+      .catch(function (err) { toast("Falhou: " + err.message, "err"); })
+      .then(function () { spinner.classList.remove("show"); });
+  });
+
+  // ===== Gaps =====
+  function renderGaps(body) {
+    var root = document.getElementById("in-gaps-content");
+    clearNode(root);
+    var gaps = (body && body.gaps) || [];
+    if (gaps.length === 0) {
+      root.appendChild(el("div", { className: "empty", text: "Nenhuma lacuna detectada — todos os documentos classificados com confidence acima de " + (body && body.threshold || 0.5) + "." }));
+      return;
+    }
+    var info = el("p", { text: "Threshold: confidence < " + (body.threshold || 0.5) + " · " + gaps.length + " cluster(s) detectado(s)" });
+    info.style.color = "var(--orizon-text-muted,#666)";
+    info.style.fontSize = "13px";
+    root.appendChild(info);
+
+    var tbl = el("table");
+    var thead = el("thead"); var thr = el("tr");
+    ["Cluster hash", "Docs", "Avg confidence", "Schemas envolvidos", "Acoes"].forEach(function (c) { thr.appendChild(el("th", { text: c })); });
+    thead.appendChild(thr); tbl.appendChild(thead);
+    var tbody = el("tbody");
+    gaps.forEach(function (g) {
+      var tr = el("tr");
+      tr.appendChild(el("td", null, [el("code", { text: (g.text_hash || "").substring(0, 12), style: "font-size: 11px;" })]));
+      tr.appendChild(el("td", { text: String(g.document_count || 0) }));
+      tr.appendChild(el("td", { text: typeof g.avg_confidence === "number" ? g.avg_confidence.toFixed(2) : "—" }));
+      var tdS = el("td");
+      (g.schemas || []).forEach(function (s) { tdS.appendChild(el("span", { className: "hint-chip", text: s })); });
+      tr.appendChild(tdS);
+      var tdA = el("td");
+      var btn = el("button", { type: "button", className: "btn btn-secondary", text: "Criar schema novo" });
+      btn.style.fontSize = "12px";
+      btn.addEventListener("click", function () { window.location.href = "/schema-wizard"; });
+      tdA.appendChild(btn);
+      tr.appendChild(tdA);
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    root.appendChild(tbl);
+  }
+  document.getElementById("in-refresh-gaps").addEventListener("click", function () {
+    var spinner = document.getElementById("in-gp-spinner");
+    spinner.classList.add("show");
+    apiGet("/api/schemas/gaps")
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(renderGaps)
+      .catch(function (err) { toast("Falhou: " + err.message, "err"); })
+      .then(function () { spinner.classList.remove("show"); });
+  });
+
+  prefillCreds();
+})();
+</script>
