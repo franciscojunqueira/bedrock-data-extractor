@@ -314,6 +314,45 @@ async def observability_page(request: Request):
     )
 
 
+@app.get("/classify", response_class=HTMLResponse)
+async def classify_page(request: Request):
+    """UI de triagem rapida (OCR + classificacao)."""
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "classify.html",
+        {"request": request, "user": user, **_app_context()},
+    )
+
+
+@app.get("/suggest", response_class=HTMLResponse)
+async def suggest_page(request: Request):
+    """UI do wizard de sugestao de schema (async)."""
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "suggest.html",
+        {"request": request, "user": user, **_app_context()},
+    )
+
+
+@app.get("/insights", response_class=HTMLResponse)
+async def insights_page(request: Request):
+    """UI de qualidade, keyword analysis e gaps."""
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "insights.html",
+        {"request": request, "user": user, **_app_context()},
+    )
+
+
 @app.get("/api/observability")
 async def api_observability(
     request: Request,

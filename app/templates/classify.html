@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}Classificar - Document Extractor{% endblock %}
+{% block nav_classify %}active{% endblock %}
+{% block page_title %}Classificar Documento{% endblock %}
+
+{% block styles %}
+.cl-grid { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 18px; align-items: start; width: 100%; max-width: 1400px; }
+@media (max-width: 900px) { .cl-grid { grid-template-columns: 1fr; } }
+.upload-zone { border: 1.5px dashed var(--border); border-radius: var(--radius-lg); padding: 22px 16px; text-align: center; transition: all .15s ease; cursor: pointer; background: var(--bg-input); }
+.upload-zone:hover, .upload-zone.dragover { border-color: var(--accent); background: var(--accent-subtle); }
+.upload-zone svg { color: var(--text-tertiary); margin-bottom: 6px; }
+.upload-zone.dragover svg { color: var(--accent); }
+.upload-zone .uz-title { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.upload-zone .uz-hint { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+.uz-file { margin-top: 8px; padding: 6px 10px; font-size: 11px; font-weight: 600; color: var(--accent); font-family: var(--font-mono); background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius); display: inline-flex; align-items: center; gap: 6px; }
+.uz-file::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+#cl-submit { width: 100%; justify-content: center; padding: 9px; margin-top: 12px; font-weight: 600; }
+.result-card { min-height: 420px; }
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 72px 24px; text-align: center; color: var(--text-tertiary); }
+.empty-state svg { width: 40px; height: 40px; opacity: .5; margin-bottom: 12px; }
+.empty-state .empty-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.empty-state .empty-hint { font-size: 12px; margin-top: 4px; }
+.result-body { padding: 18px 20px; }
+.result-body .r-grid { display: grid; grid-template-columns: 160px 1fr; gap: 8px 16px; font-size: 13px; margin-bottom: 14px; }
+.result-body .r-grid dt { font-weight: 600; color: var(--text-secondary); text-transform: uppercase; font-size: 11px; letter-spacing: .4px; padding-top: 3px; }
+.result-body .r-grid dd { margin: 0; }
+.conf-bar { display: inline-block; width: 160px; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 8px; }
+.conf-bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--success), #5fd77b); }
+.is-health-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.is-health-badge.health { background: #fce4ec; color: #8e2946; }
+.is-health-badge.admin { background: var(--bg-input); color: var(--text-secondary); }
+.method-chip { display: inline-block; background: var(--accent-subtle); color: var(--accent); padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; font-family: var(--font-mono); }
+.candidates-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 12px; }
+.candidates-table th, .candidates-table td { padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); text-align: left; }
+.candidates-table th { background: var(--bg-input); font-weight: 600; color: var(--text-secondary); text-transform: uppercase; font-size: 10px; letter-spacing: .4px; }
+.cl-actions { display: flex; gap: 8px; margin-top: 14px; }
+{% endblock %}
+
+{% block content %}
+<div class="cl-grid">
+  <div>
+    <div class="card upload-card">
+      <div class="card-header"><h2>Documento</h2></div>
+      <div class="card-body">
+        <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
+          Triagem rapida (OCR + classificacao). Nao executa a extracao LLM &mdash;
+          mais rapido que a <a href="/">extracao completa</a>.
+        </p>
+        <label class="upload-zone" id="cl-dz" for="cl-file">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <div class="uz-title">Arraste ou clique para selecionar</div>
+          <div class="uz-hint">PDF, JPG, PNG, TIFF, BMP &middot; ate 20 MB</div>
+          <div class="uz-file hidden" id="cl-fp">&mdash;</div>
+          <input type="file" id="cl-file" accept=".pdf,.jpg,.jpeg,.png,.tiff,.bmp" class="hidden">
+        </label>
+        <button type="button" class="btn btn-primary" id="cl-submit" disabled>Classificar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card result-card" id="cl-result">
+    <div class="card-header"><h2>Resultado</h2><span id="cl-elapsed" class="schema-tag hidden"></span></div>
+    <div class="result-body" id="cl-result-body">
+      <div class="empty-state">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <div class="empty-title">Nenhum documento classificado</div>
+        <div class="empty-hint">Envie um PDF e clique em Classificar.</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  'use strict';
+
+  function el(tag, props, children) {
+    var e = document.createElement(tag);
+    if (props) for (var k in props) {
+      if (k === "className") e.className = props[k];
+      else if (k === "text") e.textContent = props[k];
+      else if (k === "onclick") e.addEventListener("click", props[k]);
+      else e.setAttribute(k, props[k]);
+    }
+    if (children) children.forEach(function (c) {
+      if (c == null) return;
+      if (typeof c === "string") e.appendChild(document.createTextNode(c));
+      else e.appendChild(c);
+    });
+    return e;
+  }
+  function clearNode(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  var $file = document.getElementById("cl-file");
+  var $dz = document.getElementById("cl-dz");
+  var $fp = document.getElementById("cl-fp");
+  var $submit = document.getElementById("cl-submit");
+  var $result = document.getElementById("cl-result-body");
+  var $elapsed = document.getElementById("cl-elapsed");
+
+  var currentFile = null;
+  var busy = false;
+
+  function refreshSubmit() { $submit.disabled = !currentFile || busy; }
+  function setFile(f) {
+    if (!f) { currentFile = null; $fp.classList.add("hidden"); refreshSubmit(); return; }
+    if (f.size > 20 * 1024 * 1024) { showToast("Arquivo maior que 20 MB", "error"); return; }
+    currentFile = f;
+    $fp.textContent = f.name + " · " + formatBytes(f.size);
+    $fp.classList.remove("hidden");
+    refreshSubmit();
+  }
+  function formatBytes(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / 1024 / 1024).toFixed(2) + " MB";
+  }
+  $file.addEventListener("change", function (e) { if (e.target.files && e.target.files[0]) setFile(e.target.files[0]); });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    $dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); $dz.classList.add("dragover"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    $dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); $dz.classList.remove("dragover"); });
+  });
+  $dz.addEventListener("drop", function (e) { if (e.dataTransfer.files && e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
+
+  $submit.addEventListener("click", function () {
+    if (!currentFile) return;
+    busy = true;
+    refreshSubmit();
+    $elapsed.classList.add("hidden");
+
+    clearNode($result);
+    var spinWrap = el("div", { className: "processing-state", style: "padding:72px 24px;display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--text-secondary);font-size:13px;" });
+    spinWrap.appendChild(el("div", { className: "spinner" }));
+    spinWrap.appendChild(el("div", { text: "Classificando documento..." }));
+    $result.appendChild(spinWrap);
+
+    var fd = new FormData();
+    fd.append("file", currentFile);
+    var t0 = Date.now();
+
+    fetch("/api/classify", { method: "POST", credentials: "same-origin", body: fd })
+      .then(function (r) {
+        if (!r.ok) return r.text().then(function (t) { throw new Error("HTTP " + r.status + ": " + t.substring(0, 200)); });
+        return r.json();
+      })
+      .then(function (body) {
+        var ms = Date.now() - t0;
+        $elapsed.textContent = (ms / 1000).toFixed(1) + "s";
+        $elapsed.classList.remove("hidden");
+        render(body);
+      })
+      .catch(renderError)
+      .then(function () { busy = false; refreshSubmit(); });
+  });
+
+  function render(body) {
+    clearNode($result);
+    var pct = Math.round((body.confidence || 0) * 100);
+    var isHealth = body.is_health === true;
+
+    var dl = el("dl", { className: "r-grid" });
+    dl.appendChild(el("dt", { text: "Tipo detectado" }));
+    dl.appendChild(el("dd", { text: body.document_type || "?" }));
+
+    dl.appendChild(el("dt", { text: "Schema recomendado" }));
+    var ddSch = el("dd", null, [el("code", { text: body.recommended_schema || "?", style: "background:var(--bg-input);padding:2px 6px;border-radius:3px;" })]);
+    dl.appendChild(ddSch);
+
+    dl.appendChild(el("dt", { text: "Confidence" }));
+    var ddC = el("dd");
+    ddC.appendChild(el("span", { className: "conf-bar" }, [el("span", { style: "width:" + pct + "%" })]));
+    ddC.appendChild(document.createTextNode(pct + "%"));
+    dl.appendChild(ddC);
+
+    dl.appendChild(el("dt", { text: "Metodo" }));
+    dl.appendChild(el("dd", null, [el("span", { className: "method-chip", text: body.method || "?" })]));
+
+    dl.appendChild(el("dt", { text: "is_health" }));
+    dl.appendChild(el("dd", null, [el("span", { className: "is-health-badge " + (isHealth ? "health" : "admin"), text: isHealth ? "true (clinico)" : "false (administrativo)" })]));
+
+    $result.appendChild(dl);
+
+    var cand = body.candidates || [];
+    if (cand.length > 1) {
+      $result.appendChild(el("h3", { text: "Outros candidatos", style: "font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--text-secondary);margin-top:18px;" }));
+      var tbl = el("table", { className: "candidates-table" });
+      var thead = el("thead", null, [el("tr", null, ["Schema", "Confidence", "Razao"].map(function (c) { return el("th", { text: c }); }))]);
+      tbl.appendChild(thead);
+      var tbody = el("tbody");
+      cand.forEach(function (c) {
+        var tr = el("tr");
+        tr.appendChild(el("td", null, [el("code", { text: c.schema_name || "", style: "font-family:var(--font-mono);" })]));
+        tr.appendChild(el("td", { text: ((c.confidence || 0) * 100).toFixed(0) + "%" }));
+        tr.appendChild(el("td", { text: c.reason || "" }));
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+      $result.appendChild(tbl);
+    }
+
+    var actions = el("div", { className: "cl-actions" });
+    var bExt = el("button", { type: "button", className: "btn btn-primary", text: "Extrair com este schema" });
+    bExt.addEventListener("click", function () {
+      window.location.href = "/?schema=" + encodeURIComponent(body.recommended_schema || "auto");
+    });
+    actions.appendChild(bExt);
+    var bCopy = el("button", { type: "button", className: "btn btn-secondary", text: "Copiar JSON" });
+    bCopy.addEventListener("click", function () {
+      navigator.clipboard.writeText(JSON.stringify(body, null, 2))
+        .then(function () { showToast("JSON copiado"); })
+        .catch(function () { showToast("Falha ao copiar", "error"); });
+    });
+    actions.appendChild(bCopy);
+    $result.appendChild(actions);
+  }
+
+  function renderError(err) {
+    clearNode($result);
+    var box = el("div", { className: "error-state" });
+    box.appendChild(el("strong", { text: "Falhou" }));
+    box.appendChild(document.createTextNode(err.message || String(err)));
+    $result.appendChild(box);
+  }
+
+  refreshSubmit();
+})();
+</script>
+{% endblock %}

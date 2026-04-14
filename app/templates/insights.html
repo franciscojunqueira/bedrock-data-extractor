@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+{% block title %}Insights - Document Extractor{% endblock %}
+{% block nav_insights %}active{% endblock %}
+{% block page_title %}Insights{% endblock %}
+
+{% block styles %}
+.ins-container { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 1400px; }
+.metrics-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.metric {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+}
+.metric .m-label { font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .4px; }
+.metric .m-value { font-size: 28px; font-weight: 700; color: var(--text-primary); margin-top: 4px; line-height: 1.1; font-family: var(--font-mono); }
+.metric .m-hint { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+.metric.accent .m-value { color: var(--accent); }
+.metric.success .m-value { color: var(--success); }
+.metric.warning .m-value { color: #b25b00; }
+.card-controls { display: flex; gap: 8px; align-items: center; }
+.card-controls select { padding: 6px 8px; font-size: 12px; width: 160px; }
+.card-body table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.card-body th, .card-body td { padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); text-align: left; }
+.card-body th { background: var(--bg-input); font-weight: 600; color: var(--text-secondary); text-transform: uppercase; font-size: 10px; letter-spacing: .4px; }
+.hint-chip { display: inline-block; background: var(--bg-input); color: var(--text-secondary); padding: 2px 8px; border-radius: 10px; font-size: 10px; margin: 2px 4px 2px 0; font-family: var(--font-mono); }
+.method-chip { display: inline-block; background: var(--accent-subtle); color: var(--accent); padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; font-family: var(--font-mono); }
+.acc-bar { display: inline-block; width: 120px; height: 7px; background: var(--border); border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 8px; }
+.acc-bar > span { display: block; height: 100%; }
+.acc-bar .high { background: var(--success); }
+.acc-bar .mid { background: #e8a63b; }
+.acc-bar .low { background: var(--error); }
+.empty-mini { padding: 24px; text-align: center; color: var(--text-tertiary); font-style: italic; font-size: 12px; }
+.spinner-row { padding: 24px; display: flex; justify-content: center; }
+{% endblock %}
+
+{% block content %}
+<div class="ins-container">
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Qualidade da classificacao</h2>
+      <div class="card-controls">
+        <select id="ins-days">
+          <option value="7">Ultimos 7 dias</option>
+          <option value="30" selected>Ultimos 30 dias</option>
+          <option value="90">Ultimos 90 dias</option>
+        </select>
+        <button type="button" class="btn btn-secondary btn-sm" id="ins-refresh-q">Atualizar</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="ins-export-csv">Export CSV</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="ins-export-json">Export JSON</button>
+      </div>
+    </div>
+    <div class="card-body" id="ins-quality-body">
+      <div class="spinner-row"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Keyword analysis por schema</h2>
+      <button type="button" class="btn btn-secondary btn-sm" id="ins-refresh-kw">Atualizar</button>
+    </div>
+    <div class="card-body" id="ins-kw-body">
+      <div class="empty-mini">Clique em Atualizar para carregar.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Lacunas no catalogo</h2>
+      <button type="button" class="btn btn-secondary btn-sm" id="ins-refresh-gaps">Atualizar</button>
+    </div>
+    <div class="card-body">
+      <p style="font-size: 12px; color: var(--text-secondary); margin: 0 0 12px 0;">
+        Clusters de documentos com confidence &lt; 0.5 &mdash; candidatos a novos schemas.
+        Use o <a href="/suggest">sugeridor de schema</a> para criar um a partir de um exemplo.
+      </p>
+      <div id="ins-gaps-body">
+        <div class="empty-mini">Clique em Atualizar para carregar.</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  'use strict';
+
+  function el(tag, props, children) {
+    var e = document.createElement(tag);
+    if (props) for (var k in props) {
+      if (k === "className") e.className = props[k];
+      else if (k === "text") e.textContent = props[k];
+      else if (k === "onclick") e.addEventListener("click", props[k]);
+      else e.setAttribute(k, props[k]);
+    }
+    if (children) children.forEach(function (c) {
+      if (c == null) return;
+      if (typeof c === "string") e.appendChild(document.createTextNode(c));
+      else e.appendChild(c);
+    });
+    return e;
+  }
+  function clearNode(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  function accBarClass(pct) { return (pct >= 80) ? "high" : (pct >= 50 ? "mid" : "low"); }
+  function accMetricKind(pct) { return (pct >= 80) ? "success" : (pct >= 50 ? "accent" : "warning"); }
+
+  // === Quality ===
+  function loadQuality() {
+    var days = document.getElementById("ins-days").value;
+    var $body = document.getElementById("ins-quality-body");
+    clearNode($body);
+    $body.appendChild(el("div", { className: "spinner-row" }, [el("div", { className: "spinner" })]));
+    fetch("/api/classifications/quality?days=" + days, { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (body) { renderQuality(body, $body); })
+      .catch(function (err) {
+        clearNode($body);
+        $body.appendChild(el("div", { className: "empty-mini", text: "Falhou: " + err.message }));
+      });
+  }
+
+  function renderQuality(body, $body) {
+    clearNode($body);
+    if (!body || (body.total_feedbacks || 0) === 0) {
+      $body.appendChild(el("div", { className: "empty-mini", text: "Nenhum feedback na janela selecionada. Use o feedback disponivel no fluxo de extracao com schema=auto para alimentar metricas." }));
+      return;
+    }
+
+    var row = el("div", { className: "metrics-row" });
+    row.appendChild(metric("Feedbacks", body.total_feedbacks, null, "accent"));
+    row.appendChild(metric("Confirmados", body.total_correct || 0, (body.total_incorrect ? body.total_incorrect + " incorrigidos" : null), "success"));
+    row.appendChild(metric("Acuracia", (body.accuracy_pct || 0).toFixed(1) + "%", null, accMetricKind(body.accuracy_pct || 0)));
+    $body.appendChild(row);
+
+    var methodAcc = body.method_accuracy || {};
+    if (Object.keys(methodAcc).length) {
+      $body.appendChild(el("h3", { text: "Por metodo", style: "font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--text-secondary);margin:16px 0 8px 0;" }));
+      var tbl = el("table");
+      tbl.appendChild(el("thead", null, [el("tr", null, ["Metodo", "Total", "Corretos", "Acuracia"].map(function (c) { return el("th", { text: c }); }))]));
+      var tbody = el("tbody");
+      Object.keys(methodAcc).forEach(function (m) {
+        var r = methodAcc[m] || {};
+        var tr = el("tr");
+        tr.appendChild(el("td", null, [el("span", { className: "method-chip", text: m })]));
+        tr.appendChild(el("td", { text: String(r.total || 0) }));
+        tr.appendChild(el("td", { text: String(r.correct || 0) }));
+        var pct = r.accuracy_pct || 0;
+        var tdA = el("td");
+        tdA.appendChild(el("span", { className: "acc-bar" }, [el("span", { className: accBarClass(pct), style: "width:" + pct + "%" })]));
+        tdA.appendChild(document.createTextNode(pct.toFixed(1) + "%"));
+        tr.appendChild(tdA);
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+      $body.appendChild(tbl);
+    }
+  }
+
+  function metric(label, value, hint, kind) {
+    var d = el("div", { className: "metric" + (kind ? " " + kind : "") });
+    d.appendChild(el("div", { className: "m-label", text: label }));
+    d.appendChild(el("div", { className: "m-value", text: String(value) }));
+    if (hint) d.appendChild(el("div", { className: "m-hint", text: hint }));
+    return d;
+  }
+
+  function download(fmt) {
+    fetch("/api/classifications/export?format=" + fmt, { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+      .then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url; a.download = "feedbacks." + fmt;
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a); URL.revokeObjectURL(url);
+        showToast("Download iniciado");
+      })
+      .catch(function (err) { showToast("Falhou: " + err.message, "error"); });
+  }
+
+  // === Keywords ===
+  function loadKeywords() {
+    var $body = document.getElementById("ins-kw-body");
+    clearNode($body);
+    $body.appendChild(el("div", { className: "spinner-row" }, [el("div", { className: "spinner" })]));
+    fetch("/api/schemas/keyword-analysis", { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (body) { renderKeywords(body, $body); })
+      .catch(function (err) {
+        clearNode($body);
+        $body.appendChild(el("div", { className: "empty-mini", text: "Falhou: " + err.message }));
+      });
+  }
+
+  function renderKeywords(body, $body) {
+    clearNode($body);
+    if (!Array.isArray(body) || body.length === 0) {
+      $body.appendChild(el("div", { className: "empty-mini", text: "Sem dados." }));
+      return;
+    }
+    var tbl = el("table");
+    tbl.appendChild(el("thead", null, [el("tr", null, ["Schema", "Hints", "Classif", "Fbks", "Acuracia"].map(function (c) { return el("th", { text: c }); }))]));
+    var tbody = el("tbody");
+    body.forEach(function (row) {
+      var tr = el("tr");
+      var tdS = el("td");
+      tdS.appendChild(el("strong", { text: row.display_name || row.schema_name, style: "font-size:13px;" }));
+      tdS.appendChild(el("br"));
+      tdS.appendChild(el("code", { text: row.schema_name || "", style: "font-size:10px;color:var(--text-tertiary);font-family:var(--font-mono);" }));
+      tr.appendChild(tdS);
+      var tdH = el("td");
+      (row.hints || []).forEach(function (h) { tdH.appendChild(el("span", { className: "hint-chip", text: h })); });
+      if (!(row.hints || []).length) tdH.appendChild(el("em", { text: "(nenhum)" }));
+      tr.appendChild(tdH);
+      tr.appendChild(el("td", { text: String(row.classifications || 0) }));
+      tr.appendChild(el("td", { text: String(row.feedbacks || 0) }));
+      var tdA = el("td");
+      if (typeof row.accuracy_pct === "number") {
+        var pct = row.accuracy_pct;
+        tdA.appendChild(el("span", { className: "acc-bar" }, [el("span", { className: accBarClass(pct), style: "width:" + pct + "%" })]));
+        tdA.appendChild(document.createTextNode(pct.toFixed(1) + "%"));
+      } else {
+        tdA.appendChild(document.createTextNode("—"));
+      }
+      tr.appendChild(tdA);
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    $body.appendChild(tbl);
+  }
+
+  // === Gaps ===
+  function loadGaps() {
+    var $body = document.getElementById("ins-gaps-body");
+    clearNode($body);
+    $body.appendChild(el("div", { className: "spinner-row" }, [el("div", { className: "spinner" })]));
+    fetch("/api/schemas/gaps", { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (body) { renderGaps(body, $body); })
+      .catch(function (err) {
+        clearNode($body);
+        $body.appendChild(el("div", { className: "empty-mini", text: "Falhou: " + err.message }));
+      });
+  }
+
+  function renderGaps(body, $body) {
+    clearNode($body);
+    var gaps = (body && body.gaps) || [];
+    if (gaps.length === 0) {
+      $body.appendChild(el("div", { className: "empty-mini", text: "Nenhuma lacuna detectada — todos os documentos com confidence acima de " + (body && body.threshold || 0.5) + "." }));
+      return;
+    }
+    var info = el("p", { text: "Threshold: confidence < " + (body.threshold || 0.5) + " · " + gaps.length + " cluster(s)" });
+    info.style.cssText = "color:var(--text-secondary);font-size:11px;margin:0 0 10px 0;";
+    $body.appendChild(info);
+
+    var tbl = el("table");
+    tbl.appendChild(el("thead", null, [el("tr", null, ["Hash", "Docs", "Avg confidence", "Schemas envolvidos", "Acao"].map(function (c) { return el("th", { text: c }); }))]));
+    var tbody = el("tbody");
+    gaps.forEach(function (g) {
+      var tr = el("tr");
+      tr.appendChild(el("td", null, [el("code", { text: (g.text_hash || "").substring(0, 12), style: "font-family:var(--font-mono);" })]));
+      tr.appendChild(el("td", { text: String(g.document_count || 0) }));
+      tr.appendChild(el("td", { text: typeof g.avg_confidence === "number" ? g.avg_confidence.toFixed(2) : "—" }));
+      var tdS = el("td");
+      (g.schemas || []).forEach(function (s) { tdS.appendChild(el("span", { className: "hint-chip", text: s })); });
+      tr.appendChild(tdS);
+      var tdA = el("td");
+      var btn = el("button", { type: "button", className: "btn btn-secondary btn-sm", text: "Sugerir schema" });
+      btn.addEventListener("click", function () { window.location.href = "/suggest"; });
+      tdA.appendChild(btn);
+      tr.appendChild(tdA);
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    $body.appendChild(tbl);
+  }
+
+  // Wire
+  document.getElementById("ins-refresh-q").addEventListener("click", loadQuality);
+  document.getElementById("ins-days").addEventListener("change", loadQuality);
+  document.getElementById("ins-export-csv").addEventListener("click", function () { download("csv"); });
+  document.getElementById("ins-export-json").addEventListener("click", function () { download("json"); });
+  document.getElementById("ins-refresh-kw").addEventListener("click", loadKeywords);
+  document.getElementById("ins-refresh-gaps").addEventListener("click", loadGaps);
+
+  loadQuality();
+})();
+</script>
+{% endblock %}
