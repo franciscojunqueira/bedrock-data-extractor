@@ -104,11 +104,11 @@ spec:
       metricMethodRef: requests
       increment: 1
       last: false
-    - httpMethod: GET
-      pattern: "/health"
-      metricMethodRef: requests
-      increment: 1
-      last: false
+
+  # NOTA: /health, /livez, /readyz NAO sao expostos via APIcast.
+  # Kubelet probe e a UI chamam direto no backend via Pod IP / Service.
+  # Mantido fora das mapping rules por decisao arquitetural (ver
+  # scripts/3scale/apply.sh — ensure_mapping_rules).
 
   # ---------------------------------------------------------------------------
   # Backend Usages — associa o Backend CR acima ao path raiz deste Product

@@ -48,10 +48,6 @@
     {
       "name": "Schema Intelligence",
       "description": "Deteccao de lacunas no catalogo de schemas e sugestao automatica de novos schemas via LLM meta-analise."
-    },
-    {
-      "name": "observability",
-      "description": "Endpoints de observabilidade humana. Probes do Kubernetes (/livez e /readyz) existem mas nao estao publicadas aqui porque sao destinadas apenas ao cluster."
     }
   ],
   "paths": {
@@ -719,99 +715,6 @@
                       "correct": { "type": "integer" },
                       "incorrect": { "type": "integer" },
                       "accuracy_pct": { "type": "number", "nullable": true }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/health": {
-      "get": {
-        "tags": [
-          "observability"
-        ],
-        "summary": "Estado agregado das dependencias (observability)",
-        "description": "Retorna o estado detalhado das dependencias (Redis, bucket ODF/S3, 3scale Admin) para observabilidade humana ou monitoramento externo. **Sempre retorna HTTP 200** independente do estado das dependencias; use o campo `status` (`ok` | `degraded` | `down`) para classificacao. Para checks booleanos em CI/probes, use `/readyz`.\n\nEste endpoint e publico (nao exige auth OIDC) e nao passa pelo 3scale na rota interna de cluster. Consumido pelo frontend para renderizar o badge de status no header.",
-        "operationId": "health",
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "Payload com estado das dependencias",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "ok",
-                        "degraded",
-                        "down"
-                      ],
-                      "description": "Classificacao geral. `ok`=tudo verde. `degraded`=dep nao-critica down. `down`=dep critica down."
-                    },
-                    "redis": {
-                      "type": "string",
-                      "enum": [
-                        "connected",
-                        "disconnected"
-                      ]
-                    },
-                    "schemas_count": {
-                      "type": "integer",
-                      "description": "Numero de schemas carregados"
-                    },
-                    "bucket": {
-                      "type": "string",
-                      "enum": [
-                        "ready",
-                        "unavailable"
-                      ]
-                    },
-                    "storage_required_for_readiness": {
-                      "type": "boolean",
-                      "description": "Se o bucket e critico para readiness neste ambiente (true em OpenShift prd/hml/dev, false em dev local)"
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "redis",
-                    "bucket"
-                  ]
-                },
-                "examples": {
-                  "ok": {
-                    "summary": "Tudo saudavel",
-                    "value": {
-                      "status": "ok",
-                      "redis": "connected",
-                      "schemas_count": 3,
-                      "bucket": "ready",
-                      "storage_required_for_readiness": true
-                    }
-                  },
-                  "degraded_bucket_optional": {
-                    "summary": "Bucket down em dev local (nao-critico)",
-                    "value": {
-                      "status": "degraded",
-                      "redis": "connected",
-                      "schemas_count": 1,
-                      "bucket": "unavailable",
-                      "storage_required_for_readiness": false
-                    }
-                  },
-                  "down_redis": {
-                    "summary": "Redis down (sempre critico)",
-                    "value": {
-                      "status": "down",
-                      "redis": "disconnected",
-                      "schemas_count": 0,
-                      "bucket": "ready",
-                      "storage_required_for_readiness": true
                     }
                   }
                 }
