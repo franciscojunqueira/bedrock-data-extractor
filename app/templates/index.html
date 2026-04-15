@@ -8,12 +8,17 @@
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
   width: 100%;
   max-width: 1400px;
 }
+.extract-grid > div { display: flex; flex-direction: column; }
+.extract-grid .card { height: 100%; display: flex; flex-direction: column; }
+.extract-grid .upload-card .card-body { flex: 1; display: flex; flex-direction: column; }
+.extract-grid .result-card { display: flex; flex-direction: column; }
+.extract-grid .empty-state { flex: 1; }
 @media (max-width: 900px) {
-  .extract-grid { grid-template-columns: 1fr; }
+  .extract-grid { grid-template-columns: 1fr; align-items: start; }
 }
 
 /* Upload card */
