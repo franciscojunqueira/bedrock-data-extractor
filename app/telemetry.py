@@ -196,6 +196,46 @@ ta4h_skipped_counter = meter.create_counter(
     ),
 )
 
+# ---------------------------------------------------------------------------
+# Instrumentos do LLM Router (Fase 3 — tier-aware)
+# ---------------------------------------------------------------------------
+#
+# Separam standard (Foundry) de premium (Anthropic Opus) para permitir
+# FinOps por tier. Cada chamada ao cost_tracker.record_call emite nos
+# 4 counters abaixo, com tags tier/model/task.
+
+llm_calls_counter = meter.create_counter(
+    name="llm.calls",
+    description="Chamadas LLM por tier/provider/model/task (sucesso ou erro)",
+)
+
+llm_input_tokens_counter = meter.create_counter(
+    name="llm.input_tokens",
+    unit="tokens",
+    description="Tokens de input consumidos (por tier, provider, model)",
+)
+
+llm_output_tokens_counter = meter.create_counter(
+    name="llm.output_tokens",
+    unit="tokens",
+    description="Tokens de output gerados (por tier, provider, model)",
+)
+
+llm_images_counter = meter.create_counter(
+    name="llm.images",
+    unit="images",
+    description="Imagens processadas em chamadas multimodais (tier=premium)",
+)
+
+llm_cost_usd_counter = meter.create_counter(
+    name="llm.cost_usd",
+    unit="usd",
+    description=(
+        "Custo estimado em USD por chamada (por tier, model, task). "
+        "Base para o painel FinOps 'Spend por Tier'."
+    ),
+)
+
 
 __all__ = [
     "configure_telemetry",
@@ -208,4 +248,9 @@ __all__ = [
     "classification_method_counter",
     "classification_confidence",
     "ta4h_skipped_counter",
+    "llm_calls_counter",
+    "llm_input_tokens_counter",
+    "llm_output_tokens_counter",
+    "llm_images_counter",
+    "llm_cost_usd_counter",
 ]

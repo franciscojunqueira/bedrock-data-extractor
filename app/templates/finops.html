@@ -333,6 +333,59 @@
     </div>
   </div>
 
+  {# =================================================================== #}
+  {# LLM Router — Spend por Tier (Fase 3)                                #}
+  {# =================================================================== #}
+  <div class="table-card" id="tier-spend-card" style="margin-top:18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 style="font-size:13px;font-weight:600;margin:0;">
+        LLM Router — Spend por tier (últimos 30 dias)
+      </h3>
+      <select id="tier-period" class="btn-secondary btn-sm" style="padding:5px 11px;font-size:12px;">
+        <option value="7">7 dias</option>
+        <option value="30" selected>30 dias</option>
+        <option value="90">90 dias</option>
+      </select>
+    </div>
+    <div class="kpi-sub" style="margin-bottom:14px">
+      Tier <strong>standard</strong> = Azure Foundry (Mistral/GPT-4.1) · Tier
+      <strong>premium</strong> = Claude Opus Vision. Todos os valores em USD
+      (estimativa por pricing público; custo real pode variar).
+    </div>
+    <div class="charts-grid" style="grid-template-columns: 1fr 1fr;">
+      <div class="kpi-card" id="tier-card-standard">
+        <div class="kpi-label">Standard (Foundry)</div>
+        <div class="kpi-value" id="tier-cost-standard">$0.00</div>
+        <div class="kpi-sub" id="tier-stats-standard">0 calls · 0 tokens</div>
+      </div>
+      <div class="kpi-card" id="tier-card-premium">
+        <div class="kpi-label">Premium (Opus Vision)</div>
+        <div class="kpi-value" id="tier-cost-premium">$0.00</div>
+        <div class="kpi-sub" id="tier-stats-premium">0 calls · 0 tokens · 0 imagens</div>
+      </div>
+    </div>
+    <div class="chart-wrap tall" style="margin-top:14px"><canvas id="chart-tier-daily"></canvas></div>
+    <div style="margin-top:14px; overflow-x:auto;">
+      <table class="stats-table" style="width:100%">
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Tier</th>
+            <th>Model</th>
+            <th style="text-align:right">Calls</th>
+            <th style="text-align:right">Tokens in</th>
+            <th style="text-align:right">Tokens out</th>
+            <th style="text-align:right">Imagens</th>
+            <th style="text-align:right">Custo USD</th>
+          </tr>
+        </thead>
+        <tbody id="tier-daily-tbody">
+          <tr><td colspan="8" class="empty">Carregando…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="table-card" id="real-cost-card" style="display:none">
     <h3 style="font-size:13px;font-weight:600;margin-bottom:4px;">
       Rateio de custo Azure por cliente
@@ -816,6 +869,153 @@
   bindFilters();
   load();
   setInterval(load, 30000);
+
+  // ======================================================================
+  // LLM Router — Spend por tier (Fase 3)
+  // ======================================================================
+  var tierChart = null;
+
+  function fmtMoney(n) {
+    return '$' + (Number(n) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2, maximumFractionDigits: 4
+    });
+  }
+  function fmtNum(n) {
+    return (Number(n) || 0).toLocaleString('en-US');
+  }
+
+  function makeCell(text, alignRight, bold) {
+    var td = document.createElement('td');
+    td.textContent = text;
+    if (alignRight) td.style.textAlign = 'right';
+    if (bold) td.style.fontWeight = '600';
+    return td;
+  }
+
+  function makeTierBadge(tier) {
+    var span = document.createElement('span');
+    span.textContent = tier;
+    span.style.padding = '2px 8px';
+    span.style.borderRadius = '4px';
+    span.style.fontSize = '10px';
+    span.style.fontWeight = '600';
+    if (tier === 'premium') {
+      span.style.background = 'rgba(192,132,252,0.15)';
+      span.style.color = '#c084fc';
+    } else {
+      span.style.background = 'rgba(96,165,250,0.15)';
+      span.style.color = '#60a5fa';
+    }
+    return span;
+  }
+
+  function makeEmptyRow(colspan, text) {
+    var tr = document.createElement('tr');
+    var td = document.createElement('td');
+    td.setAttribute('colspan', String(colspan));
+    td.className = 'empty';
+    td.textContent = text;
+    tr.appendChild(td);
+    return tr;
+  }
+
+  function renderTierPanel(data) {
+    var std = (data.by_tier && data.by_tier.standard) || {cost_usd: 0, calls: 0, input_tokens: 0, output_tokens: 0, images: 0};
+    var pre = (data.by_tier && data.by_tier.premium)  || {cost_usd: 0, calls: 0, input_tokens: 0, output_tokens: 0, images: 0};
+
+    document.getElementById('tier-cost-standard').textContent = fmtMoney(std.cost_usd);
+    document.getElementById('tier-stats-standard').textContent =
+      fmtNum(std.calls) + ' calls · ' + fmtNum(std.input_tokens + std.output_tokens) + ' tokens';
+    document.getElementById('tier-cost-premium').textContent = fmtMoney(pre.cost_usd);
+    document.getElementById('tier-stats-premium').textContent =
+      fmtNum(pre.calls) + ' calls · ' + fmtNum(pre.input_tokens + pre.output_tokens) + ' tokens · ' + fmtNum(pre.images) + ' imagens';
+
+    var daily = data.daily || [];
+    var byDate = {};
+    daily.forEach(function(row) {
+      if (!byDate[row.date]) byDate[row.date] = {standard: 0, premium: 0};
+      if (row.tier in byDate[row.date]) byDate[row.date][row.tier] += Number(row.cost_usd) || 0;
+    });
+    var dates = Object.keys(byDate).sort();
+    var stdSeries = dates.map(function(d) { return byDate[d].standard || 0; });
+    var preSeries = dates.map(function(d) { return byDate[d].premium || 0; });
+
+    var ctx = document.getElementById('chart-tier-daily').getContext('2d');
+    if (tierChart) tierChart.destroy();
+    tierChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: dates,
+        datasets: [
+          {label: 'Standard', data: stdSeries, borderColor: '#60a5fa', backgroundColor: 'rgba(96,165,250,0.15)', fill: true, tension: 0.3},
+          {label: 'Premium',  data: preSeries, borderColor: '#c084fc', backgroundColor: 'rgba(192,132,252,0.15)', fill: true, tension: 0.3}
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {legend: {display: true, position: 'bottom', labels: {color: 'rgba(255,255,255,0.75)', font: {size: 11}}}},
+        scales: {
+          x: {ticks: {color: 'rgba(255,255,255,0.55)', font: {size: 10}}},
+          y: {
+            ticks: {
+              color: 'rgba(255,255,255,0.55)', font: {size: 10},
+              callback: function(v) { return '$' + Number(v).toFixed(2); }
+            }
+          }
+        }
+      }
+    });
+
+    var tbody = document.getElementById('tier-daily-tbody');
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+
+    if (!daily.length) {
+      tbody.appendChild(makeEmptyRow(8, 'Nenhuma chamada LLM registrada no periodo.'));
+      return;
+    }
+    var rows = daily.slice().sort(function(a, b) {
+      return b.date.localeCompare(a.date) || a.tier.localeCompare(b.tier);
+    });
+    rows.forEach(function(r) {
+      var tr = document.createElement('tr');
+      tr.appendChild(makeCell(r.date));
+      var tdTier = document.createElement('td');
+      tdTier.appendChild(makeTierBadge(r.tier));
+      tr.appendChild(tdTier);
+      var tdModel = document.createElement('td');
+      tdModel.style.fontFamily = 'var(--font-mono)';
+      tdModel.style.fontSize = '11px';
+      tdModel.textContent = r.model || '';
+      tr.appendChild(tdModel);
+      tr.appendChild(makeCell(fmtNum(r.calls), true));
+      tr.appendChild(makeCell(fmtNum(r.input_tokens), true));
+      tr.appendChild(makeCell(fmtNum(r.output_tokens), true));
+      tr.appendChild(makeCell(fmtNum(r.images), true));
+      tr.appendChild(makeCell(fmtMoney(r.cost_usd), true, true));
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function loadTier() {
+    var period = document.getElementById('tier-period').value || '30';
+    try {
+      var r = await fetch('/api/finops/spend-by-tier?period_days=' + period, {credentials: 'same-origin'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var data = await r.json();
+      renderTierPanel(data);
+    } catch (e) {
+      console.error('tier spend fetch failed', e);
+      var tbody = document.getElementById('tier-daily-tbody');
+      if (tbody) {
+        while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+        tbody.appendChild(makeEmptyRow(8, 'Falha ao carregar: ' + e.message));
+      }
+    }
+  }
+
+  document.getElementById('tier-period').addEventListener('change', loadTier);
+  loadTier();
+  setInterval(loadTier, 60000);
 })();
 </script>
 {% endblock %}

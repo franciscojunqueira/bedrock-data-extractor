@@ -447,6 +447,64 @@ async def api_stats_export(request: Request, format: str = "json", month: Option
     )
 
 
+# ============================================================================
+# FinOps por tier (LLM Router — Fase 3)
+# ============================================================================
+
+@app.get("/api/finops/spend-by-tier")
+async def api_finops_spend_by_tier(request: Request, period_days: int = 30):
+    """Agrega consumo LLM por tier (standard/premium) na janela de ``period_days``.
+
+    Retorna:
+    - ``period_days``, ``total_cost_usd``
+    - ``by_tier``: dict tier -> {cost_usd, calls, input_tokens, output_tokens, images}
+    - ``daily``: lista de rows {date, tier, model, ...} para graficos
+    """
+    _ = _get_api_user(request)
+    from app import cost_tracker
+    try:
+        period_days = max(1, min(int(period_days), 365))
+    except (TypeError, ValueError):
+        period_days = 30
+    payload = await asyncio.to_thread(cost_tracker.spend_by_tier, period_days)
+    return JSONResponse(content=payload)
+
+
+@app.get("/api/finops/estimate")
+async def api_finops_estimate(
+    request: Request,
+    task: str = "suggest",
+    tier: str = "premium",
+    image_count: int = 0,
+):
+    """Pré-estimativa de custo para a UI exibir antes do usuário submeter.
+
+    Usado pelo modal de confirmação do toggle Premium. Retorna ``available=False``
+    se o tier premium está indisponível (ANTHROPIC_API_KEY ausente).
+
+    Query params:
+    - ``task``: ``extract|classify|suggest|train|refine`` (default: suggest)
+    - ``tier``: ``standard|premium`` (default: premium)
+    - ``image_count``: nº de imagens que serão enviadas (default: 0)
+    """
+    _ = _get_api_user(request)
+    from app.llm_router import pre_estimate_for_task
+
+    valid_tasks = {"extract", "classify", "suggest", "train", "refine"}
+    valid_tiers = {"standard", "premium"}
+    if task not in valid_tasks:
+        raise HTTPException(400, f"task inválida (use: {sorted(valid_tasks)})")
+    if tier not in valid_tiers:
+        raise HTTPException(400, f"tier inválido (use: {sorted(valid_tiers)})")
+    try:
+        image_count = max(0, min(int(image_count), 500))
+    except (TypeError, ValueError):
+        image_count = 0
+
+    payload = pre_estimate_for_task(task=task, tier=tier, image_count=image_count)  # type: ignore[arg-type]
+    return JSONResponse(content=payload)
+
+
 @app.get("/sobre", response_class=HTMLResponse)
 async def about_page(request: Request):
     redirect = require_web_auth(request)

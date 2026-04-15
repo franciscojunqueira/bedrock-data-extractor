@@ -44,11 +44,12 @@ def record_call(
     cost_usd: float,
     task: str = "",
 ) -> None:
-    """Registra uma chamada LLM no tracker (append-only, atômico via INCRBY).
+    """Registra uma chamada LLM em Redis (FinOps) e OpenTelemetry (dashboards).
 
-    Falha silenciosa se Redis indisponível — FinOps é best-effort, não pode
-    derrubar a requisição principal.
+    Falha silenciosa se Redis ou OTel indisponíveis — FinOps é best-effort,
+    não pode derrubar a requisição principal.
     """
+    # 1) Redis (painel FinOps)
     try:
         client = _schema_store._get_client()
         date_str = _today_utc()
@@ -63,7 +64,23 @@ def record_call(
             pipe.incr(f"cost:{date_str}:{tier}:{model}:task:{task}")
         pipe.execute()
     except Exception as exc:  # noqa: BLE001
-        logger.warning("cost_tracker.record_call falhou: %s", exc)
+        logger.warning("cost_tracker.record_call redis falhou: %s", exc)
+
+    # 2) OpenTelemetry (Application Insights + dashboards por tier)
+    try:
+        from app import telemetry
+        attrs = {"tier": tier, "model": model, "task": task or "unspecified"}
+        telemetry.llm_calls_counter.add(1, attributes=attrs)
+        if input_tokens:
+            telemetry.llm_input_tokens_counter.add(input_tokens, attributes=attrs)
+        if output_tokens:
+            telemetry.llm_output_tokens_counter.add(output_tokens, attributes=attrs)
+        if image_count:
+            telemetry.llm_images_counter.add(image_count, attributes=attrs)
+        if cost_usd:
+            telemetry.llm_cost_usd_counter.add(cost_usd, attributes=attrs)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("cost_tracker.record_call otel falhou: %s", exc)
 
 
 def _read_day(client: Any, date_str: str) -> list[dict]:
