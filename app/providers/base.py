@@ -36,3 +36,31 @@ class ExtractorProvider(Protocol):
     def extract_structured_data(self, text: str, schema_name: str = "tiss-medico") -> dict:
         """Extrai dados estruturados (JSON) usando o schema nomeado."""
         ...
+
+
+@runtime_checkable
+class VisionProvider(Protocol):
+    """Interface opcional para providers com suporte a análise visual direta.
+
+    Implementada pelo ``AnthropicProvider`` (tier premium). O ``AzureProvider``
+    NÃO implementa — OCR textual continua sendo o caminho padrão lá.
+
+    Usado pelos endpoints ``/api/schemas/train`` e ``/api/schemas/{name}/refine``
+    e, opcionalmente, por ``/api/schemas/suggest?model_tier=premium``.
+    """
+
+    def analyze_images_for_schema(
+        self,
+        images: list[bytes],
+        hints: Optional[dict] = None,
+    ) -> dict:
+        """Analisa N imagens e produz um schema candidato (json_schema, prompt_template, ...)."""
+        ...
+
+    def refine_schema(
+        self,
+        current_schema: dict,
+        new_images: list[bytes],
+    ) -> dict:
+        """Analisa novos exemplares contra um schema existente e propõe diff."""
+        ...

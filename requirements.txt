@@ -17,6 +17,13 @@ PyMuPDF>=1.24.0
 openai>=1.54
 azure-identity>=1.19
 
+# ============================================================================
+# Anthropic — tier premium (Claude Opus 4.6 com vision multimodal)
+# ============================================================================
+# Usado apenas quando model_tier=premium no LLM Router. Configurar
+# ANTHROPIC_API_KEY no secret do OpenShift para habilitar.
+anthropic>=0.40.0
+
 # Azure AI Document Intelligence — OCR principal (prebuilt-layout, markdown)
 azure-ai-documentintelligence>=1.0
 
