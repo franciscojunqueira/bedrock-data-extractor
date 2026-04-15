@@ -805,18 +805,21 @@ async def api_schema_gaps(request: Request):
 async def api_schema_suggest(
     request: Request,
     file: UploadFile = File(...),
+    model_tier: str = Form("standard"),
 ):
     """Submete um job assincrono de sugestao de schema — retorna 202 imediato.
 
-    Pipeline: OCR (Document Intelligence) + LLM meta-analise. Pode levar
-    30-60s em PDFs reais. O Route HAProxy do APIcast tem timeout de 30s
-    (gerenciado pelo Zync), portanto exposer o endpoint como sincrono
-    geraria 504 Gateway Timeout persistente. Padrao async alinhado com
-    /api/extract/async.
+    Pipeline varia por ``model_tier``:
 
-    - 202: ``{suggestion_id, status, poll_url, expires_at}``
+    - ``standard`` (default): OCR (Document Intelligence) + LLM meta-analise
+      via Azure Foundry. Barato, rapido, sem vision direta.
+    - ``premium``: vision multimodal direta (Claude Opus 4.6) — preserva
+      layout e contexto visual. Requer ``ANTHROPIC_API_KEY`` no ambiente;
+      caso contrario retorna 400 com mensagem clara. Custo adicional.
+
+    - 202: ``{suggestion_id, status, poll_url, expires_at, model_tier}``
     - Cliente faz polling via GET /api/schemas/suggest/jobs/{id}
-    - Job expira em ~5min apos criacao (``SUGGEST_JOB_TTL_SECONDS``)
+    - Job expira em ~5min apos criacao
     - Isolamento: apenas o mesmo ``azp`` do JWT pode recuperar o resultado
     """
     from app import suggest_jobs
@@ -831,6 +834,7 @@ async def api_schema_suggest(
             file_bytes=file_content,
             azp=azp,
             filename=file.filename or "document.pdf",
+            model_tier=model_tier,
         )
     except suggest_jobs.SuggestJobError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -845,10 +849,12 @@ async def api_schema_suggest(
             "status": state.status,
             "poll_url": f"/api/schemas/suggest/jobs/{state.job_id}",
             "expires_at": suggest_jobs._expires_at_iso(),  # noqa: SLF001
+            "model_tier": state.model_tier,
         },
         headers={
             "Location": f"/api/schemas/suggest/jobs/{state.job_id}",
             "Retry-After": "5",
+            "X-Model-Tier": state.model_tier,
         },
     )
 
@@ -877,6 +883,199 @@ async def api_get_suggest_job(request: Request, job_id: str):
     headers = {}
     if state.status in (suggest_jobs.STATUS_QUEUED, suggest_jobs.STATUS_PROCESSING):
         headers["Retry-After"] = "5"
+    if state.status == suggest_jobs.STATUS_DONE and state.result:
+        if "model_used" in state.result:
+            headers["X-Model-Used"] = str(state.result["model_used"])
+        if "estimated_cost_usd" in state.result:
+            headers["X-Cost-Estimate-USD"] = f"{state.result['estimated_cost_usd']:.4f}"
+
+    return JSONResponse(content=state.to_api_dict(), headers=headers)
+
+
+# ============================================================================
+# Training (bootstrap multi-imagem — premium/Opus Vision)
+# ============================================================================
+
+@app.post("/api/schemas/train", status_code=202)
+async def api_schema_train(
+    request: Request,
+    files: list[UploadFile] = File(...),
+    type_name: str = Form(...),
+    display_name: str = Form(""),
+    model_tier: str = Form("premium"),
+):
+    """Bootstrap de um novo schema a partir de múltiplas imagens-exemplo.
+
+    Recebe N arquivos (PDF/TIFF/PNG/JPEG) do mesmo tipo de documento e usa
+    Claude Opus Vision para analisar a variabilidade visual agregada,
+    produzindo um schema candidato com campos required/optional, hints de
+    classificação e is_health inferidos das imagens.
+
+    - 202: ``{job_id, status, poll_url, expires_at, model_tier}``
+    - Polling: ``GET /api/schemas/train/jobs/{id}``
+    - **Premium-only**: requer ``ANTHROPIC_API_KEY``; standard é rejeitado.
+    """
+    from app import train_jobs
+
+    caller = _get_api_user(request)
+    azp = _caller_azp(caller, request)
+
+    file_contents = []
+    filenames = []
+    for f in files:
+        file_contents.append(await f.read())
+        filenames.append(f.filename or "sample.bin")
+
+    try:
+        state = await train_jobs.submit_train_job(
+            files=file_contents,
+            filenames=filenames,
+            type_name=type_name,
+            display_name=display_name,
+            azp=azp,
+            model_tier=model_tier,
+        )
+    except train_jobs.TrainJobError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"ERRO submit_train_job: {e}")
+        raise HTTPException(status_code=500, detail=f"Falha ao submeter job: {e}")
+
+    return JSONResponse(
+        status_code=202,
+        content={
+            "job_id": state.job_id,
+            "status": state.status,
+            "poll_url": f"/api/schemas/train/jobs/{state.job_id}",
+            "expires_at": train_jobs._expires_at_iso(),  # noqa: SLF001
+            "model_tier": state.model_tier,
+            "file_count": len(state.file_keys),
+        },
+        headers={
+            "Location": f"/api/schemas/train/jobs/{state.job_id}",
+            "Retry-After": "10",
+            "X-Model-Tier": state.model_tier,
+        },
+    )
+
+
+@app.get("/api/schemas/train/jobs/{job_id}")
+async def api_get_train_job(request: Request, job_id: str):
+    from app import train_jobs
+
+    caller = _get_api_user(request)
+    azp = _caller_azp(caller, request)
+
+    try:
+        state = train_jobs.get_train_job_state(job_id, azp)
+    except train_jobs.TrainJobNotFound:
+        raise HTTPException(status_code=404, detail="train job nao encontrado ou expirado")
+    except train_jobs.TrainJobForbidden:
+        raise HTTPException(status_code=403, detail="train job pertence a outro caller")
+
+    headers = {}
+    if state.status in (train_jobs.STATUS_QUEUED, train_jobs.STATUS_PROCESSING):
+        headers["Retry-After"] = "10"
+    if state.status == train_jobs.STATUS_DONE and state.result:
+        if "model_used" in state.result:
+            headers["X-Model-Used"] = str(state.result["model_used"])
+        if "estimated_cost_usd" in state.result:
+            headers["X-Cost-Estimate-USD"] = f"{state.result['estimated_cost_usd']:.4f}"
+
+    return JSONResponse(content=state.to_api_dict(), headers=headers)
+
+
+# ============================================================================
+# Refine (delta de schema existente — premium/Opus Vision)
+# ============================================================================
+
+@app.post("/api/schemas/{name}/refine", status_code=202)
+async def api_schema_refine(
+    request: Request,
+    name: str,
+    files: list[UploadFile] = File(...),
+    model_tier: str = Form("premium"),
+):
+    """Refina um schema existente com novos exemplares — gera diff + revised_schema.
+
+    Opus analisa os novos documentos contra o schema atual e propõe:
+    - campos novos observados (``diff.added_fields``)
+    - campos que deveriam virar opcionais (``diff.newly_optional``)
+    - hints adicionais/removidas
+    - ``revised_schema`` completo aplicando os deltas
+
+    A proposta nunca é aplicada automaticamente — cliente deve revisar e
+    chamar ``PUT /api/schemas/{name}`` com o revised_schema para persistir.
+
+    - 202: ``{job_id, status, poll_url, expires_at, schema_name, model_tier}``
+    - Polling: ``GET /api/schemas/refine/jobs/{id}``
+    """
+    from app import refine_jobs
+
+    caller = _get_api_user(request)
+    azp = _caller_azp(caller, request)
+
+    file_contents = []
+    filenames = []
+    for f in files:
+        file_contents.append(await f.read())
+        filenames.append(f.filename or "new.bin")
+
+    try:
+        state = await refine_jobs.submit_refine_job(
+            files=file_contents,
+            filenames=filenames,
+            schema_name=name,
+            azp=azp,
+            model_tier=model_tier,
+        )
+    except refine_jobs.RefineJobError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"ERRO submit_refine_job: {e}")
+        raise HTTPException(status_code=500, detail=f"Falha ao submeter job: {e}")
+
+    return JSONResponse(
+        status_code=202,
+        content={
+            "job_id": state.job_id,
+            "status": state.status,
+            "poll_url": f"/api/schemas/refine/jobs/{state.job_id}",
+            "expires_at": refine_jobs._expires_at_iso(),  # noqa: SLF001
+            "schema_name": state.schema_name,
+            "model_tier": state.model_tier,
+            "file_count": len(state.file_keys),
+        },
+        headers={
+            "Location": f"/api/schemas/refine/jobs/{state.job_id}",
+            "Retry-After": "10",
+            "X-Model-Tier": state.model_tier,
+        },
+    )
+
+
+@app.get("/api/schemas/refine/jobs/{job_id}")
+async def api_get_refine_job(request: Request, job_id: str):
+    from app import refine_jobs
+
+    caller = _get_api_user(request)
+    azp = _caller_azp(caller, request)
+
+    try:
+        state = refine_jobs.get_refine_job_state(job_id, azp)
+    except refine_jobs.RefineJobNotFound:
+        raise HTTPException(status_code=404, detail="refine job nao encontrado ou expirado")
+    except refine_jobs.RefineJobForbidden:
+        raise HTTPException(status_code=403, detail="refine job pertence a outro caller")
+
+    headers = {}
+    if state.status in (refine_jobs.STATUS_QUEUED, refine_jobs.STATUS_PROCESSING):
+        headers["Retry-After"] = "10"
+    if state.status == refine_jobs.STATUS_DONE and state.result:
+        if "model_used" in state.result:
+            headers["X-Model-Used"] = str(state.result["model_used"])
+        if "estimated_cost_usd" in state.result:
+            headers["X-Cost-Estimate-USD"] = f"{state.result['estimated_cost_usd']:.4f}"
 
     return JSONResponse(content=state.to_api_dict(), headers=headers)
 
