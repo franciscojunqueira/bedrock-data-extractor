@@ -1,0 +1,484 @@
+{% extends "base.html" %}
+{% block title %}Refinar Schema - Document Extractor{% endblock %}
+{% block nav_schema_refine %}active{% endblock %}
+{% block page_title %}Refinar Schema (Premium){% endblock %}
+
+{% block styles %}
+.rf-grid { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 18px; align-items: stretch; width: 100%; max-width: 1400px; }
+.rf-grid > div { display: flex; flex-direction: column; }
+.rf-grid .card { height: 100%; display: flex; flex-direction: column; }
+.rf-grid .card-body { flex: 1; display: flex; flex-direction: column; }
+.rf-grid .empty-state { flex: 1; }
+@media (max-width: 900px) { .rf-grid { grid-template-columns: 1fr; align-items: start; } }
+
+.upload-zone { border: 1.5px dashed var(--border); border-radius: var(--radius-lg); padding: 22px 16px; text-align: center; transition: all .15s ease; cursor: pointer; background: var(--bg-input); }
+.upload-zone:hover, .upload-zone.dragover { border-color: var(--accent); background: var(--accent-subtle); }
+.upload-zone svg { color: var(--text-tertiary); margin-bottom: 6px; }
+.upload-zone .uz-title { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.upload-zone .uz-hint { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+
+.file-list { margin-top: 10px; max-height: 160px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--bg-card); display: none; }
+.file-list.show { display: block; }
+.file-item { padding: 6px 10px; font-size: 11px; font-family: var(--font-mono); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; gap: 8px; }
+.file-item:last-child { border-bottom: none; }
+.file-item .fi-size { color: var(--text-tertiary); }
+.file-item .fi-x { cursor: pointer; color: var(--text-tertiary); border: none; background: none; font-size: 14px; padding: 0 4px; }
+.field-group { margin-top: 14px; }
+.field-group label { display: block; font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 4px; }
+.field-group select { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-input); color: var(--text-primary); font-family: var(--font); font-size: 12px; }
+
+.tier-box { margin-top: 14px; padding: 12px; background: linear-gradient(135deg, rgba(192,132,252,0.1), rgba(96,165,250,0.05)); border: 1px solid rgba(192,132,252,0.3); border-radius: var(--radius); }
+.tier-box .tier-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.tier-box .tier-title { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.tier-box .tier-badge { background: #c084fc; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: .5px; }
+.tier-box .tier-desc { font-size: 11px; color: var(--text-secondary); line-height: 1.5; }
+.tier-box .tier-cost { margin-top: 8px; font-size: 12px; font-family: var(--font-mono); color: var(--text-primary); }
+.tier-box .tier-cost strong { color: #c084fc; }
+.tier-box .tier-unavailable { color: var(--danger); font-size: 11px; margin-top: 6px; }
+
+#rf-submit { width: 100%; justify-content: center; padding: 9px; margin-top: 14px; font-weight: 600; }
+.result-card { min-height: 320px; }
+.result-body { padding: 18px 20px; }
+.progress-box { padding: 18px 20px; }
+.progress-box .meta { font-size: 11px; color: var(--text-tertiary); font-family: var(--font-mono); margin-bottom: 10px; }
+.bar-outer { width: 100%; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.bar-inner { height: 100%; background: linear-gradient(90deg, #60a5fa, #c084fc); width: 0%; transition: width 0.4s ease; }
+.stages { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-tertiary); margin-top: 10px; }
+.stages span { flex: 1; text-align: center; position: relative; padding-top: 18px; }
+.stages span::before { content: "o"; position: absolute; top: 0; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 700; }
+.stages span.active { color: #c084fc; font-weight: 600; }
+.stages span.active::before { content: "*"; }
+.stages span.done { color: var(--success); }
+.stages span.done::before { content: "v"; }
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 72px 24px; text-align: center; color: var(--text-tertiary); }
+.empty-state svg { width: 40px; height: 40px; opacity: .5; margin-bottom: 12px; }
+.empty-state .empty-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.empty-state .empty-hint { font-size: 12px; margin-top: 4px; }
+
+.diff-section { margin-bottom: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius); overflow: hidden; }
+.diff-section .diff-head { background: var(--bg-input); padding: 8px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; display: flex; justify-content: space-between; align-items: center; }
+.diff-section .diff-body { padding: 10px 12px; font-size: 12px; }
+.diff-added .diff-head { background: rgba(34,197,94,0.1); color: #22c55e; }
+.diff-removed .diff-head { background: rgba(239,68,68,0.1); color: #ef4444; }
+.diff-optional .diff-head { background: rgba(234,179,8,0.1); color: #eab308; }
+.diff-hints .diff-head { background: rgba(96,165,250,0.1); color: #60a5fa; }
+.diff-item { padding: 4px 0; font-family: var(--font-mono); font-size: 11px; border-bottom: 1px dashed var(--border-subtle); }
+.diff-item:last-child { border-bottom: none; }
+.diff-item .field-name { font-weight: 600; }
+.diff-item .field-reason { color: var(--text-tertiary); font-style: italic; margin-left: 6px; }
+
+details { margin: 10px 0; background: var(--bg-input); border-radius: var(--radius); padding: 8px 12px; }
+details summary { cursor: pointer; font-weight: 600; color: var(--accent); font-size: 12px; }
+details pre { background: var(--bg-code); color: #d4d4dc; padding: 12px; border-radius: var(--radius); overflow-x: auto; margin-top: 10px; font-size: 11px; line-height: 1.5; font-family: var(--font-mono); max-height: 360px; white-space: pre; }
+.cost-banner { margin-bottom: 12px; padding: 10px 14px; background: var(--bg-input); border-radius: var(--radius); font-size: 12px; display: flex; justify-content: space-between; gap: 16px; font-family: var(--font-mono); }
+.cost-banner strong { color: #c084fc; }
+.rf-actions { display: flex; gap: 8px; margin-top: 14px; }
+{% endblock %}
+
+{% block content %}
+<div style="max-width: 1400px; margin-bottom: 16px;">
+  <p style="font-size: 13px; color: var(--text-secondary); margin: 0 0 4px 0; line-height: 1.55;">
+    <strong>Refino incremental de schema</strong> &mdash; selecione um schema
+    existente e envie <strong>novos exemplares</strong>. A Opus Vision compara
+    com o schema atual e propoe um <strong>diff</strong>: campos novos observados,
+    campos que deveriam virar opcionais, hints adicionais. Nada e aplicado
+    automaticamente &mdash; voce revisa e publica o <code>revised_schema</code>
+    quando estiver satisfeito.
+  </p>
+  <p style="font-size: 12px; color: var(--text-tertiary); margin: 0;">
+    <strong>Tier Premium</strong> (Opus Vision) &middot; Ideal quando voce
+    descobre variantes do documento que o schema atual nao cobre bem.
+  </p>
+</div>
+
+<div class="rf-grid">
+  <div>
+    <div class="card">
+      <div class="card-header"><h2>Schema + novos exemplares</h2></div>
+      <div class="card-body">
+        <div class="field-group">
+          <label for="rf-schema">Schema existente</label>
+          <select id="rf-schema">
+            <option value="">Carregando...</option>
+          </select>
+        </div>
+
+        <label class="upload-zone" id="rf-dz" for="rf-files">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          <div class="uz-title">Arraste novos exemplares ou clique</div>
+          <div class="uz-hint">PDF, JPG, PNG, TIFF &middot; 1-20 arquivos</div>
+          <input type="file" id="rf-files" accept=".pdf,.jpg,.jpeg,.png,.tiff,.bmp" multiple class="hidden">
+        </label>
+        <div class="file-list" id="rf-filelist"></div>
+
+        <div class="tier-box">
+          <div class="tier-head">
+            <div class="tier-title">Modelo</div>
+            <span class="tier-badge">Premium</span>
+          </div>
+          <div class="tier-desc">
+            Claude Opus 4.6 analisa visualmente os novos documentos e propoe
+            deltas contra o schema selecionado.
+          </div>
+          <div class="tier-cost" id="rf-cost">Custo estimado: <strong id="rf-cost-val">calculando...</strong></div>
+          <div class="tier-unavailable hidden" id="rf-cost-err"></div>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="rf-submit" disabled>Iniciar refino</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card result-card" id="rf-result">
+    <div class="card-header"><h2>Diff proposto</h2><span id="rf-elapsed" class="schema-tag hidden"></span></div>
+    <div id="rf-result-body">
+      <div class="empty-state">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        <div class="empty-title">Aguardando inputs</div>
+        <div class="empty-hint">Selecione um schema e envie pelo menos 1 novo exemplar.</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  'use strict';
+
+  function el(tag, props, children) {
+    var e = document.createElement(tag);
+    if (props) for (var k in props) {
+      if (k === "className") e.className = props[k];
+      else if (k === "text") e.textContent = props[k];
+      else if (k === "onclick") e.addEventListener("click", props[k]);
+      else e.setAttribute(k, props[k]);
+    }
+    if (children) children.forEach(function(c) {
+      if (c == null) return;
+      if (typeof c === "string") e.appendChild(document.createTextNode(c));
+      else e.appendChild(c);
+    });
+    return e;
+  }
+  function clearNode(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function fmtBytes(n) {
+    if (n < 1024) return n + "B";
+    if (n < 1024*1024) return (n/1024).toFixed(1) + "KB";
+    return (n/1024/1024).toFixed(2) + "MB";
+  }
+
+  var $select = document.getElementById("rf-schema");
+  var $files = document.getElementById("rf-files");
+  var $dz = document.getElementById("rf-dz");
+  var $list = document.getElementById("rf-filelist");
+  var $costVal = document.getElementById("rf-cost-val");
+  var $costErr = document.getElementById("rf-cost-err");
+  var $submit = document.getElementById("rf-submit");
+  var $body = document.getElementById("rf-result-body");
+  var $elapsed = document.getElementById("rf-elapsed");
+
+  var fileBuf = [];
+  var busy = false;
+  var premiumAvailable = true;
+
+  function refreshSubmit() {
+    $submit.disabled = busy || !fileBuf.length || !$select.value || !premiumAvailable;
+  }
+
+  function renderList() {
+    clearNode($list);
+    if (!fileBuf.length) { $list.classList.remove("show"); return; }
+    $list.classList.add("show");
+    fileBuf.forEach(function(f, idx) {
+      var row = el("div", { className: "file-item" });
+      row.appendChild(el("span", { text: f.name }));
+      row.appendChild(el("span", { className: "fi-size", text: fmtBytes(f.size) }));
+      var bx = el("button", { type: "button", className: "fi-x", text: "×" });
+      bx.addEventListener("click", function() { fileBuf.splice(idx, 1); renderList(); refreshCost(); refreshSubmit(); });
+      row.appendChild(bx);
+      $list.appendChild(row);
+    });
+  }
+
+  function addFiles(list) {
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      if (f.size > 20*1024*1024) { showToast("Arquivo " + f.name + " > 20MB", "error"); continue; }
+      if (fileBuf.length >= 20) { showToast("Maximo 20 arquivos no refino", "error"); break; }
+      fileBuf.push(f);
+    }
+    renderList();
+    refreshCost();
+    refreshSubmit();
+  }
+
+  $files.addEventListener("change", function(e) {
+    if (e.target.files && e.target.files.length) addFiles(e.target.files);
+    e.target.value = "";
+  });
+  ["dragenter","dragover"].forEach(function(ev) {
+    $dz.addEventListener(ev, function(e) { e.preventDefault(); e.stopPropagation(); $dz.classList.add("dragover"); });
+  });
+  ["dragleave","drop"].forEach(function(ev) {
+    $dz.addEventListener(ev, function(e) { e.preventDefault(); e.stopPropagation(); $dz.classList.remove("dragover"); });
+  });
+  $dz.addEventListener("drop", function(e) {
+    if (e.dataTransfer.files && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  });
+  $select.addEventListener("change", refreshSubmit);
+
+  function loadSchemas() {
+    fetch("/api/schemas", {credentials: "same-origin"})
+      .then(function(r) { return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)); })
+      .then(function(list) {
+        clearNode($select);
+        var optDefault = el("option", { value: "", text: "— selecione um schema —" });
+        $select.appendChild(optDefault);
+        (list || []).forEach(function(s) {
+          var o = el("option", { value: s.name, text: s.name + " (" + (s.display_name || "") + ")" });
+          $select.appendChild(o);
+        });
+        refreshSubmit();
+      })
+      .catch(function(err) {
+        clearNode($select);
+        $select.appendChild(el("option", { value: "", text: "erro: " + err.message }));
+      });
+  }
+
+  function refreshCost() {
+    var imgs = Math.min(fileBuf.length * 3, 20 * 3);
+    fetch("/api/finops/estimate?task=refine&tier=premium&image_count=" + imgs, {credentials: "same-origin"})
+      .then(function(r) { return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)); })
+      .then(function(d) {
+        if (d.available === false) {
+          premiumAvailable = false;
+          $costVal.textContent = "indisponivel";
+          $costErr.textContent = d.reason || "Tier premium nao configurado";
+          $costErr.classList.remove("hidden");
+        } else {
+          premiumAvailable = true;
+          $costErr.classList.add("hidden");
+          if (!fileBuf.length) { $costVal.textContent = "envie arquivos"; return; }
+          $costVal.textContent = "$" + (d.estimated_cost_usd || 0).toFixed(4);
+        }
+        refreshSubmit();
+      })
+      .catch(function(err) { $costVal.textContent = "erro: " + err.message; });
+  }
+
+  function renderProgress(jobId, status, progress, elapsedSec) {
+    clearNode($body);
+    var wrap = el("div", { className: "progress-box" });
+    wrap.appendChild(el("div", { className: "meta",
+      text: "job: " + jobId + " · status: " + status + " · " + elapsedSec + "s · " + progress }));
+    var outer = el("div", { className: "bar-outer" });
+    var inner = el("div", { className: "bar-inner" });
+    outer.appendChild(inner);
+    wrap.appendChild(outer);
+
+    var stageMap = ["Enfileirado", "Download", "Conversao", "Analise Opus", "Concluido"];
+    var idx = 0;
+    if (progress.startsWith("downloading")) idx = 1;
+    else if (progress.startsWith("converting")) idx = 2;
+    else if (progress.startsWith("llm_vision")) idx = 3;
+    else if (progress === "done") idx = 4;
+    else if (status === "processing") idx = 1;
+
+    var stages = el("div", { className: "stages" });
+    stageMap.forEach(function(name, i) {
+      var sp = el("span", { text: name });
+      if (i < idx) sp.className = "done";
+      else if (i === idx) sp.className = "active";
+      stages.appendChild(sp);
+    });
+    wrap.appendChild(stages);
+    $body.appendChild(wrap);
+    inner.style.width = (((idx + 1) / stageMap.length) * 100) + "%";
+  }
+
+  function pollJob(jobId) {
+    var t0 = Date.now();
+    return new Promise(function(resolve, reject) {
+      function tick() {
+        fetch("/api/schemas/refine/jobs/" + encodeURIComponent(jobId), {credentials: "same-origin"})
+          .then(function(r) { if (!r.ok) throw new Error("polling HTTP " + r.status); return r.json(); })
+          .then(function(state) {
+            var elapsed = Math.round((Date.now() - t0)/1000);
+            renderProgress(jobId, state.status, state.progress || "", elapsed);
+            if (state.status === "done") { resolve(state); return; }
+            if (state.status === "error") { reject(new Error(state.error || "job com erro")); return; }
+            if (elapsed > 600) { reject(new Error("timeout 10min")); return; }
+            setTimeout(tick, 4000);
+          })
+          .catch(reject);
+      }
+      tick();
+    });
+  }
+
+  $submit.addEventListener("click", function() {
+    if (!fileBuf.length || !$select.value || busy) return;
+    var currentEst = parseFloat(($costVal.textContent || "0").replace(/[$,]/g, "")) || 0;
+    var ok = confirm(
+      "Refinar schema '" + $select.value + "' usando Claude Opus Vision (Premium).\n\n" +
+      "Arquivos: " + fileBuf.length + "\n" +
+      "Custo estimado: $" + currentEst.toFixed(4) + " USD\n\n" +
+      "Confirmar?"
+    );
+    if (!ok) return;
+    busy = true;
+    refreshSubmit();
+    $elapsed.classList.add("hidden");
+    renderProgress("—", "queued", "", 0);
+
+    var fd = new FormData();
+    fileBuf.forEach(function(f) { fd.append("files", f); });
+    fd.append("model_tier", "premium");
+
+    var t0 = Date.now();
+    fetch("/api/schemas/" + encodeURIComponent($select.value) + "/refine", {
+      method: "POST", credentials: "same-origin", body: fd
+    })
+      .then(function(r) {
+        if (r.status !== 202) return r.text().then(function(t) { throw new Error("HTTP " + r.status + ": " + t.substring(0, 200)); });
+        return r.json();
+      })
+      .then(function(submit) { return pollJob(submit.job_id); })
+      .then(function(state) {
+        var secs = ((Date.now() - t0)/1000).toFixed(0);
+        $elapsed.textContent = secs + "s";
+        $elapsed.classList.remove("hidden");
+        renderResult(state);
+      })
+      .catch(renderError)
+      .then(function() { busy = false; refreshSubmit(); });
+  });
+
+  function makeDiffSection(title, type, items, renderer) {
+    var sec = el("div", { className: "diff-section diff-" + type });
+    var head = el("div", { className: "diff-head" });
+    head.appendChild(el("span", { text: title }));
+    head.appendChild(el("span", { text: String(items.length) }));
+    sec.appendChild(head);
+    if (!items.length) {
+      var body = el("div", { className: "diff-body" });
+      body.appendChild(el("em", { text: "(nenhuma mudanca)" , style: "color:var(--text-tertiary);font-size:11px;"}));
+      sec.appendChild(body);
+      return sec;
+    }
+    var body2 = el("div", { className: "diff-body" });
+    items.forEach(function(item) { body2.appendChild(renderer(item)); });
+    sec.appendChild(body2);
+    return sec;
+  }
+
+  function renderResult(state) {
+    clearNode($body);
+    var r = (state && state.result) || {};
+    var wrap = el("div", { className: "result-body" });
+
+    var banner = el("div", { className: "cost-banner" });
+    banner.appendChild(el("span", { text: "Model: " + (r.model_used || "—") }));
+    banner.appendChild(el("span", { text: "Imagens: " + (r.images_analyzed || 0) }));
+    var costSpan = el("span");
+    costSpan.appendChild(document.createTextNode("Custo: "));
+    costSpan.appendChild(el("strong", { text: "$" + (r.estimated_cost_usd || 0).toFixed(4) }));
+    banner.appendChild(costSpan);
+    wrap.appendChild(banner);
+
+    var diff = r.diff || {};
+    wrap.appendChild(makeDiffSection("+ Campos adicionados", "added", diff.added_fields || [], function(item) {
+      var d = el("div", { className: "diff-item" });
+      d.appendChild(el("span", { className: "field-name", text: String(item.field || "—") }));
+      if (item.type) d.appendChild(el("span", { text: " : " + item.type, style: "color:var(--text-tertiary);" }));
+      if (item.reason) d.appendChild(el("span", { className: "field-reason", text: "— " + item.reason }));
+      return d;
+    }));
+    wrap.appendChild(makeDiffSection("~ Novos campos opcionais", "optional", diff.newly_optional || [], function(item) {
+      var d = el("div", { className: "diff-item" });
+      d.appendChild(el("span", { className: "field-name", text: String(item.field || "—") }));
+      if (item.reason) d.appendChild(el("span", { className: "field-reason", text: "— " + item.reason }));
+      return d;
+    }));
+    var hintsUpd = diff.updated_hints || {};
+    var hintItems = (hintsUpd.add || []).map(function(h) { return {op: "+", hint: h}; })
+      .concat((hintsUpd.remove || []).map(function(h) { return {op: "-", hint: h}; }));
+    wrap.appendChild(makeDiffSection("Classification hints", "hints", hintItems, function(item) {
+      var d = el("div", { className: "diff-item" });
+      d.appendChild(el("span", { className: "field-name", text: item.op + " " + item.hint }));
+      return d;
+    }));
+
+    if (r.reasoning) {
+      var detR = el("details");
+      detR.appendChild(el("summary", { text: "Reasoning do Opus" }));
+      detR.appendChild(el("pre", { text: String(r.reasoning) }));
+      wrap.appendChild(detR);
+    }
+    if (r.revised_schema) {
+      var detS = el("details", { open: "open" });
+      detS.appendChild(el("summary", { text: "Schema revisado completo" }));
+      detS.appendChild(el("pre", { text: JSON.stringify(r.revised_schema, null, 2) }));
+      wrap.appendChild(detS);
+    }
+
+    var actions = el("div", { className: "rf-actions" });
+    var bCopy = el("button", { type: "button", className: "btn btn-secondary", text: "Copiar revised_schema" });
+    bCopy.addEventListener("click", function() {
+      navigator.clipboard.writeText(JSON.stringify(r.revised_schema || {}, null, 2))
+        .then(function() { showToast("JSON copiado"); })
+        .catch(function() { showToast("Falha ao copiar", "error"); });
+    });
+    actions.appendChild(bCopy);
+    var bApply = el("button", { type: "button", className: "btn btn-primary", text: "Aplicar revised_schema" });
+    bApply.addEventListener("click", function() { applySchema(r.revised_schema); });
+    actions.appendChild(bApply);
+    wrap.appendChild(actions);
+
+    $body.appendChild(wrap);
+  }
+
+  function applySchema(revised) {
+    if (!revised || !revised.name) { showToast("revised_schema invalido", "error"); return; }
+    if (!confirm("Aplicar revised_schema em '" + revised.name + "'? Esta acao sobrescreve o schema existente.")) return;
+    var body = {
+      display_name: revised.display_name || revised.name,
+      description: revised.description || "",
+      prompt_template: revised.prompt_template,
+      json_schema: revised.json_schema,
+      classification_hints: revised.classification_hints || [],
+      is_health: !!revised.is_health
+    };
+    fetch("/api/schemas/" + encodeURIComponent(revised.name), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(body)
+    }).then(function(r) {
+      if (r.ok) {
+        showToast("Schema '" + revised.name + "' atualizado. Redirecionando...");
+        setTimeout(function() { window.location.href = "/schemas"; }, 1200);
+      } else {
+        r.text().then(function(t) { showToast("Erro HTTP " + r.status + ": " + t.substring(0, 120), "error"); });
+      }
+    }).catch(function(err) { showToast("Falha: " + err.message, "error"); });
+  }
+
+  function renderError(err) {
+    clearNode($body);
+    var box = el("div", { className: "error-state", style: "margin:20px;" });
+    box.appendChild(el("strong", { text: "Falhou" }));
+    box.appendChild(document.createTextNode(err.message || String(err)));
+    $body.appendChild(box);
+  }
+
+  // bootstrap
+  loadSchemas();
+  refreshCost();
+  refreshSubmit();
+})();
+</script>
+{% endblock %}

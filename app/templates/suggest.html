@@ -44,6 +44,17 @@ details summary { cursor: pointer; font-weight: 600; color: var(--accent); font-
 details pre { background: var(--bg-code); color: #d4d4dc; padding: 12px; border-radius: var(--radius); overflow-x: auto; margin-top: 10px; font-size: 11px; line-height: 1.5; font-family: var(--font-mono); max-height: 360px; white-space: pre; }
 .sg-actions { display: flex; gap: 8px; margin-top: 14px; }
 .confidence-tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: var(--success-bg); color: var(--success); font-family: var(--font-mono); }
+
+.tier-toggle { margin-top: 12px; padding: 10px 12px; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius); }
+.tier-toggle .tt-row { display: flex; gap: 10px; align-items: center; }
+.tier-toggle label { font-size: 12px; color: var(--text-primary); display: flex; align-items: center; gap: 5px; cursor: pointer; flex: 1; }
+.tier-toggle input[type="radio"] { accent-color: var(--accent); }
+.tier-toggle .tt-premium-badge { background: #c084fc; color: #fff; font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 3px; text-transform: uppercase; letter-spacing: .5px; }
+.tier-toggle .tt-cost { margin-top: 6px; font-size: 11px; font-family: var(--font-mono); color: var(--text-tertiary); }
+.tier-toggle .tt-cost strong { color: #c084fc; }
+.tier-toggle .tt-unavailable { color: var(--danger); font-size: 11px; margin-top: 4px; }
+.cost-banner { margin-bottom: 12px; padding: 8px 12px; background: var(--bg-input); border-radius: var(--radius); font-size: 11px; display: flex; justify-content: space-between; gap: 16px; font-family: var(--font-mono); color: var(--text-secondary); }
+.cost-banner strong { color: #c084fc; }
 {% endblock %}
 
 {% block content %}
@@ -79,6 +90,14 @@ details pre { background: var(--bg-code); color: #d4d4dc; padding: 12px; border-
           <div class="uz-file hidden" id="sg-fp">&mdash;</div>
           <input type="file" id="sg-file" accept=".pdf,.jpg,.jpeg,.png,.tiff,.bmp" class="hidden">
         </label>
+        <div class="tier-toggle">
+          <div class="tt-row">
+            <label><input type="radio" name="sg-tier" value="standard" checked> Standard <span style="color:var(--text-tertiary);font-size:10px">(OCR + Foundry)</span></label>
+            <label><input type="radio" name="sg-tier" value="premium"> Premium <span class="tt-premium-badge">Opus Vision</span></label>
+          </div>
+          <div class="tt-cost" id="sg-cost">Custo: <strong id="sg-cost-val">—</strong></div>
+          <div class="tt-unavailable hidden" id="sg-cost-err"></div>
+        </div>
         <button type="button" class="btn btn-primary" id="sg-submit" disabled>Sugerir schema</button>
         <p style="font-size: 11px; color: var(--text-tertiary); margin-top: 10px;">
           Async: OCR + LLM meta-analise (~30-60s). Processamento continua em background.
@@ -131,14 +150,53 @@ details pre { background: var(--bg-code); color: #d4d4dc; padding: 12px; border-
 
   var currentFile = null;
   var busy = false;
+  var premiumAvailable = true;
+  var $costVal = document.getElementById("sg-cost-val");
+  var $costErr = document.getElementById("sg-cost-err");
 
-  function refreshSubmit() { $submit.disabled = !currentFile || busy; }
+  function selectedTier() {
+    var radios = document.querySelectorAll('input[name="sg-tier"]');
+    for (var i = 0; i < radios.length; i++) if (radios[i].checked) return radios[i].value;
+    return "standard";
+  }
+
+  function refreshCost() {
+    var tier = selectedTier();
+    var imgs = (tier === "premium" && currentFile) ? 3 : 0;
+    fetch("/api/finops/estimate?task=suggest&tier=" + tier + "&image_count=" + imgs, {credentials: "same-origin"})
+      .then(function(r) { return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)); })
+      .then(function(d) {
+        if (d.available === false) {
+          if (tier === "premium") {
+            premiumAvailable = false;
+            $costVal.textContent = "indisponivel";
+            $costErr.textContent = d.reason || "Tier premium nao configurado";
+            $costErr.classList.remove("hidden");
+          }
+        } else {
+          if (tier === "premium") { premiumAvailable = true; $costErr.classList.add("hidden"); }
+          $costVal.textContent = "$" + (d.estimated_cost_usd || 0).toFixed(4) + " (estimativa)";
+        }
+        refreshSubmit();
+      })
+      .catch(function(err) { $costVal.textContent = "erro: " + err.message; });
+  }
+
+  function refreshSubmit() {
+    var okTier = selectedTier() !== "premium" || premiumAvailable;
+    $submit.disabled = !currentFile || busy || !okTier;
+  }
+
+  document.querySelectorAll('input[name="sg-tier"]').forEach(function(r) {
+    r.addEventListener("change", refreshCost);
+  });
   function setFile(f) {
     if (!f) { currentFile = null; $fp.classList.add("hidden"); refreshSubmit(); return; }
     if (f.size > 20 * 1024 * 1024) { showToast("Arquivo maior que 20 MB", "error"); return; }
     currentFile = f;
     $fp.textContent = f.name + " · " + formatBytes(f.size);
     $fp.classList.remove("hidden");
+    refreshCost();
     refreshSubmit();
   }
   function formatBytes(n) {
@@ -212,6 +270,17 @@ details pre { background: var(--bg-code); color: #d4d4dc; padding: 12px; border-
 
   $submit.addEventListener("click", function () {
     if (!currentFile) return;
+    var tier = selectedTier();
+    if (tier === "premium") {
+      var est = ($costVal.textContent || "").match(/\$([\d.]+)/);
+      var usd = est ? parseFloat(est[1]) : 0;
+      var ok = confirm(
+        "Esta sugestao usara Claude Opus Vision (Premium).\n\n" +
+        "Custo estimado: $" + usd.toFixed(4) + " USD\n\n" +
+        "Confirmar?"
+      );
+      if (!ok) return;
+    }
     busy = true;
     refreshSubmit();
     $elapsed.classList.add("hidden");
@@ -219,6 +288,7 @@ details pre { background: var(--bg-code); color: #d4d4dc; padding: 12px; border-
 
     var fd = new FormData();
     fd.append("file", currentFile);
+    fd.append("model_tier", tier);
     var t0 = Date.now();
 
     fetch("/api/schemas/suggest", { method: "POST", credentials: "same-origin", body: fd })
@@ -242,6 +312,16 @@ details pre { background: var(--bg-code); color: #d4d4dc; padding: 12px; border-
     var wrap = el("div", { className: "result-body" });
     var r = (state && state.result) || {};
     var s = r.suggested_schema || {};
+
+    if (r.model_used || r.estimated_cost_usd) {
+      var banner = el("div", { className: "cost-banner" });
+      banner.appendChild(el("span", { text: "Tier: " + (r.model_tier || "—") + " · Model: " + (r.model_used || "—") }));
+      var costSpan = el("span");
+      costSpan.appendChild(document.createTextNode("Custo: "));
+      costSpan.appendChild(el("strong", { text: "$" + (r.estimated_cost_usd || 0).toFixed(4) }));
+      banner.appendChild(costSpan);
+      wrap.appendChild(banner);
+    }
 
     wrap.appendChild(el("div", { style: "margin-bottom:14px;" }, [
       el("span", { className: "confidence-tag", text: "confidence " + (typeof r.confidence === "number" ? r.confidence.toFixed(2) : "—") })
@@ -350,6 +430,7 @@ details pre { background: var(--bg-code); color: #d4d4dc; padding: 12px; border-
     $body.appendChild(box);
   }
 
+  refreshCost();
   refreshSubmit();
 })();
 </script>

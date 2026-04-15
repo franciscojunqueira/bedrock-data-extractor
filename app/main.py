@@ -353,6 +353,32 @@ async def insights_page(request: Request):
     )
 
 
+@app.get("/schema-train", response_class=HTMLResponse)
+async def schema_train_page(request: Request):
+    """UI de bootstrap de schema a partir de N imagens-exemplo (premium/Opus Vision)."""
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "schema_train.html",
+        {"request": request, "user": user, **_app_context()},
+    )
+
+
+@app.get("/schema-refine", response_class=HTMLResponse)
+async def schema_refine_page(request: Request):
+    """UI de refino de schema existente com novos exemplares (premium/Opus Vision)."""
+    redirect = require_web_auth(request)
+    if redirect is not None:
+        return redirect
+    user = get_current_user(request)
+    return templates.TemplateResponse(
+        "schema_refine.html",
+        {"request": request, "user": user, **_app_context()},
+    )
+
+
 @app.get("/api/observability")
 async def api_observability(
     request: Request,
