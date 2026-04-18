@@ -52,7 +52,7 @@ tests/regression/golden/
 tests/regression/golden-azure/
 
 # AI tools / plugins
-.claude/
+.claude/settings.local.json
 .remember/
 .cursorrules
 .windsurfrules
@@ -92,3 +92,13 @@ bedrock-policy.json
 *.pdf
 # Added by code-review-graph
 .code-review-graph/
+
+# Questionarios confidenciais de fornecedores (contem dados sensiveis de clientes)
+questionário/*.xlsx
+questionário/*.docx
+questionário/*.pdf
+questionario/*.xlsx
+questionario/*.docx
+questionario/*.pdf
+.env.azure.sandbox
+.env.anthropic-proxy.*
