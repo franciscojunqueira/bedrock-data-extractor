@@ -3,8 +3,10 @@
 # overlay alvo (k8s/overlays/<env>) não bate com o `oc current-context`.
 #
 # Mapeamento:
-#   overlays/prd, overlays/hml  -> exige contexto ~ ocppr
-#   overlays/sandbox, overlays/dev -> exige contexto ~ ocpdh
+#   overlays/prd                             -> exige contexto ~ ocppr
+#   overlays/sandbox, overlays/dev, overlays/hml -> exige contexto ~ ocpdh
+#   (hml roda em ocpdh no mesmo cluster lab/dev, diferenciando apenas pelo
+#    namespace extract-documents-hml)
 #
 # Contrato Claude Code hook:
 #   stdin: JSON { tool_name, tool_input: { command } }
@@ -36,10 +38,10 @@ fi
 ctx="$(oc config current-context 2>/dev/null || echo none)"
 
 case "$env" in
-  prd|hml)
+  prd)
     expected="ocppr"
     ;;
-  sandbox|dev)
+  sandbox|dev|hml)
     expected="ocpdh"
     ;;
 esac

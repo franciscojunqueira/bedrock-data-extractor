@@ -133,17 +133,27 @@ section_redis() {
   fi
   command -v oc >/dev/null || { printf 'skipped (oc ausente)\n'; return 0; }
 
-  local ns deploy info
+  local ns pod info
   case "$ENV_ARG" in
     sandbox|dev) ns="lab-arquitetura" ;;
     hml|staging) ns="extract-documents-hml" ;;
     prod|prd)    ns="extract-documents-prd" ;;
   esac
-  deploy="redis"
 
-  info=$(oc exec -n "$ns" "deploy/$deploy" -- redis-cli INFO 2>/dev/null || true)
+  # Resolve o pod via label selector (robusto a renomear). O Redis do app e
+  # um StatefulSet com label app.kubernetes.io/name=redis-extract (k8s/base/redis.yaml).
+  pod=$(oc get pods -n "$ns" \
+          -l "app.kubernetes.io/name=redis-extract" \
+          --field-selector=status.phase=Running \
+          -o name 2>/dev/null | head -1)
+  if [[ -z "$pod" ]]; then
+    printf 'skipped (nenhum pod Running com label app.kubernetes.io/name=redis-extract em %s)\n' "$ns"
+    return 0
+  fi
+
+  info=$(oc exec -n "$ns" "$pod" -- redis-cli INFO 2>/dev/null || true)
   if [[ -z "$info" ]]; then
-    printf 'skipped (oc exec falhou — cluster offline ou pod %s/%s ausente)\n' "$ns" "$deploy"
+    printf 'skipped (oc exec %s/%s falhou)\n' "$ns" "$pod"
     return 0
   fi
 

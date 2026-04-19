@@ -43,7 +43,7 @@ Tudo com **graceful degrade**: se qualquer fonte falha, a seção correspondente
 1. **Sempre**: `jq` instalado.
 2. **LLM section**: app rodando em `http://localhost:8000` (ou passar `--app-url`). Se offline, seção vira N/A.
 3. **Azure section**: `az login` em uma sub com Cost Reader. Default é a subscription ativa — não muda contexto. Combine com `/verify-azure <env>` se quiser garantia.
-4. **Redis section**: `oc login` no cluster onde o pod redis do env vive (`ocpdh` para sandbox/dev, `ocppr` para hml/prd).
+4. **Redis section**: `oc login` no cluster onde o pod redis do env vive (`ocpdh` para sandbox/dev/hml, `ocppr` para prd). O script resolve o pod via label `app.kubernetes.io/name=redis-extract` (StatefulSet).
 5. **APIM section**: RG `rg-pdfhealth-<env>` existir com recurso `Microsoft.ApiManagement/service`.
 
 ## Limitações conhecidas

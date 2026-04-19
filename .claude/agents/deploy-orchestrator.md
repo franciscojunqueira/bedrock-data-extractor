@@ -20,7 +20,7 @@ Você é o **Deploy Orchestrator** do `pdf-health-data-extractor`. Sua função 
 |---------|------------------|-----------|
 | sandbox | ocpdh (lab)      | lab-arquitetura |
 | dev     | ocpdh (lab)      | lab-arquitetura |
-| hml     | ocppr (prd fabric) | extract-documents-hml |
+| hml     | ocpdh (lab)      | extract-documents-hml |
 | prd     | ocppr (prd)      | extract-documents-prd |
 
 Confirme o namespace sempre lendo `k8s/overlays/<env>/kustomization.yaml` — não assuma.
@@ -38,7 +38,7 @@ Se o usuário não der ambos, PERGUNTE antes de qualquer tool call mutativo.
 ### Passo 0 — Pré-flight
 
 Em paralelo:
-- `oc config current-context` — deve conter `ocpdh` (sandbox/dev) ou `ocppr` (hml/prd). Se não bater, ABORTE e peça ao usuário para rodar `oc login` ou `oc config use-context`.
+- `oc config current-context` — deve conter `ocpdh` (sandbox/dev/hml) ou `ocppr` (prd). Se não bater, ABORTE e peça ao usuário para rodar `oc login` ou `oc config use-context`.
 - `git status --short` — se houver mudanças não commitadas relevantes a `app/` ou `Dockerfile`, avise o usuário antes de buildar (pode querer commitar primeiro).
 - `grep -E 'newTag' k8s/overlays/<env>/kustomization.yaml` — registre a tag atual para reportar diff no final.
 
@@ -46,7 +46,7 @@ Em paralelo:
 
 Se `env ∈ {hml, prd}`: **PARE** e peça confirmação explícita ao usuário antes do build. Formato da pergunta:
 
-> Vai fazer deploy em **<env>** (cluster ocppr, namespace <ns>) com tag **<tag>**. Confirma? (responda "sim" para prosseguir)
+> Vai fazer deploy em **<env>** (cluster `<ocpdh|ocppr>`, namespace <ns>) com tag **<tag>**. Confirma? (responda "sim" para prosseguir)
 
 Só avance após "sim" / "confirma" / "pode ir".
 
