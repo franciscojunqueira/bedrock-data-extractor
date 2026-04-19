@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/check-oc-context.sh",
+            "command": "$HOME/.claude/hooks/check-oc-context.sh",
             "timeout": 5
           }
         ]
@@ -35,7 +35,7 @@
           },
           {
             "type": "command",
-            "command": ".claude/hooks/session-context.sh",
+            "command": "$HOME/.claude/hooks/session-context.sh",
             "timeout": 10
           }
         ]

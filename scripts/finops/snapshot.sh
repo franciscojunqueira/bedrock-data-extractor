@@ -1,16 +1,29 @@
 #!/usr/bin/env bash
 # finops-snapshot: imprime e salva um mini-dashboard FinOps consolidado
 # combinando 4 fontes:
-#   1. LLM por tier  -> GET /api/finops/spend-by-tier (reuso de endpoint existente)
+#   1. LLM por tier  -> GET <APP_URL>/api/finops/spend-by-tier
 #   2. Custo Azure MTD -> az consumption usage list (top 5 por serviço)
 #   3. Redis stats    -> oc exec redis-cli INFO (hit rate, memory, evictions)
 #   4. APIM requests  -> az monitor metrics list (MTD requests + erros 5xx)
 #
 # Saída: bloco de ~20 linhas em stdout + arquivo docs/finops/snapshot-YYYY-MM-DD.md.
 #
+# Configuração por projeto (.claude/project.env no repo atual):
+#   FINOPS_APP_URL            URL base do app que expõe /api/finops/spend-by-tier
+#   FINOPS_FINOPS_ENDPOINT    path do endpoint LLM (default: /api/finops/spend-by-tier)
+#   FINOPS_RG_PREFIX          prefixo do resource group (ex: "rg-pdfhealth-")
+#   FINOPS_REDIS_NS_SANDBOX   namespace redis em sandbox (default: lab-arquitetura)
+#   FINOPS_REDIS_NS_DEV       namespace redis em dev      (default: lab-arquitetura)
+#   FINOPS_REDIS_NS_HML       namespace redis em hml      (default: extract-documents-hml)
+#   FINOPS_REDIS_NS_PROD      namespace redis em prod     (default: extract-documents-prd)
+#   FINOPS_REDIS_LABEL        label selector do pod Redis (default: app.kubernetes.io/name=redis)
+#
+# Qualquer env var ausente cai em default razoável; seção com dado não
+# aplicável reporta "N/A (motivo)".
+#
 # Uso:
 #   snapshot.sh [--env sandbox|dev|staging|prod]   default: sandbox
-#               [--app-url URL]                    default: http://localhost:8000
+#               [--app-url URL]                    override do FINOPS_APP_URL
 #               [--skip-redis]                     não tenta oc exec
 #               [--compare YYYY-MM-DD]             carrega snapshot anterior para MoM
 #               [--no-save]                        só imprime, não salva arquivo
@@ -18,14 +31,29 @@
 #
 # Graceful degrade:
 #   - Sub sem MCA (ex: Sandbox Free) -> seção Azure mostra "N/A (cost data indisponível)".
-#   - App offline -> seção LLM mostra "N/A (app não acessível)".
+#   - App offline ou APP_URL vazio -> seção LLM mostra "N/A (app não acessível)".
 #   - oc não logado / sem pod redis -> seção Redis mostra "skipped".
 
 set -u
 
+# -------- carrega .claude/project.env se existir no cwd --------
+if [[ -f ".claude/project.env" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  source .claude/project.env
+  set +a
+fi
+
 # -------- defaults / flags --------
 ENV_ARG="sandbox"
-APP_URL="http://localhost:8000"
+APP_URL="${FINOPS_APP_URL:-http://localhost:8000}"
+FINOPS_ENDPOINT="${FINOPS_FINOPS_ENDPOINT:-/api/finops/spend-by-tier}"
+RG_PREFIX="${FINOPS_RG_PREFIX:-rg-}"
+REDIS_LABEL="${FINOPS_REDIS_LABEL:-app.kubernetes.io/name=redis}"
+REDIS_NS_SANDBOX="${FINOPS_REDIS_NS_SANDBOX:-lab-arquitetura}"
+REDIS_NS_DEV="${FINOPS_REDIS_NS_DEV:-lab-arquitetura}"
+REDIS_NS_HML="${FINOPS_REDIS_NS_HML:-extract-documents-hml}"
+REDIS_NS_PROD="${FINOPS_REDIS_NS_PROD:-extract-documents-prd}"
 SKIP_REDIS=0
 COMPARE=""
 SAVE=1
@@ -56,7 +84,7 @@ command -v jq >/dev/null || die "jq não está no PATH"
 # -------- helpers --------
 TODAY=$(date +%Y-%m-%d)
 MONTH_START=$(date +%Y-%m-01)
-RG="rg-pdfhealth-${ENV_ARG}"
+RG="${RG_PREFIX}${ENV_ARG}"
 
 # fmt_usd <number|null>
 fmt_usd() {
@@ -70,7 +98,11 @@ fmt_usd() {
 
 # -------- Section 1: LLM cost --------
 section_llm() {
-  local url="${APP_URL%/}/api/finops/spend-by-tier?period_days=30"
+  if [[ -z "$APP_URL" ]]; then
+    printf 'N/A (FINOPS_APP_URL nao configurado em .claude/project.env)\n'
+    return 0
+  fi
+  local url="${APP_URL%/}${FINOPS_ENDPOINT}?period_days=30"
   local body
   body=$(curl -sS --max-time 10 "$url" 2>/dev/null || true)
   if [[ -z "$body" ]] || ! printf '%s' "$body" | jq -e . >/dev/null 2>&1; then
@@ -135,19 +167,19 @@ section_redis() {
 
   local ns pod info
   case "$ENV_ARG" in
-    sandbox|dev) ns="lab-arquitetura" ;;
-    hml|staging) ns="extract-documents-hml" ;;
-    prod|prd)    ns="extract-documents-prd" ;;
+    sandbox)     ns="$REDIS_NS_SANDBOX" ;;
+    dev)         ns="$REDIS_NS_DEV" ;;
+    hml|staging) ns="$REDIS_NS_HML" ;;
+    prod|prd)    ns="$REDIS_NS_PROD" ;;
   esac
 
-  # Resolve o pod via label selector (robusto a renomear). O Redis do app e
-  # um StatefulSet com label app.kubernetes.io/name=redis-extract (k8s/base/redis.yaml).
+  # Resolve o pod via label selector (robusto a renomear).
   pod=$(oc get pods -n "$ns" \
-          -l "app.kubernetes.io/name=redis-extract" \
+          -l "$REDIS_LABEL" \
           --field-selector=status.phase=Running \
           -o name 2>/dev/null | head -1)
   if [[ -z "$pod" ]]; then
-    printf 'skipped (nenhum pod Running com label app.kubernetes.io/name=redis-extract em %s)\n' "$ns"
+    printf 'skipped (nenhum pod Running com label %s em %s)\n' "$REDIS_LABEL" "$ns"
     return 0
   fi
 

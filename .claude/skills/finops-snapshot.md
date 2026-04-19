@@ -1,6 +1,6 @@
 ---
 name: finops-snapshot
-description: Imprime no terminal um mini-dashboard FinOps consolidado (LLM por tier + Azure MTD + Redis stats + APIM requests) e salva snapshot markdown em docs/finops/. Sem dashboard novo — reusa /api/finops/spend-by-tier que já existe na aplicação. Invoque com /finops-snapshot ou pedindo "me mostra o custo atual".
+description: Imprime no terminal um mini-dashboard FinOps consolidado (LLM por tier + Azure MTD + Redis stats + APIM requests) e salva snapshot markdown em docs/finops/. Config via .claude/project.env (FINOPS_APP_URL, FINOPS_RG_PREFIX, FINOPS_REDIS_LABEL, etc). Invoque com /finops-snapshot ou pedindo "me mostra o custo atual".
 disable-model-invocation: true
 ---
 
@@ -38,13 +38,27 @@ Não sugira a skill em toda conversa — só quando explicitamente pedido ou em 
 
 Tudo com **graceful degrade**: se qualquer fonte falha, a seção correspondente mostra "N/A (motivo)" e o resto continua.
 
+## Configuração por projeto (`.claude/project.env`)
+
+O script lê o arquivo `.claude/project.env` do repo atual (se existir). Variáveis suportadas:
+
+| Env var | Descrição | Default |
+|---------|-----------|---------|
+| `FINOPS_APP_URL` | Base URL do app FastAPI/Flask que expõe o endpoint LLM cost | `http://localhost:8000` |
+| `FINOPS_FINOPS_ENDPOINT` | Path do endpoint | `/api/finops/spend-by-tier` |
+| `FINOPS_RG_PREFIX` | Prefixo do resource group (`RG = <prefix><env>`) | `rg-` |
+| `FINOPS_REDIS_LABEL` | Label selector do pod Redis | `app.kubernetes.io/name=redis` |
+| `FINOPS_REDIS_NS_<ENV>` | Namespace Redis por env (SANDBOX/DEV/HML/PROD) | `lab-arquitetura` / `extract-documents-<env>` |
+
+Sem project.env, defaults são genéricos e seções sem dado disponível viram `N/A`.
+
 ## Pré-requisitos
 
 1. **Sempre**: `jq` instalado.
-2. **LLM section**: app rodando em `http://localhost:8000` (ou passar `--app-url`). Se offline, seção vira N/A.
+2. **LLM section**: app rodando em `$FINOPS_APP_URL` (ou passar `--app-url`). Se offline, seção vira N/A.
 3. **Azure section**: `az login` em uma sub com Cost Reader. Default é a subscription ativa — não muda contexto. Combine com `/verify-azure <env>` se quiser garantia.
-4. **Redis section**: `oc login` no cluster onde o pod redis do env vive (`ocpdh` para sandbox/dev/hml, `ocppr` para prd). O script resolve o pod via label `app.kubernetes.io/name=redis-extract` (StatefulSet).
-5. **APIM section**: RG `rg-pdfhealth-<env>` existir com recurso `Microsoft.ApiManagement/service`.
+4. **Redis section**: `oc login` no cluster onde o pod redis do env vive (`ocpdh` para sandbox/dev/hml, `ocppr` para prd).
+5. **APIM section**: RG `${FINOPS_RG_PREFIX}<env>` existir com recurso `Microsoft.ApiManagement/service`.
 
 ## Limitações conhecidas
 
